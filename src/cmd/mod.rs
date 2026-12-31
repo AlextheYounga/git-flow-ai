@@ -1,10 +1,10 @@
 mod config;
 mod init;
+mod start;
 mod version;
 
 use std::process::ExitCode;
 
-use crate::errors::FlowError;
 use clap::{Arg, ArgAction, Command};
 
 pub fn execute() -> ExitCode {
@@ -23,9 +23,7 @@ pub fn execute() -> ExitCode {
             println!();
             Ok(())
         }
-        Some((name, _)) => Err(FlowError::InvalidInput(format!(
-            "unregistered command: {name}"
-        ))),
+        Some((branch_type, arguments)) => start::run(branch_type, arguments),
     };
 
     match result {
@@ -38,7 +36,7 @@ pub fn execute() -> ExitCode {
 }
 
 fn root_command() -> Command {
-    Command::new("git-flow")
+    let mut root = Command::new("git-flow")
         .about("git-flow-next is a modern reimplementation of git-flow")
         .long_about(
             "git-flow-next is a modern reimplementation of git-flow in Rust that offers \
@@ -55,5 +53,9 @@ fn root_command() -> Command {
         )
         .subcommand(init::command())
         .subcommand(config::command())
-        .subcommand(version::command())
+        .subcommand(version::command());
+    for branch_command in start::commands() {
+        root = root.subcommand(branch_command);
+    }
+    root
 }

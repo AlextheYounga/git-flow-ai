@@ -2,5 +2,7 @@
 mod config;
 #[path = "cmd/init.rs"]
 mod init;
+#[path = "cmd/start.rs"]
+mod start;
 #[path = "cmd/version.rs"]
 mod version;

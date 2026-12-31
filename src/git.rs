@@ -232,6 +232,35 @@ impl Repo {
         Ok(output.status.success())
     }
 
+    pub fn ref_exists(&self, reference: &str) -> Result<bool, String> {
+        let revision = format!("{reference}^{{commit}}");
+        let output = self.output([
+            "rev-parse",
+            "--verify",
+            "--quiet",
+            "--end-of-options",
+            &revision,
+        ])?;
+        Ok(output.status.success())
+    }
+
+    pub fn remote_exists(&self, remote: &str) -> Result<bool, String> {
+        let output = self.output(["remote", "get-url", remote])?;
+        Ok(output.status.success())
+    }
+
+    pub fn fetch(&self, remote: &str) -> Result<(), String> {
+        let output = self.output(["fetch", "--", remote])?;
+        if output.status.success() {
+            Ok(())
+        } else {
+            Err(format!(
+                "failed to fetch from remote '{remote}': {}",
+                output_detail(&output)
+            ))
+        }
+    }
+
     pub fn rename_branch(&self, old_name: &str, new_name: &str) -> Result<(), String> {
         self.rename_branch_with_force(old_name, new_name, false)
     }
