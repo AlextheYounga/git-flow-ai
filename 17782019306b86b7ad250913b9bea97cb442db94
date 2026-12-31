@@ -10,7 +10,7 @@ constraint: The command only starts from the configured `release` start point br
 
 constraint: The default remote policy is local-only: do not fetch, do not push branches or tags, keep the remote release branch, delete the local release branch after finishing, and finish on the updated child base branch. Fetch and push are opt-in flags.
 
-constraint: Keep the existing `--exclude PATH` (repeatable) and `--update-caller/updater` behavior: `--exclude` leaves repository-relative manifests unchanged; `--update-command PATH` runs from the repository root with the version as its sole argument after built-in updates and before lockfile regeneration.
+constraint: Keep the existing `--exclude PATH` (repeatable) and `--update-command` behavior: `--exclude` leaves repository-relative manifests unchanged; `--update-command PATH` runs from the repository root with the version as its sole argument after built-in updates and before lockfile regeneration.
 
 decision: Name the command `git flow release ship` under the configured `release` topic type. Names considered included `complete`, which is too close to `finish`, and `cut`, which can be read as creating a branch only. `ship` describes producing the finished release while avoiding collisions with existing `start`, `finish`, `publish`, and `update` subcommands.
 
@@ -33,3 +33,7 @@ learned: `finish`'s sync preflight still checks cached tracking refs even with `
 ## Open questions
 
 None currently. Implementation should surface any material gap before changing settled behavior.
+
+## Completion
+
+learned: Implemented on feature/complete-release. `cargo test --quiet` reports 464 passed across 4 suites (~5.5s), including 10 new real-CLI scenarios in tests/cmd/release_ship.rs; `cargo fmt --check` passes. `cargo clippy --all-targets -- -D warnings` still fails on pre-existing recall lints (`clippy::module_inception` in src/recall/mod.rs and `clippy::duplicate_mod` in tests/cmd/recall); with those two lints allowed, clippy reports no issues.
