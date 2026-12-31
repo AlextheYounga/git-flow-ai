@@ -2,6 +2,8 @@
 mod checkout;
 #[path = "cmd/config.rs"]
 mod config;
+#[path = "cmd/delete.rs"]
+mod delete;
 #[path = "cmd/init.rs"]
 mod init;
 #[path = "cmd/list.rs"]

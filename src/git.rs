@@ -176,6 +176,17 @@ pub fn move_config_local(directory: &Path, old_key: &str, new_key: &str) -> Resu
     unset_config(directory, old_key, &ConfigScope::Local)
 }
 
+pub fn unset_config_if_present(directory: &Path, key: &str) -> Result<(), String> {
+    let values = read_config_values(directory, key, &ConfigScope::Local)?;
+    match values.len() {
+        0 => Ok(()),
+        1 => unset_config(directory, key, &ConfigScope::Local),
+        count => Err(format!(
+            "local git config {key} has {count} values; expected one"
+        )),
+    }
+}
+
 pub fn read_config_entries(
     directory: &Path,
     pattern: &str,
@@ -347,6 +358,26 @@ impl Repo {
                 "failed to push branch '{branch}' to '{remote}': {}",
                 output_detail(&output)
             ))
+        }
+    }
+
+    pub fn delete_branch(&self, branch: &str, force: bool) -> Result<(), String> {
+        let flag = if force { "-D" } else { "-d" };
+        let output = self.output(["branch", flag, branch])?;
+        if output.status.success() {
+            Ok(())
+        } else {
+            Err(output_detail(&output))
+        }
+    }
+
+    pub fn delete_remote_branch(&self, remote: &str, branch: &str) -> Result<(), String> {
+        let refspec = format!(":{branch}");
+        let output = self.output(["push", remote, &refspec])?;
+        if output.status.success() {
+            Ok(())
+        } else {
+            Err(output_detail(&output))
         }
     }
 

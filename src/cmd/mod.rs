@@ -1,5 +1,6 @@
 mod checkout;
 mod config;
+mod delete;
 mod init;
 mod list;
 mod overview;
