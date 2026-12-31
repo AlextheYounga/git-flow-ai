@@ -350,3 +350,33 @@ fn remove_deletes_a_clean_unmanaged_worktree_but_keeps_its_branch() {
         None
     );
 }
+
+// A non-topic branch has no topic-type placeholder, and that empty value must
+// collapse its surrounding separator instead of turning a relative template
+// into an absolute path.
+#[test]
+fn path_collapses_an_empty_topic_type_for_non_topic_branches() {
+    let directory = repository();
+    initialize(directory.path());
+    git(
+        directory.path(),
+        &[
+            "config",
+            "gitflow.worktreePath",
+            "../worktrees/{{ topicType }}/{{ branch }}",
+        ],
+    );
+
+    let path = git_flow(directory.path(), &["worktree", "path", "main"]);
+    assert!(path.status.success());
+    let expected = directory
+        .path()
+        .parent()
+        .expect("repository parent")
+        .join("worktrees/main");
+    assert_eq!(
+        String::from_utf8_lossy(&path.stdout).trim(),
+        expected.display().to_string()
+    );
+    assert!(!expected.exists());
+}

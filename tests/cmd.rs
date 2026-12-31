@@ -2,6 +2,8 @@
 mod checkout;
 #[path = "cmd/checkout_worktree.rs"]
 mod checkout_worktree;
+#[path = "cmd/checkout_worktree_paths.rs"]
+mod checkout_worktree_paths;
 #[path = "cmd/completion.rs"]
 mod completion;
 #[path = "cmd/config.rs"]
@@ -14,6 +16,8 @@ mod delete_shorthand;
 mod delete_sync;
 #[path = "cmd/delete_worktree.rs"]
 mod delete_worktree;
+#[path = "cmd/delete_worktree_merge.rs"]
+mod delete_worktree_merge;
 #[path = "cmd/finish.rs"]
 mod finish;
 #[path = "cmd/finish_nonstandard.rs"]
@@ -70,6 +74,12 @@ mod integrate_support;
 mod integrate_tags;
 #[path = "cmd/list.rs"]
 mod list;
+#[path = "cmd/list_worktree_cli.rs"]
+mod list_worktree_cli;
+#[path = "cmd/list_worktree_markers.rs"]
+mod list_worktree_markers;
+#[path = "cmd/list_worktrees.rs"]
+mod list_worktrees;
 #[path = "cmd/notes_lifecycle.rs"]
 mod notes_lifecycle;
 #[path = "cmd/notes_start.rs"]
@@ -94,6 +104,8 @@ mod start;
 mod start_worktree;
 #[path = "cmd/start_worktree_options.rs"]
 mod start_worktree_options;
+#[path = "cmd/start_worktree_paths.rs"]
+mod start_worktree_paths;
 #[path = "cmd/support.rs"]
 mod support;
 #[path = "cmd/track.rs"]
@@ -110,7 +122,13 @@ mod update_support;
 mod version;
 #[path = "cmd/worktree.rs"]
 mod worktree;
+#[path = "cmd/worktree_listing_failures.rs"]
+mod worktree_listing_failures;
 #[path = "cmd/worktree_navigation.rs"]
 mod worktree_navigation;
+#[path = "cmd/worktree_prune.rs"]
+mod worktree_prune;
+#[path = "cmd/worktree_shared_config.rs"]
+mod worktree_shared_config;
 #[path = "cmd/worktree_validation.rs"]
 mod worktree_validation;

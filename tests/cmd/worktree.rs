@@ -162,6 +162,11 @@ fn refuses_to_remove_a_dirty_worktree_without_force() {
     assert_eq!(removed.status.code(), Some(6));
     assert!(String::from_utf8_lossy(&removed.stderr).contains("--force"));
     assert!(destination.join("untracked.txt").exists());
+    std::fs::write(destination.join("README.md"), "modified tracked content")
+        .expect("modify tracked worktree content");
+    let still_refused = git_flow(directory.path(), &["worktree", "remove", "feature/example"]);
+    assert_eq!(still_refused.status.code(), Some(6));
+    assert!(destination.join("README.md").exists());
     assert!(branch_exists(directory.path(), "feature/example"));
 }
 
@@ -278,97 +283,4 @@ fn no_cd_keeps_navigation_file_empty_when_removing_from_inside() {
             .expect("read navigation file")
             .is_empty()
     );
-}
-
-// Prune removes Git's stale administrative entry and its matching local
-// provenance marker while leaving the branch ref itself intact.
-#[test]
-fn prune_removes_stale_entries_and_their_markers() {
-    let directory = repository();
-    initialize(directory.path());
-    git(directory.path(), &["branch", "feature/example", "develop"]);
-    let worktree_root = tempfile::tempdir().expect("create worktree root");
-    let destination = worktree_root.path().join("feature/example");
-    let added = git_flow(
-        directory.path(),
-        &[
-            "worktree",
-            "add",
-            "feature/example",
-            "--path",
-            destination.to_str().expect("UTF-8 worktree path"),
-            "--quiet",
-            "--no-cd",
-        ],
-    );
-    assert!(added.status.success());
-    std::fs::remove_dir_all(&destination).expect("remove worktree directory manually");
-
-    let before = git_flow(directory.path(), &["worktree", "list"]);
-    assert!(
-        String::from_utf8_lossy(&before.stdout)
-            .contains(destination.to_str().expect("UTF-8 worktree path"))
-    );
-    let pruned = git_flow(directory.path(), &["worktree", "prune"]);
-    assert!(
-        pruned.status.success(),
-        "worktree prune failed: {}",
-        String::from_utf8_lossy(&pruned.stderr)
-    );
-    assert!(
-        String::from_utf8_lossy(&pruned.stdout)
-            .contains(destination.to_str().expect("UTF-8 worktree path"))
-    );
-    let after = git_flow(directory.path(), &["worktree", "list"]);
-    assert_eq!(
-        String::from_utf8_lossy(&after.stdout).trim(),
-        "No linked worktrees found"
-    );
-    assert!(branch_exists(directory.path(), "feature/example"));
-    assert_eq!(
-        super::support::config_value(directory.path(), "gitflow.worktree.feature/example.managed"),
-        None
-    );
-}
-
-// A managed checkout detached by hand no longer owns the branch marker; prune
-// sweeps that stale provenance without removing the still-valid detached
-// worktree registration.
-#[test]
-fn prune_clears_provenance_after_a_managed_worktree_is_detached() {
-    let directory = repository();
-    initialize(directory.path());
-    git(directory.path(), &["branch", "feature/example", "develop"]);
-    let worktree_root = tempfile::tempdir().expect("create worktree root");
-    let destination = worktree_root.path().join("feature/example");
-    let added = git_flow(
-        directory.path(),
-        &[
-            "worktree",
-            "add",
-            "feature/example",
-            "--path",
-            destination.to_str().expect("UTF-8 worktree path"),
-            "--quiet",
-            "--no-cd",
-        ],
-    );
-    assert!(added.status.success());
-    git(&destination, &["checkout", "--detach"]);
-
-    let pruned = git_flow(directory.path(), &["worktree", "prune"]);
-    assert!(
-        pruned.status.success(),
-        "worktree prune failed: {}",
-        String::from_utf8_lossy(&pruned.stderr)
-    );
-    assert_eq!(
-        super::support::config_value(directory.path(), "gitflow.worktree.feature/example.managed"),
-        None
-    );
-    let listing = git_flow(directory.path(), &["worktree", "list"]);
-    assert!(listing.status.success());
-    assert!(String::from_utf8_lossy(&listing.stdout).contains("(detached)"));
-    assert!(String::from_utf8_lossy(&listing.stdout).contains("(unmanaged)"));
-    assert!(destination.is_dir());
 }

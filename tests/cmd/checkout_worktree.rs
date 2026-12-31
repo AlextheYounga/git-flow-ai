@@ -35,7 +35,7 @@ fn navigates_to_an_existing_linked_worktree() {
         String::from_utf8_lossy(&checkout.stderr)
     );
     assert_eq!(
-        std::fs::read_to_string(cd_file).expect("read navigation destination"),
+        std::fs::read_to_string(&cd_file).expect("read navigation destination"),
         format!("{}\n", destination.display())
     );
     assert_eq!(
@@ -47,6 +47,29 @@ fn navigates_to_an_existing_linked_worktree() {
         String::from_utf8_lossy(&checkout.stdout).contains("Worktree for branch 'feature/example'")
     );
     assert!(!String::from_utf8_lossy(&checkout.stdout).contains("Switched to branch"));
+
+    let revisit = Command::new(env!("CARGO_BIN_EXE_git-flow"))
+        .args(["feature", "checkout", "exam", "--worktree"])
+        .current_dir(directory.path())
+        .env("GIT_FLOW_CD_FILE", &cd_file)
+        .output()
+        .expect("navigate to an existing worktree with a unique branch prefix");
+    assert!(
+        revisit.status.success(),
+        "checkout failed: {}",
+        String::from_utf8_lossy(&revisit.stderr)
+    );
+    let output = String::from_utf8_lossy(&revisit.stdout);
+    assert!(output.contains("Worktree for branch 'feature/example'"));
+    assert!(!output.contains("Created worktree"));
+    assert_eq!(
+        String::from_utf8_lossy(
+            &git(directory.path(), &["worktree", "list", "--porcelain"]).stdout,
+        )
+        .matches(destination.to_str().expect("UTF-8 worktree path"))
+        .count(),
+        1
+    );
 }
 
 // --worktree creates and marks a missing checkout, but leaves the invoking
@@ -107,6 +130,22 @@ fn worktree_flag_creates_a_managed_checkout_and_navigates() {
         .trim(),
         "true"
     );
+    let output = String::from_utf8_lossy(&checkout.stdout);
+    assert!(output.contains(&format!("To switch to it: cd {}", destination.display())));
+    assert!(!output.contains("shell-init"));
+
+    git(directory.path(), &["branch", "feature/quiet", "develop"]);
+    let quiet = git_flow(
+        directory.path(),
+        &["feature", "checkout", "quiet", "--worktree", "--quiet"],
+    );
+    assert!(
+        quiet.status.success(),
+        "quiet checkout failed: {}",
+        String::from_utf8_lossy(&quiet.stderr)
+    );
+    assert!(!String::from_utf8_lossy(&quiet.stdout).contains("shell-init"));
+    assert!(worktree_root.path().join("feature/quiet/.git").exists());
 }
 
 // --force may clear an ordinary occupied directory, but its removal must be
@@ -351,36 +390,4 @@ fn checkout_refuses_missing_or_replaced_worktree_directories() {
             );
         }
     }
-}
-
-// --force is inert without --worktree; classic checkout still switches the
-// current worktree and does not create another checkout.
-#[test]
-fn force_without_worktree_keeps_classic_checkout_behavior() {
-    let directory = repository();
-    initialize(directory.path());
-    git(directory.path(), &["branch", "feature/example", "develop"]);
-    let worktree_root = tempfile::tempdir().expect("create worktree root");
-    let destination = worktree_root.path().join("feature/example");
-    git(
-        directory.path(),
-        &[
-            "config",
-            "gitflow.worktreePath",
-            destination.to_str().expect("UTF-8 worktree path"),
-        ],
-    );
-
-    let checkout = git_flow(
-        directory.path(),
-        &["feature", "checkout", "example", "--force"],
-    );
-    assert!(checkout.status.success());
-    assert!(String::from_utf8_lossy(&checkout.stdout).contains("Switched to branch"));
-    assert_eq!(
-        String::from_utf8_lossy(&git(directory.path(), &["branch", "--show-current"]).stdout)
-            .trim(),
-        "feature/example"
-    );
-    assert!(!destination.exists());
 }
