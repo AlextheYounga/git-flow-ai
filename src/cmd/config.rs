@@ -3,6 +3,7 @@ mod common;
 mod delete;
 mod edit;
 mod list;
+mod rename;
 
 use clap::{ArgMatches, Command};
 
@@ -20,6 +21,7 @@ pub fn command() -> Command {
         .subcommand(delete::command())
         .subcommand(edit::command())
         .subcommand(list::command())
+        .subcommand(rename::command())
 }
 
 pub fn run(matches: &ArgMatches) -> Result<(), FlowError> {
@@ -28,6 +30,7 @@ pub fn run(matches: &ArgMatches) -> Result<(), FlowError> {
         Some(("delete", arguments)) => delete::run(arguments),
         Some(("edit", arguments)) => edit::run(arguments),
         Some(("list", _)) => list::run(),
+        Some(("rename", arguments)) => rename::run(arguments),
         None => {
             let mut command = command();
             command

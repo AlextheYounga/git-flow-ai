@@ -6,5 +6,7 @@ mod delete;
 mod edit;
 #[path = "config/list.rs"]
 mod list;
+#[path = "config/rename.rs"]
+mod rename;
 #[path = "config/support.rs"]
 mod support;

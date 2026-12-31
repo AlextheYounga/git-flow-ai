@@ -232,6 +232,38 @@ impl Repo {
         Ok(output.status.success())
     }
 
+    pub fn rename_branch(&self, old_name: &str, new_name: &str) -> Result<(), String> {
+        self.rename_branch_with_force(old_name, new_name, false)
+    }
+
+    pub fn rename_branch_force(&self, old_name: &str, new_name: &str) -> Result<(), String> {
+        self.rename_branch_with_force(old_name, new_name, true)
+    }
+
+    fn rename_branch_with_force(
+        &self,
+        old_name: &str,
+        new_name: &str,
+        force: bool,
+    ) -> Result<(), String> {
+        let mut args = vec!["branch"];
+        if force {
+            args.push("--move");
+            args.push("--force");
+        } else {
+            args.push("--move");
+        }
+        args.push(old_name);
+        args.push(new_name);
+
+        let output = self.output(args)?;
+        if output.status.success() {
+            Ok(())
+        } else {
+            Err(output_detail(&output))
+        }
+    }
+
     pub fn create_branch(&self, name: &str, start_point: &str) -> Result<(), String> {
         if !self.has_commits()? {
             let output = self.output(["commit", "--allow-empty", "-m", "Initial commit"])?;
