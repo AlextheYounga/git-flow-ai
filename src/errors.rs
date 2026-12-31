@@ -3,49 +3,17 @@ use std::fmt;
 use crate::git::BranchSyncStatus;
 
 #[derive(Debug)]
-pub enum FlowError {
-    InvalidInput(String),
-    AlreadyInitialized,
-    NotInitialized,
-    BranchExists(String),
-    BranchNotFound(String),
-    NotBaseBranch(String),
-    NoParentBranch(String),
-    SelfParent(String),
-    NoUpstreamStrategy(String),
-    NotFastForwardable {
-        parent: String,
-        topic: String,
-    },
-    TagEnabledNoName,
-    LocalBranchNotFound(String),
-    RemoteBranchExists {
-        remote: String,
-        branch: String,
-    },
-    RemoteBranchNotFound {
-        remote: String,
-        branch: String,
-    },
-    RemoteNotConfigured {
-        remote: String,
-        operation: String,
-    },
-    CircularDependency(String),
-    BranchHasDependents {
-        branch: String,
-        dependent: String,
-    },
-    SharedConfigDrift,
-    BranchNotInSync {
+pub(crate) enum SyncPreflightError {
+    TopicNotInSync {
         branch: String,
         tracking_branch: String,
         status: BranchSyncStatus,
         commit_count: usize,
         branch_type: String,
         short_name: String,
+        operation: String,
     },
-    BaseBranchNotInSync {
+    ParentNotInSync {
         branch: String,
         tracking_branch: String,
         status: BranchSyncStatus,
@@ -56,6 +24,118 @@ pub enum FlowError {
         branch: String,
         detail: String,
     },
+}
+
+impl SyncPreflightError {
+    fn exit_code(&self) -> u8 {
+        match self {
+            Self::FetchFailed { .. } => 3,
+            Self::TopicNotInSync { .. } | Self::ParentNotInSync { .. } => 6,
+        }
+    }
+}
+
+impl fmt::Display for SyncPreflightError {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::TopicNotInSync {
+                branch,
+                tracking_branch,
+                status,
+                commit_count,
+                branch_type,
+                short_name,
+                operation,
+            } => {
+                let relationship = match status {
+                    BranchSyncStatus::Diverged => {
+                        format!("has diverged from '{tracking_branch}'")
+                    }
+                    BranchSyncStatus::Behind => format!("is behind '{tracking_branch}'"),
+                    BranchSyncStatus::Ahead => format!("is ahead of '{tracking_branch}'"),
+                    BranchSyncStatus::Equal => format!("is in sync with '{tracking_branch}'"),
+                };
+                let verb = if operation == "delete" {
+                    "delete"
+                } else {
+                    "finish"
+                };
+                let consequence = if *status == BranchSyncStatus::Diverged && operation == "delete"
+                {
+                    "The local and remote branches each have commits the other does not. Deleting now would drop local-only commits."
+                } else if *status == BranchSyncStatus::Diverged {
+                    "The local and remote branches each have commits the other does not. Finishing now would discard remote-only commits."
+                } else if *status == BranchSyncStatus::Behind && operation == "delete" {
+                    "The remote branch has commits not present locally. Deleting now would drop the local branch before those changes are integrated."
+                } else if *status == BranchSyncStatus::Ahead {
+                    "The local branch has unpublished commits."
+                } else {
+                    "The remote branch has commits not present locally. Finishing now would discard those changes."
+                };
+                let command = format!("git flow {branch_type} {operation} --force {short_name}");
+                write!(
+                    formatter,
+                    "local branch '{branch}' {relationship} by {commit_count} commit(s).\n\n{consequence}\n\nPull the remote changes first, or {verb} anyway with '{command}'."
+                )
+            }
+            Self::ParentNotInSync {
+                branch,
+                tracking_branch,
+                status,
+                commit_count,
+            } => {
+                let relationship = match status {
+                    BranchSyncStatus::Diverged => {
+                        format!("has diverged from '{tracking_branch}' by {commit_count} commit(s)")
+                    }
+                    BranchSyncStatus::Behind => {
+                        format!("is {commit_count} commit(s) behind '{tracking_branch}'")
+                    }
+                    BranchSyncStatus::Ahead => {
+                        format!("is {commit_count} commit(s) ahead of '{tracking_branch}'")
+                    }
+                    BranchSyncStatus::Equal => {
+                        format!("is in sync with '{tracking_branch}'")
+                    }
+                };
+                write!(
+                    formatter,
+                    "base branch '{branch}' {relationship}.\n\nFinishing would merge onto a stale base. Update '{branch}' or pass --force to finish anyway."
+                )
+            }
+            Self::FetchFailed {
+                remote,
+                branch,
+                detail,
+            } => write!(
+                formatter,
+                "failed to fetch '{branch}' from remote '{remote}': {detail}\n\nUse --no-fetch to rely on cached tracking data, or --force to skip the sync check."
+            ),
+        }
+    }
+}
+
+#[derive(Debug)]
+pub enum FlowError {
+    InvalidInput(String),
+    AlreadyInitialized,
+    NotInitialized,
+    BranchExists(String),
+    BranchNotFound(String),
+    NotBaseBranch(String),
+    NoParentBranch(String),
+    SelfParent(String),
+    NoUpstreamStrategy(String),
+    NotFastForwardable { parent: String, topic: String },
+    TagEnabledNoName,
+    LocalBranchNotFound(String),
+    RemoteBranchExists { remote: String, branch: String },
+    RemoteBranchNotFound { remote: String, branch: String },
+    RemoteNotConfigured { remote: String, operation: String },
+    CircularDependency(String),
+    BranchHasDependents { branch: String, dependent: String },
+    SharedConfigDrift,
+    SyncPreflight(Box<SyncPreflightError>),
     UnresolvedConflicts,
     NoMergeInProgress,
     UpdateInProgress(String),
@@ -63,10 +143,7 @@ pub enum FlowError {
     NotRepository,
     RepositoryCreationDeclined,
     External(String),
-    Git {
-        operation: String,
-        detail: String,
-    },
+    Git { operation: String, detail: String },
 }
 
 impl FlowError {
@@ -89,8 +166,7 @@ impl FlowError {
             Self::CircularDependency(_) => 6,
             Self::BranchHasDependents { .. } => 6,
             Self::SharedConfigDrift => 6,
-            Self::BranchNotInSync { .. } | Self::BaseBranchNotInSync { .. } => 6,
-            Self::FetchFailed { .. } => 3,
+            Self::SyncPreflight(error) => error.exit_code(),
             Self::UnresolvedConflicts | Self::NoMergeInProgress | Self::UpdateInProgress(_) => 3,
             Self::AlreadyInitialized | Self::MissingUserIdentity => 6,
             Self::NotRepository | Self::RepositoryCreationDeclined | Self::External(_) => 3,
@@ -162,67 +238,7 @@ impl fmt::Display for FlowError {
                 "cannot delete branch '{branch}': branch '{dependent}' depends on it"
             ),
             Self::SharedConfigDrift => formatter.write_str("shared configuration has drifted"),
-            Self::BranchNotInSync {
-                branch,
-                tracking_branch,
-                status,
-                commit_count,
-                branch_type,
-                short_name,
-            } => {
-                let relationship = match status {
-                    BranchSyncStatus::Diverged => {
-                        format!("has diverged from '{tracking_branch}'")
-                    }
-                    BranchSyncStatus::Behind => format!("is behind '{tracking_branch}'"),
-                    BranchSyncStatus::Ahead => format!("is ahead of '{tracking_branch}'"),
-                    BranchSyncStatus::Equal => format!("is in sync with '{tracking_branch}'"),
-                };
-                let consequence = if *status == BranchSyncStatus::Diverged {
-                    "The local and remote branches each have commits the other does not. Finishing now would discard remote-only commits."
-                } else if *status == BranchSyncStatus::Ahead {
-                    "The local branch has unpublished commits."
-                } else {
-                    "The remote branch has commits not present locally. Finishing now would discard those changes."
-                };
-                write!(
-                    formatter,
-                    "local branch '{branch}' {relationship} by {commit_count} commit(s).\n\n{consequence}\n\nPull the remote changes first, or finish anyway with 'git flow {branch_type} finish --force {short_name}'."
-                )
-            }
-            Self::BaseBranchNotInSync {
-                branch,
-                tracking_branch,
-                status,
-                commit_count,
-            } => {
-                let relationship = match status {
-                    BranchSyncStatus::Diverged => format!(
-                        "has diverged from '{tracking_branch}' by {commit_count} commit(s)"
-                    ),
-                    BranchSyncStatus::Behind => {
-                        format!("is {commit_count} commit(s) behind '{tracking_branch}'")
-                    }
-                    BranchSyncStatus::Ahead => {
-                        format!("is {commit_count} commit(s) ahead of '{tracking_branch}'")
-                    }
-                    BranchSyncStatus::Equal => {
-                        format!("is in sync with '{tracking_branch}'")
-                    }
-                };
-                write!(
-                    formatter,
-                    "base branch '{branch}' {relationship}.\n\nFinishing would merge onto a stale base. Update '{branch}' or pass --force to finish anyway."
-                )
-            }
-            Self::FetchFailed {
-                remote,
-                branch,
-                detail,
-            } => write!(
-                formatter,
-                "failed to fetch '{branch}' from remote '{remote}': {detail}\n\nUse --no-fetch to rely on cached tracking data, or --force to skip the sync check."
-            ),
+            Self::SyncPreflight(error) => write!(formatter, "{error}"),
             Self::UnresolvedConflicts => {
                 formatter.write_str("there are still unresolved conflicts. Resolve them and try again")
             }
@@ -249,6 +265,12 @@ impl fmt::Display for FlowError {
                 write!(formatter, "failed to {operation}: {detail}")
             }
         }
+    }
+}
+
+impl From<SyncPreflightError> for FlowError {
+    fn from(error: SyncPreflightError) -> Self {
+        Self::SyncPreflight(Box::new(error))
     }
 }
 

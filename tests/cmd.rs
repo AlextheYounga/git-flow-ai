@@ -6,14 +6,14 @@ mod completion;
 mod config;
 #[path = "cmd/delete.rs"]
 mod delete;
+#[path = "cmd/delete_sync.rs"]
+mod delete_sync;
 #[path = "cmd/finish.rs"]
 mod finish;
 #[path = "cmd/finish_parent_sync.rs"]
 mod finish_parent_sync;
 #[path = "cmd/finish_sync.rs"]
 mod finish_sync;
-#[path = "cmd/finish_sync_support.rs"]
-mod finish_sync_support;
 #[path = "cmd/init.rs"]
 mod init;
 #[path = "cmd/integrate.rs"]
@@ -42,6 +42,8 @@ mod overview;
 mod publish;
 #[path = "cmd/publish_push_option.rs"]
 mod publish_push_option;
+#[path = "cmd/remote_feature_support.rs"]
+mod remote_feature_support;
 #[path = "cmd/rename.rs"]
 mod rename;
 #[path = "cmd/start.rs"]

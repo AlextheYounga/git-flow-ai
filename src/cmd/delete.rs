@@ -139,16 +139,23 @@ pub(super) fn run(branch_type: &str, matches: &ArgMatches) -> Result<(), FlowErr
         })?;
     }
 
-    if should_fetch
-        && repo
-            .remote_exists(&config.remote)
-            .map_err(|error| FlowError::git("check configured remote", error))?
-    {
-        println!("Fetching from '{}'...", config.remote);
-        if let Err(error) = repo.fetch(&config.remote) {
-            eprintln!("Warning: Could not fetch from '{}': {error}", config.remote);
-        }
-    }
+    super::sync_preflight::run(
+        &repo,
+        super::sync_preflight::SyncPreflightRequest {
+            remote: &config.remote,
+            branch_type,
+            topic_branch: &full_branch,
+            short_name: name,
+            parent_branch: &branch_config.parent,
+            operation: "delete",
+            should_fetch,
+            force,
+            tolerate_topic_ahead: true,
+            fetch_failure_nonfatal: true,
+            fast_forward_parent: true,
+            check_parent_sync: false,
+        },
+    )?;
 
     repo.delete_branch(&full_branch, force)
         .map_err(|error| FlowError::git(format!("delete branch '{full_branch}'"), error))?;

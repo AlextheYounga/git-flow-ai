@@ -138,16 +138,21 @@ pub(super) fn run(branch_type: &str, matches: &ArgMatches) -> Result<(), FlowErr
         matches,
         &directory,
     )?;
-    super::sync_preflight::finish(
+    super::sync_preflight::run(
         &repo,
-        super::sync_preflight::FinishRequest {
+        super::sync_preflight::SyncPreflightRequest {
             remote: &config.remote,
             branch_type,
             topic_branch: &full_name,
             short_name: &short_name,
             parent_branch: &branch_config.parent,
+            operation: "finish",
             should_fetch: options.should_fetch,
             force: matches.get_flag("force"),
+            tolerate_topic_ahead: true,
+            fetch_failure_nonfatal: false,
+            fast_forward_parent: false,
+            check_parent_sync: true,
         },
     )?;
     if options.require_fast_forward

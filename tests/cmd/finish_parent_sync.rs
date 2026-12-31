@@ -1,6 +1,8 @@
 use super::{
-    finish_sync_support::{create_pushed_feature, push_remote_commit, setup_with_tracking_remote},
     integrate_support::{branch_tip, commit_on, output_text},
+    remote_feature_support::{
+        create_pushed_feature, push_remote_commit, setup_with_tracking_remote,
+    },
     support::{branch_exists, git, git_flow},
 };
 
