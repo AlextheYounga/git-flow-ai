@@ -36,6 +36,8 @@ pub struct MergeState {
     pub signing_key: String,
     pub keep_local: bool,
     pub keep_remote: bool,
+    pub push_branches: bool,
+    pub push_tag: bool,
 }
 
 pub(crate) fn load(repo: &Repo) -> Result<Option<MergeState>, String> {

@@ -407,6 +407,18 @@ impl Repo {
         }
     }
 
+    pub fn push_ref(&self, remote: &str, reference: &str) -> Result<(), String> {
+        let output = self.output(["push", "--", remote, reference])?;
+        if output.status.success() {
+            Ok(())
+        } else {
+            Err(format!(
+                "failed to push ref '{reference}' to '{remote}': {}",
+                output_detail(&output)
+            ))
+        }
+    }
+
     pub fn delete_branch(&self, branch: &str, force: bool) -> Result<(), String> {
         let flag = if force { "-D" } else { "-d" };
         let output = self.output(["branch", flag, branch])?;

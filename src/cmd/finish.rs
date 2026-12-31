@@ -1,5 +1,6 @@
 mod cli;
 mod options;
+mod push;
 
 use std::io::{self, Write};
 
@@ -56,6 +57,8 @@ pub(super) fn run(branch_type: &str, matches: &ArgMatches) -> Result<(), FlowErr
                 let mut state = state;
                 state.keep_local = options.keep_local;
                 state.keep_remote = options.keep_remote;
+                state.push_branches = options.push_branches;
+                state.push_tag = options.push_tag;
                 if state.current_step == "create_tag" {
                     state.should_tag = options.should_tag;
                     state.tag_name = options.tag_name;
@@ -201,6 +204,8 @@ pub(super) fn run(branch_type: &str, matches: &ArgMatches) -> Result<(), FlowErr
         signing_key: options.signing_key,
         keep_local: options.keep_local,
         keep_remote: options.keep_remote,
+        push_branches: options.push_branches,
+        push_tag: options.push_tag,
         ..MergeState::default()
     };
     merge_state::save(&repo, &state).map_err(|error| FlowError::git("save merge state", error))?;
@@ -370,6 +375,8 @@ fn complete_finish(
             eprintln!("Warning: Failed to clean up base config: {error}");
         }
     }
+
+    push::push_finished_refs(repo, config, state)?;
 
     println!(
         "Successfully finished branch '{}' and updated {} child base branches",

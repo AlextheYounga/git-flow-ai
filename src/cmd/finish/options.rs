@@ -25,6 +25,8 @@ pub(super) struct FinishOptions {
     pub keep_local: bool,
     pub keep_remote: bool,
     pub should_fetch: bool,
+    pub push_branches: bool,
+    pub push_tag: bool,
 }
 
 impl FinishOptions {
@@ -188,6 +190,10 @@ impl FinishOptions {
             "no-fetch",
             configured("fetch").is_none_or(|value| parse_bool(value)),
         );
+        let push_branches = resolve_choice(matches, "push", "no-push", configured_bool("push"));
+        let push_tag_default =
+            configured("pushtag").map_or(push_branches, |value| parse_bool(value));
+        let push_tag = resolve_choice(matches, "pushtag", "no-pushtag", push_tag_default);
 
         Ok(Self {
             strategy: strategy.to_owned(),
@@ -218,6 +224,8 @@ impl FinishOptions {
             keep_local,
             keep_remote,
             should_fetch,
+            push_branches,
+            push_tag,
         })
     }
 }

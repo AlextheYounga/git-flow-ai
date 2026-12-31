@@ -208,4 +208,30 @@ pub(super) fn command(branch_type: &str) -> Command {
                 .action(ArgAction::SetTrue)
                 .help("Do not fetch before finishing"),
         )
+        .arg(
+            Arg::new("push")
+                .long("push")
+                .action(ArgAction::SetTrue)
+                .conflicts_with("no-push")
+                .help("Push the parent and updated child branches after finishing"),
+        )
+        .arg(
+            Arg::new("no-push")
+                .long("no-push")
+                .action(ArgAction::SetTrue)
+                .help("Do not push branches after finishing"),
+        )
+        .arg(
+            Arg::new("pushtag")
+                .long("pushtag")
+                .action(ArgAction::SetTrue)
+                .conflicts_with("no-pushtag")
+                .help("Push the created tag after finishing"),
+        )
+        .arg(
+            Arg::new("no-pushtag")
+                .long("no-pushtag")
+                .action(ArgAction::SetTrue)
+                .help("Do not push the created tag after finishing"),
+        )
 }

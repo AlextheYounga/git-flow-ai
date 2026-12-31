@@ -12,6 +12,14 @@ mod delete_sync;
 mod finish;
 #[path = "cmd/finish_parent_sync.rs"]
 mod finish_parent_sync;
+#[path = "cmd/finish_push.rs"]
+mod finish_push;
+#[path = "cmd/finish_push_config.rs"]
+mod finish_push_config;
+#[path = "cmd/finish_push_recovery.rs"]
+mod finish_push_recovery;
+#[path = "cmd/finish_push_support.rs"]
+mod finish_push_support;
 #[path = "cmd/finish_sync.rs"]
 mod finish_sync;
 #[path = "cmd/init.rs"]
