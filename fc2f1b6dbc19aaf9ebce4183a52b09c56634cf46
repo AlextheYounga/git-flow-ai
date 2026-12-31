@@ -1,0 +1,19 @@
+# Authorship modes for git-flow
+
+intent: Record which AI models contributed to each commit, with the default staying private and local while allowing an opt-in public attribution mode that lives in the commit message itself.
+
+decision: Add `gitflow.authorship.mode` with `none`, `notes` (default), and `coauthor`. `none` records nothing; `notes` derives model records from OpenCode's local SQLite database and stores them in the private `refs/notes/authorship` ref; `coauthor` writes `Co-authored-by` trailers into commit messages and does not write authorship notes, avoiding duplicate representations of the same attribution.
+
+decision: Store private authorship notes as JSONL records parallel to prompts, carrying harness, session id, message id, time, provider, model, variant, and agent. Records are deduplicated by message id and sorted deterministically; squash unions the records of integrated commits, and rebases map them by patch id with subject fallback. Model attribution comes from the assistant message of the OpenCode shell call that produced the commit, and fails open when OpenCode or the notes ref is unavailable.
+
+decision: The public trailer identity is `provider/model` with an `.invalid` email such as `openai/gpt-5.6-sol <openai.gpt-5.6-sol@models.invalid>`, so it stays human-readable without mapping to a real forge account. `git flow init` installs and chains an idempotent `commit-msg` hook that is a no-op outside `coauthor` mode and resolves git-flow's own commits without double-attributing them.
+
+decision: `recall --authorship` displays stored authorship models (and lazily derives missing notes only in `notes` mode). `coauthor` mode surfaces model trailers as clean model lines instead of generic body evidence; `none` and plain `recall` never derive or write authorship records. Plain `recall` remains read-only regardless of mode.
+
+decision: Include note-anchor commits in prompt and authorship capture. The earlier prompt decision in 85f8b63 to exclude note anchors was an implementation choice, not a product requirement; anchors are real commits created by model actions. Capture must recognize `git flow <type> start` as commit-producing, and tests must cover anchor provenance. Supersedes the anchor-exclusion statement in 85f8b63.
+
+decision: Skip model attribution on mechanical release version-bump commits (`build: bump version to ...`) even when a model runs the release workflow. Other model-created commits, including merge and squash integration commits, carry the union of models from the commits they integrate.
+
+rejected: Maintaining both private authorship notes and public co-author trailers in coauthor mode, because it duplicates the same attribution in two places with different lifecycles. Line-level authorship tracking like git-ai was rejected earlier because commit-level provenance does not need checkpoints, line ranges, or a rewrite daemon.
+
+constraint: `refs/notes/authorship` remains local-only and is never fetched or pushed by git-flow's notes synchronization or branch workflows. Verifying with functional tests through the real CLI, `cargo fmt --check`, and Clippy is required.
