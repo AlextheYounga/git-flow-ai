@@ -1,5 +1,7 @@
 #[path = "cmd/checkout.rs"]
 mod checkout;
+#[path = "cmd/completion.rs"]
+mod completion;
 #[path = "cmd/config.rs"]
 mod config;
 #[path = "cmd/delete.rs"]

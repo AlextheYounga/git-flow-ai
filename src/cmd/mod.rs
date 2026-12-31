@@ -1,4 +1,5 @@
 mod checkout;
+mod completion;
 mod config;
 mod delete;
 mod init;
@@ -22,6 +23,7 @@ pub fn execute() -> ExitCode {
     let result = match matches.subcommand() {
         Some(("init", arguments)) => init::run(arguments),
         Some(("config", arguments)) => config::run(arguments),
+        Some(("completion", arguments)) => completion::run(arguments, &mut root),
         Some(("overview", _)) => overview::run(),
         Some(("version", _)) => {
             version::run();
@@ -62,6 +64,7 @@ fn root_command() -> Command {
         )
         .subcommand(init::command())
         .subcommand(config::command())
+        .subcommand(completion::command())
         .subcommand(overview::command())
         .subcommand(version::command());
     for branch_command in topic::commands() {
