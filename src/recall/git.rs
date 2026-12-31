@@ -39,6 +39,13 @@ impl GitRepository {
         &self.repo
     }
 
+    pub(crate) fn require_worktree(&self) -> Result<()> {
+        if self.repo.is_bare() {
+            bail!("path queries require a repository with a working tree");
+        }
+        Ok(())
+    }
+
     pub fn head(&self) -> Option<String> {
         self.peel_to_commit("HEAD").ok().flatten()
     }
@@ -75,6 +82,7 @@ impl GitRepository {
     }
 
     pub fn changed_paths(&self) -> Result<Vec<ChangedPath>> {
+        // The pinned git2 StatusOptions default reports renames as delete/add.
         let output = self
             .repo
             .output(["--no-optional-locks", "status", "--porcelain=v1", "-z", "--untracked-files=all", "--no-renames"])
@@ -118,6 +126,7 @@ impl GitRepository {
     }
 
     pub(crate) fn pathspec_commits(&self, pathspecs: &[&str], follow: bool) -> Result<Vec<String>> {
+        self.require_worktree()?;
         let refs = self.reference_names()?;
         let mut revisions = self.commit_tips(&refs)?;
         if let Some(head) = self.head() {
@@ -333,16 +342,17 @@ fn ensure_success(output: Output, operation: &str) -> Result<Output> {
 
 fn libgit2_status_label(status: &str) -> String {
     if status == "??" {
-        return "WT_NEW".to_owned();
+        return "Status(WT_NEW)".to_owned();
     }
     if status == "!!" {
-        return "IGNORED".to_owned();
+        return "Status(IGNORED)".to_owned();
     }
     let mut characters = status.chars();
     let index = characters.next().unwrap_or(' ');
     let worktree = characters.next().unwrap_or(' ');
+    // libgit2 reports unmerged entries as CONFLICTED without additional flags.
     if index == 'U' || worktree == 'U' || (index == 'A' && worktree == 'A') || (index == 'D' && worktree == 'D') {
-        return "CONFLICTED".to_owned();
+        return "Status(CONFLICTED)".to_owned();
     }
 
     let mut flags = Vec::new();
@@ -362,7 +372,7 @@ fn libgit2_status_label(status: &str) -> String {
         'T' => flags.push("WT_TYPECHANGE"),
         _ => {}
     }
-    if flags.is_empty() { status.to_owned() } else { flags.join(" | ") }
+    if flags.is_empty() { "Status(0x0)".to_owned() } else { format!("Status({})", flags.join(" | ")) }
 }
 
 fn parse_commit_ids(output: &[u8]) -> Result<Vec<String>> {
@@ -380,7 +390,19 @@ fn commit_timestamp(commit: &str) -> Result<i64> {
 }
 
 fn commit_subject(message: &str) -> String {
-    message.split_once("\n\n").map_or(message, |(first, _)| first).split_whitespace().collect::<Vec<_>>().join(" ")
+    let mut subject = String::new();
+    let mut first_line = true;
+    for line in message.lines() {
+        if line.trim().is_empty() {
+            break;
+        }
+        if !first_line {
+            subject.push(' ');
+        }
+        subject.push_str(line);
+        first_line = false;
+    }
+    subject.trim().to_owned()
 }
 
 fn is_branch_anchor(subject: &str, branch: &str) -> bool {

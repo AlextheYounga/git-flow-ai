@@ -202,31 +202,37 @@ fn staged_rename_preserves_delete_and_add_history() {
     let result = recall(directory.path(), &["--changed", "--format", "json"]);
     let changed = result["changed_paths"].as_array().unwrap();
     assert_eq!(changed.len(), 2, "{changed:?}");
-    assert!(changed.iter().any(|path| path["path"] == "old.txt" && path["status"] == "INDEX_DELETED"));
-    assert!(changed.iter().any(|path| path["path"] == "new.txt" && path["status"] == "INDEX_NEW"));
+    assert!(changed.iter().any(|path| path["path"] == "old.txt" && path["status"] == "Status(INDEX_DELETED)"));
+    assert!(changed.iter().any(|path| path["path"] == "new.txt" && path["status"] == "Status(INDEX_NEW)"));
     assert!(result["commits"].as_array().unwrap().iter().any(|record| record["id"] == original));
 }
 
-// Git's verbatim cleanup can retain leading blank lines. libgit2 removed
-// those leading newlines from the message, so recall must normalize them
-// before deriving the subject, body, and full evidence.
+// Git's verbatim cleanup can retain leading blank lines and whitespace-only
+// paragraph separators. libgit2 removes leading newlines, preserves spaces
+// within a subject line, joins continuation lines, and stops at a blank line.
 #[test]
-fn leading_blank_lines_in_commit_messages_are_normalized() {
+fn commit_message_whitespace_matches_libgit2() {
     let directory = repository();
     fs::write(directory.path().join("message.txt"), "message\n").unwrap();
     run_git(directory.path(), &["add", "message.txt"]);
     let output = run_git(
         directory.path(),
-        &["commit", "-q", "--cleanup=verbatim", "-m", "\n\nLeading subject\n\ndecision: Keep body."],
+        &[
+            "commit",
+            "-q",
+            "--cleanup=verbatim",
+            "-m",
+            "\n\nLeading  subject\ncontinued line\n   \ndecision: Keep body.",
+        ],
     );
     assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
     let id =
         String::from_utf8(run_git(directory.path(), &["rev-parse", "HEAD"]).stdout).expect("commit ID should be UTF-8");
 
     let result = recall(directory.path(), &["--commit", id.trim(), "--full", "--format", "json"]);
-    assert_eq!(result["commits"][0]["subject"], "Leading subject");
+    assert_eq!(result["commits"][0]["subject"], "Leading  subject continued line");
     let text = result["commits"][0]["evidence"][0]["text"].as_str().unwrap();
-    assert!(text.starts_with("Leading subject"), "{text:?}");
+    assert!(text.starts_with("Leading  subject\ncontinued line"), "{text:?}");
 }
 
 // Object-only queries do not require a working tree. Bare repositories must
@@ -245,6 +251,14 @@ fn object_only_recall_works_in_a_bare_repository() {
 
     let result = recall(bare.path(), &["--commit", &commit, "--format", "json"]);
     assert_eq!(result["commits"][0]["id"], commit);
+
+    let scope = recall_raw(bare.path(), &["--scope", "auth", "--format", "json"]);
+    assert!(!scope.status.success(), "bare path-scope query must require a worktree");
+    assert!(
+        String::from_utf8_lossy(&scope.stderr).contains("path queries require a repository with a working tree"),
+        "{}",
+        String::from_utf8_lossy(&scope.stderr)
+    );
 }
 
 // Changed-path recall must expose staged, unstaged, and untracked paths while
@@ -268,9 +282,9 @@ fn changed_path_recall_reports_changes_without_mutating_the_repository() {
     assert_eq!(result["commits"].as_array().unwrap().len(), 1);
     assert_eq!(result["commits"][0]["id"], existing_commit);
     let changed_paths = result["changed_paths"].as_array().unwrap();
-    assert!(changed_paths.iter().any(|path| path["path"] == "src/main.rs" && path["status"] == "WT_MODIFIED"));
-    assert!(changed_paths.iter().any(|path| path["path"] == "notes.txt" && path["status"] == "WT_NEW"));
-    assert!(changed_paths.iter().any(|path| path["path"] == "staged.txt" && path["status"] == "INDEX_NEW"));
+    assert!(changed_paths.iter().any(|path| path["path"] == "src/main.rs" && path["status"] == "Status(WT_MODIFIED)"));
+    assert!(changed_paths.iter().any(|path| path["path"] == "notes.txt" && path["status"] == "Status(WT_NEW)"));
+    assert!(changed_paths.iter().any(|path| path["path"] == "staged.txt" && path["status"] == "Status(INDEX_NEW)"));
     assert_eq!(run_git(directory.path(), &["rev-parse", "HEAD"]).stdout, before_head);
     assert_eq!(run_git(directory.path(), &["status", "--porcelain"]).stdout, before_status);
 }

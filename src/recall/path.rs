@@ -2,7 +2,7 @@ use std::env;
 use std::fs;
 use std::path::{Component, Path, PathBuf};
 
-use anyhow::{Context, Result, bail};
+use anyhow::{Context, Result};
 use clap::ValueEnum;
 use serde::Serialize;
 
@@ -151,9 +151,7 @@ impl GitRepository {
     }
 
     fn canonical_workdir(&self) -> Result<PathBuf> {
-        if self.repo().is_bare() {
-            bail!("path queries require a repository with a working tree");
-        }
+        self.require_worktree()?;
         let workdir = self.repo().work_tree();
         Ok(fs::canonicalize(workdir).unwrap_or_else(|_| normalize_lexical(workdir)))
     }
