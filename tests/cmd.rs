@@ -10,6 +10,8 @@ mod delete;
 mod delete_sync;
 #[path = "cmd/finish.rs"]
 mod finish;
+#[path = "cmd/finish_nonstandard.rs"]
+mod finish_nonstandard;
 #[path = "cmd/finish_parent_sync.rs"]
 mod finish_parent_sync;
 #[path = "cmd/finish_push.rs"]

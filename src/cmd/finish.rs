@@ -117,9 +117,6 @@ pub(super) fn run(branch_type: &str, matches: &ArgMatches) -> Result<(), FlowErr
     }
 
     let (full_name, short_name) = resolve_branch_name(&repo, branch_config, matches)?;
-    if !full_name.starts_with(&branch_config.prefix) && !matches.get_flag("force") {
-        confirm_nonstandard_branch(&full_name, branch_type, branch_config)?;
-    }
     if branch_config.parent.is_empty() {
         return Err(FlowError::NoParentBranch(branch_type.to_owned()));
     }
@@ -132,7 +129,6 @@ pub(super) fn run(branch_type: &str, matches: &ArgMatches) -> Result<(), FlowErr
     {
         return Err(FlowError::BranchNotFound(branch_config.parent.clone()));
     }
-
     let options = FinishOptions::resolve(
         &config,
         branch_type,
@@ -141,6 +137,9 @@ pub(super) fn run(branch_type: &str, matches: &ArgMatches) -> Result<(), FlowErr
         matches,
         &directory,
     )?;
+    if !full_name.starts_with(&branch_config.prefix) && !matches.get_flag("force") {
+        confirm_nonstandard_branch(&full_name, branch_type, branch_config, &options)?;
+    }
     super::sync_preflight::run(
         &repo,
         super::sync_preflight::SyncPreflightRequest {
@@ -280,15 +279,23 @@ fn confirm_nonstandard_branch(
     branch: &str,
     branch_type: &str,
     branch_config: &BranchConfig,
+    options: &FinishOptions,
 ) -> Result<(), FlowError> {
     println!(
         "Warning: Branch '{branch}' is not a standard {branch_type} branch (missing prefix '{}').",
         branch_config.prefix
     );
+    println!("Finishing this branch will:");
     println!(
-        "Finishing this branch will merge it into '{}' and delete it.",
-        branch_config.parent
+        "1. Merge it into '{}' using the {} strategy",
+        branch_config.parent, options.strategy
     );
+    let mut step = 2;
+    if options.should_tag {
+        println!("{step}. Create a tag '{}'", options.tag_name);
+        step += 1;
+    }
+    println!("{step}. Delete the branch after successful merge\n");
     print!("Do you want to continue? [y/N]: ");
     io::stdout()
         .flush()
