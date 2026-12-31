@@ -10,6 +10,8 @@ mod delete;
 mod init;
 #[path = "cmd/list.rs"]
 mod list;
+#[path = "cmd/notes_start.rs"]
+mod notes_start;
 #[path = "cmd/overview.rs"]
 mod overview;
 #[path = "cmd/publish.rs"]

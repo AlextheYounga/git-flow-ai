@@ -249,6 +249,19 @@ impl Repo {
         &self.work_tree
     }
 
+    pub fn common_git_dir(&self) -> Result<PathBuf, String> {
+        let output = self.output(["rev-parse", "--git-common-dir"])?;
+        if !output.status.success() {
+            return Err(output_detail(&output));
+        }
+        let path = PathBuf::from(String::from_utf8_lossy(&output.stdout).trim());
+        Ok(if path.is_absolute() {
+            path
+        } else {
+            self.work_tree.join(path)
+        })
+    }
+
     fn output<I, S>(&self, args: I) -> Result<Output, String>
     where
         I: IntoIterator<Item = S>,
@@ -454,6 +467,33 @@ impl Repo {
         } else {
             Err(output_detail(&output))
         }
+    }
+
+    pub fn create_note_anchor(&self, branch: &str, template: Option<&Path>) -> Result<(), String> {
+        let subject = format!("docs(git): note anchor for branch {branch}");
+        let output = self.output(["commit", "--allow-empty", "--only", "-m", &subject])?;
+        if !output.status.success() {
+            return Err(output_detail(&output));
+        }
+
+        if let Some(template) = template {
+            let args = vec![
+                OsString::from("notes"),
+                OsString::from("--ref=refs/notes/commits"),
+                OsString::from("add"),
+                OsString::from("-F"),
+                template.as_os_str().to_owned(),
+                OsString::from("HEAD"),
+            ];
+            let output = self.output(args)?;
+            if !output.status.success() {
+                return Err(format!(
+                    "failed to attach note template: {}",
+                    output_detail(&output)
+                ));
+            }
+        }
+        Ok(())
     }
 
     pub fn checkout(&self, branch: &str) -> Result<(), String> {

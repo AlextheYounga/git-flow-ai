@@ -34,6 +34,23 @@ pub(super) fn command(branch_type: &str) -> Command {
                 .action(ArgAction::SetTrue)
                 .help("Do not fetch before starting"),
         )
+        .arg(
+            Arg::new("note")
+                .long("note")
+                .action(ArgAction::Set)
+                .num_args(0..=1)
+                .require_equals(true)
+                .default_missing_value("true")
+                .value_parser(clap::value_parser!(bool))
+                .conflicts_with("no-note")
+                .help("Create a note anchor for the new branch"),
+        )
+        .arg(
+            Arg::new("no-note")
+                .long("no-note")
+                .action(ArgAction::SetTrue)
+                .help("Do not create a note anchor, overriding configured defaults"),
+        )
 }
 
 pub(super) fn run(branch_type: &str, matches: &ArgMatches) -> Result<(), FlowError> {
@@ -60,6 +77,25 @@ pub(super) fn run(branch_type: &str, matches: &ArgMatches) -> Result<(), FlowErr
         .get(branch_type)
         .filter(|branch| branch.branch_type == "topic")
         .ok_or_else(|| FlowError::InvalidInput(format!("invalid branch type '{branch_type}'")))?;
+    let mut create_note = config
+        .command_config
+        .get("gitflow.notes.enabled")
+        .is_some_and(|value| config::parse_bool(value));
+    if let Some(note) = branch_config.note {
+        create_note = note;
+    }
+    if matches.get_flag("no-note") {
+        create_note = false;
+    }
+    if let Some(note) = matches.get_one::<bool>("note") {
+        create_note = *note;
+    }
+    let note_template = if create_note {
+        note_template(&repo)?
+    } else {
+        None
+    };
+
     let full_branch_name = format!("{}{name}", branch_config.prefix);
     let configured_start_point = if branch_config.start_point.is_empty() {
         &branch_config.parent
@@ -103,7 +139,43 @@ pub(super) fn run(branch_type: &str, matches: &ArgMatches) -> Result<(), FlowErr
         eprintln!("Warning: Failed to store base branch: {error}");
     }
     println!("Created branch '{full_branch_name}' from '{start_point}'");
+    if create_note {
+        repo.create_note_anchor(&full_branch_name, note_template.as_deref())
+            .map_err(|error| FlowError::git("create note anchor", error))?;
+    }
     Ok(())
+}
+
+fn note_template(repo: &Repo) -> Result<Option<std::path::PathBuf>, FlowError> {
+    let configured = git::read_config(
+        repo.work_tree(),
+        "gitflow.notes.template",
+        &ConfigScope::Default,
+    )
+    .map_err(|error| FlowError::git("read note template configuration", error))?;
+    let explicit = configured.as_ref().is_some_and(|path| !path.is_empty());
+    let path = if let Some(path) = configured.filter(|path| !path.is_empty()) {
+        let path = std::path::PathBuf::from(path);
+        if path.is_absolute() {
+            path
+        } else {
+            repo.work_tree().join(path)
+        }
+    } else {
+        repo.common_git_dir()
+            .map_err(|error| FlowError::git("locate Git common directory", error))?
+            .join("gitflow")
+            .join("notes-template")
+    };
+
+    match std::fs::read(&path) {
+        Ok(_) => Ok(Some(path)),
+        Err(error) if !explicit && error.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(error) => Err(FlowError::git(
+            "read note template",
+            format!("{}: {error}", path.display()),
+        )),
+    }
 }
 
 fn resolve_fetch(config: &Config, branch_type: &str, matches: &ArgMatches) -> bool {
