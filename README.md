@@ -47,6 +47,12 @@ note-anchor commits by default; `release` is exempt by default, and
 worktrees default to `.worktrees/<branch>` under the repository root, and `init`
 adds `/.worktrees/` to `.git/info/exclude`.
 
+Finishing, integrating, and updating check for merge conflicts before changing
+the worktree. A conflicting operation is refused and leaves the branches and
+worktree untouched; set `gitflow.merge.allowUnsafe=true` (for example,
+`git config --global gitflow.merge.allowUnsafe true`) to allow the merge and
+resolve conflicts with `--continue` or `--abort`.
+
 `init` also offers the `classic`, `github`, and `gitlab` presets, interactive
 `--custom` setup, per-scope config targets (`--local`, `--global`, `--system`,
 `--file=<path>`), and `--shared`, which writes a committable `.gitflow` file and

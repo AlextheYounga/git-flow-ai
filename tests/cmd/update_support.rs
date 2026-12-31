@@ -3,7 +3,7 @@ use std::{
     process::{Command, Output},
 };
 
-use super::support::{git, git_flow, initialize, repository};
+use super::support::{allow_unsafe_merge, git, git_flow, initialize, repository};
 
 pub(super) fn start_topic(directory: &Path, branch_type: &str, name: &str) {
     let started = git_flow(
@@ -55,6 +55,7 @@ pub(super) fn branch_tip(directory: &Path, branch: &str) -> String {
 pub(super) fn setup_topic_conflict(strategy: &str) -> tempfile::TempDir {
     let directory = repository();
     initialize(directory.path());
+    allow_unsafe_merge(directory.path());
     git(
         directory.path(),
         &[
@@ -135,6 +136,7 @@ pub(super) fn git_command(directory: &Path, args: &[&str]) -> Output {
 pub(super) fn setup_base_update_conflict() -> tempfile::TempDir {
     let directory = repository();
     initialize(directory.path());
+    allow_unsafe_merge(directory.path());
     commit_file(
         directory.path(),
         "main",

@@ -4,7 +4,7 @@ use super::{
         setup_single_track_with_remote,
     },
     integrate_support::{branch_tip, merge_state_path, output_text},
-    support::{branch_exists, git, git_flow},
+    support::{allow_unsafe_merge, branch_exists, git, git_flow},
 };
 
 // Pushes happen only after a resumed finish completes local merge, tag, and
@@ -12,6 +12,7 @@ use super::{
 #[test]
 fn configured_push_runs_after_finish_continuation() {
     let (directory, _remote) = setup_classic_with_remote();
+    allow_unsafe_merge(directory.path());
     git(
         directory.path(),
         &["config", "gitflow.release.finish.push", "true"],

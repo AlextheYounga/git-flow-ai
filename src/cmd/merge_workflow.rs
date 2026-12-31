@@ -2,6 +2,7 @@ mod message;
 mod recovery;
 
 use crate::{
+    cmd::merge_preflight::{self, Strategy as MergeStrategy},
     config::Config,
     errors::FlowError,
     git::Repo,
@@ -249,12 +250,6 @@ fn update_child(
     state: &mut MergeState,
     child: &str,
 ) -> Result<(), FlowError> {
-    println!(
-        "Updating child base branch '{child}' from '{}'...",
-        state.parent_branch
-    );
-    state.current_child_branch = child.to_owned();
-    save_state(repo, state)?;
     let strategy = state
         .child_strategies
         .get(child)
@@ -267,6 +262,19 @@ fn update_child(
                 .map(|branch| branch.downstream_strategy.clone())
         })
         .unwrap_or_else(|| "merge".to_owned());
+    merge_preflight::check(
+        repo,
+        config,
+        &state.parent_branch,
+        child,
+        MergeStrategy::from_name(&strategy),
+    )?;
+    println!(
+        "Updating child base branch '{child}' from '{}'...",
+        state.parent_branch
+    );
+    state.current_child_branch = child.to_owned();
+    save_state(repo, state)?;
     let strategy_name = strategy.to_ascii_lowercase();
     repo.checkout(child)
         .map_err(|error| FlowError::git(format!("checkout child branch '{child}'"), error))?;

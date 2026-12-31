@@ -2,7 +2,9 @@ use super::{
     integrate_support::{
         branch_tip, commit_on, merge_state_path, output_text, parent_count, setup, tag_is_annotated,
     },
-    support::{branch_exists, config_value, git, git_flow, repository_with_remote},
+    support::{
+        allow_unsafe_merge, branch_exists, config_value, git, git_flow, repository_with_remote,
+    },
 };
 
 // A normal finish integrates the feature tip into its configured parent, then
@@ -292,6 +294,7 @@ fn no_ff_finish_creates_merge_commit() {
 #[test]
 fn continues_finish_after_parent_merge_conflict() {
     let directory = setup();
+    allow_unsafe_merge(directory.path());
     let started = git_flow(
         directory.path(),
         &["feature", "start", "conflict", "--no-fetch"],

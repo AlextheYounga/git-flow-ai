@@ -1,6 +1,6 @@
 use std::fmt;
 
-use crate::git::BranchSyncStatus;
+use crate::{config::ALLOW_UNSAFE_MERGE_KEY, git::BranchSyncStatus};
 
 #[derive(Debug)]
 pub(crate) enum SyncPreflightError {
@@ -188,6 +188,11 @@ pub enum FlowError {
         path: String,
     },
     SyncPreflight(Box<SyncPreflightError>),
+    MergeWouldConflict {
+        source: String,
+        target: String,
+        strategy: String,
+    },
     UnresolvedConflicts,
     NoMergeInProgress,
     UpdateInProgress(String),
@@ -233,7 +238,10 @@ impl FlowError {
             | Self::ChildBranchWorktree { .. } => 6,
             Self::WorktreeNotFound(_) => 5,
             Self::SyncPreflight(error) => error.exit_code(),
-            Self::UnresolvedConflicts | Self::NoMergeInProgress | Self::UpdateInProgress(_) => 3,
+            Self::MergeWouldConflict { .. }
+            | Self::UnresolvedConflicts
+            | Self::NoMergeInProgress
+            | Self::UpdateInProgress(_) => 3,
             Self::AlreadyInitialized | Self::MissingUserIdentity => 6,
             Self::NotRepository | Self::RepositoryCreationDeclined | Self::External(_) => 3,
             Self::Git { .. } => 3,
@@ -354,9 +362,24 @@ impl fmt::Display for FlowError {
                 "cannot finish: child base branch '{branch}' has its own worktree at {path}, which this finish cannot check out; remove or detach that worktree first ('git flow worktree remove {branch}')"
             ),
             Self::SyncPreflight(error) => write!(formatter, "{error}"),
-            Self::UnresolvedConflicts => {
-                formatter.write_str("there are still unresolved conflicts. Resolve them and try again")
+            Self::MergeWouldConflict {
+                source,
+                target,
+                strategy,
+            } => {
+                let action = match strategy.as_str() {
+                    "rebase" => format!("rebasing '{source}' onto '{target}'"),
+                    "squash" => format!("squashing '{source}' into '{target}'"),
+                    _ => format!("merging '{source}' into '{target}'"),
+                };
+                write!(
+                    formatter,
+                    "{action} would result in conflicts; resolve them first, or set '{ALLOW_UNSAFE_MERGE_KEY}=true' to allow unsafe merges"
+                )
             }
+            Self::UnresolvedConflicts => formatter.write_str(
+                "there are still unresolved conflicts. Resolve them and run the command again with --continue, or abort the operation with --abort",
+            ),
             Self::NoMergeInProgress => {
                 formatter.write_str("no merge in progress. Nothing to continue or abort")
             }

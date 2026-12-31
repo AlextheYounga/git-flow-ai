@@ -80,6 +80,8 @@ mod list_worktree_cli;
 mod list_worktree_markers;
 #[path = "cmd/list_worktrees.rs"]
 mod list_worktrees;
+#[path = "cmd/merge_safety.rs"]
+mod merge_safety;
 #[path = "cmd/notes_lifecycle.rs"]
 mod notes_lifecycle;
 #[path = "cmd/notes_start.rs"]

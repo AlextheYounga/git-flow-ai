@@ -6,6 +6,7 @@ mod finish;
 mod init;
 mod integrate;
 mod list;
+mod merge_preflight;
 mod merge_workflow;
 mod overview;
 mod publish;
