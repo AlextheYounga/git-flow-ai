@@ -6,6 +6,7 @@ pub(crate) mod hooks;
 mod navigate;
 mod prompts;
 mod recall;
+pub(crate) mod skills;
 pub use cmd::version;
 mod workflow;
 mod workspace;

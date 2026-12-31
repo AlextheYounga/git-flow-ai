@@ -114,6 +114,8 @@ mod remote_feature_support;
 mod rename;
 #[path = "cmd/shell_init.rs"]
 mod shell_init;
+#[path = "cmd/skills.rs"]
+mod skills;
 #[path = "cmd/start.rs"]
 mod start;
 #[path = "cmd/start_worktree.rs"]
