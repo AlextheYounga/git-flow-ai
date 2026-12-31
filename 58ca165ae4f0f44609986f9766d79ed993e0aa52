@@ -13,3 +13,7 @@ constraint: Preserve `recall` text and JSON output, path/scope/reachability beha
 ## Expected behavior
 
 `recall` returns the same commit and evidence selection through Git CLI without embedding a second Git library. Searches remain case-insensitive literal text, and temporary files are only needed by tests.
+
+## Verification
+
+learned: Verified on refactor/dependencies with `cargo test --locked --offline --quiet` (500 passed), Clippy with warnings denied, and `cargo build --release --locked`. `Cargo.lock` contains 117 packages instead of 138; the normal graph no longer contains `git2`, `ripgrep-api`, or `tempfile`.
