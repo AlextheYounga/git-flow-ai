@@ -29,6 +29,7 @@ fn updates_a_named_topic_branch_from_its_parent() {
 fn reports_a_merge_conflict_during_update() {
     let directory = repository();
     initialize(directory.path());
+    super::support::allow_unsafe_merge(directory.path());
     start_topic(directory.path(), "feature", "conflict");
     commit_file(directory.path(), "feature/conflict", "conflict.txt", "topic edit\n", "topic edit");
     commit_file(directory.path(), "develop", "conflict.txt", "parent edit\n", "parent edit");

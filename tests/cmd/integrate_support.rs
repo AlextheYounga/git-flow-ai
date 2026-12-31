@@ -4,7 +4,7 @@ use std::{
     process::{Command, Output},
 };
 
-use super::support::{git, git_flow, initialize, repository};
+use super::support::{allow_unsafe_merge, git, git_flow, initialize, repository};
 
 pub(super) fn setup() -> tempfile::TempDir {
     let directory = repository();
@@ -85,6 +85,7 @@ pub(super) fn setup_parent_conflict() -> tempfile::TempDir {
 }
 
 pub(super) fn begin_conflicting_integrate(directory: &Path, args: &[&str]) -> Output {
+    allow_unsafe_merge(directory);
     let output = git_flow(directory, args);
     assert_eq!(output.status.code(), Some(3), "expected integration conflict: {}", output_text(&output));
     output

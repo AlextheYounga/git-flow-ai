@@ -51,6 +51,7 @@ fn navigation_uses_the_worktree_that_landed_on_the_updated_child_branch() {
 fn continue_can_force_remove_a_worktree_dirtied_during_conflict_resolution() {
     let directory = repository();
     initialize(directory.path());
+    super::support::allow_unsafe_merge(directory.path());
     let worktree_root = tempfile::tempdir().expect("create worktree root");
     topic_worktree(directory.path(), worktree_root.path());
     let topic_path = worktree_root.path().join("feature/example");

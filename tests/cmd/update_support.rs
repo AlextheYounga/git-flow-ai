@@ -5,7 +5,7 @@ use std::{
     process::{Command, Output},
 };
 
-use super::support::{git, git_flow, initialize, repository};
+use super::support::{allow_unsafe_merge, git, git_flow, initialize, repository};
 
 pub(super) fn start_topic(directory: &Path, branch_type: &str, name: &str) {
     let started = git_flow(directory, &[branch_type, "start", name, "--no-fetch", "--no-note"]);
@@ -34,6 +34,7 @@ pub(super) fn branch_tip(directory: &Path, branch: &str) -> String {
 pub(super) fn setup_topic_conflict(strategy: &str) -> tempfile::TempDir {
     let directory = repository();
     initialize(directory.path());
+    allow_unsafe_merge(directory.path());
     git(directory.path(), &["config", "gitflow.branch.feature.downstreamStrategy", strategy]);
     start_topic(directory.path(), "feature", "x");
     commit_file(directory.path(), "feature/x", "conflict.txt", "feature version\n", "feature change");
@@ -79,6 +80,7 @@ pub(super) fn git_command(directory: &Path, args: &[&str]) -> Output {
 pub(super) fn setup_base_update_conflict() -> tempfile::TempDir {
     let directory = repository();
     initialize(directory.path());
+    allow_unsafe_merge(directory.path());
     commit_file(directory.path(), "main", "conflict.txt", "main version\n", "main change");
     commit_file(directory.path(), "develop", "conflict.txt", "develop version\n", "develop change");
     begin_topic_update_conflict(directory.path(), &["update"]);

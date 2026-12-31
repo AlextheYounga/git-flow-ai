@@ -52,6 +52,7 @@ fn abort_refuses_foreign_finish_state() {
 #[test]
 fn continue_refuses_foreign_update_state() {
     let directory = setup();
+    super::support::allow_unsafe_merge(directory.path());
     let started = git_flow(directory.path(), &["feature", "start", "foo", "--no-fetch"]);
     assert!(started.status.success(), "start failed: {}", output_text(&started));
     super::integrate_support::commit_on(directory.path(), "feature/foo", "conflict.txt", "feature\n", "feature change");

@@ -1,5 +1,6 @@
 use crate::{
     cmd::{
+        merge_preflight::{self, Strategy as MergeStrategy},
         merge_workflow,
         sync_preflight::{self, SyncPreflightRequest},
         worktree_cleanup::{self, WorktreeCleanupOptions},
@@ -243,6 +244,13 @@ pub(super) fn perform_finish(repo: &Repo, config: &Config, target: FinishTarget<
             });
         }
     }
+    merge_preflight::check(
+        repo,
+        config,
+        &state.full_branch_name,
+        &state.parent_branch,
+        MergeStrategy::from_name(&state.merge_strategy),
+    )?;
     let (operation_repo, redirected) =
         worktree_cleanup::redirect_preferring_parent_worktree(repo, &state.full_branch_name, &state.parent_branch)?;
     let redirected_state = if redirected {

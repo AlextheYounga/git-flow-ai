@@ -1,6 +1,6 @@
 use super::{
     integrate_support::{branch_tip, commit_on, merge_state_path, output_text, parent_count, setup, tag_is_annotated},
-    support::{branch_exists, config_value, git, git_flow, repository_with_remote},
+    support::{allow_unsafe_merge, branch_exists, config_value, git, git_flow, repository_with_remote},
 };
 use std::fs;
 
@@ -146,6 +146,7 @@ fn no_ff_finish_creates_merge_commit() {
 #[test]
 fn continues_finish_after_parent_merge_conflict() {
     let directory = setup();
+    allow_unsafe_merge(directory.path());
     let started = git_flow(directory.path(), &["feature", "start", "conflict", "--no-fetch"]);
     assert!(started.status.success(), "feature start failed: {}", output_text(&started));
     commit_on(directory.path(), "develop", "conflict.txt", "parent version\n", "parent conflict change");

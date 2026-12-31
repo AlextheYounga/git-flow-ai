@@ -6,6 +6,7 @@ mod state;
 use clap::{ArgMatches, Command};
 
 use crate::{
+    cmd::merge_preflight::{self, Strategy as MergeStrategy},
     config::{self, BranchConfig, Config},
     errors::FlowError,
     git::Repo,
@@ -113,6 +114,13 @@ pub(super) fn run(matches: &ArgMatches) -> Result<(), FlowError> {
     }
 
     fetch_before_integrate(&repo, &config, &branch_name, branch_config, &options);
+    merge_preflight::check(
+        &repo,
+        &config,
+        &branch_name,
+        &branch_config.parent,
+        MergeStrategy::from_name(&options.strategy),
+    )?;
 
     let (child_branches, child_strategies) = auto_update_children(&config, &branch_config.parent);
     for child in &child_branches {

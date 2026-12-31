@@ -2,6 +2,7 @@ use clap::{Arg, ArgAction, ArgMatches, Command};
 use std::env;
 
 use crate::{
+    cmd::merge_preflight::{self, Strategy as MergeStrategy},
     config::{self, BranchConfig, Config},
     errors::FlowError,
     git::Repo,
@@ -153,6 +154,13 @@ pub(super) fn run(branch_type: Option<&str>, matches: &ArgMatches, force_rebase:
         ..MergeState::default()
     };
     let mut operation = || {
+        merge_preflight::check(
+            &repo,
+            &config,
+            &target.branch_name,
+            &branch_config.parent,
+            MergeStrategy::from_name(strategy),
+        )?;
         if repo.current_branch().map_err(|error| FlowError::git("get current branch", error))?.as_deref()
             != Some(&target.branch_name)
         {
