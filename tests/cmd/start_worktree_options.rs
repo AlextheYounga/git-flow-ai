@@ -133,6 +133,7 @@ fn worktree_start_uses_its_explicit_base_without_moving_the_caller() {
             "--worktree-path",
             destination.to_str().expect("UTF-8 worktree path"),
             "--no-fetch",
+            "--no-note",
             "--quiet",
         ],
     );

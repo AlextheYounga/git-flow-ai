@@ -10,7 +10,7 @@ fn starts_feature_branch_from_configured_start_point() {
 
     let start = git_flow(
         directory.path(),
-        &["feature", "start", "my-feature", "--no-fetch"],
+        &["feature", "start", "my-feature", "--no-fetch", "--no-note"],
     );
     assert!(
         start.status.success(),

@@ -15,7 +15,10 @@ pub(super) fn setup_with_tracking_remote() -> (tempfile::TempDir, tempfile::Temp
 }
 
 pub(super) fn create_pushed_feature(directory: &Path, name: &str) {
-    let started = git_flow(directory, &["feature", "start", name, "--no-fetch"]);
+    let started = git_flow(
+        directory,
+        &["feature", "start", name, "--no-fetch", "--no-note"],
+    );
     assert!(
         started.status.success(),
         "feature start failed: {}",

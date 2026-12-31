@@ -213,7 +213,7 @@ fn post_delete_hook_runs_after_branch_removal() {
     let directory = setup();
     let started = git_flow(
         directory.path(),
-        &["feature", "start", "deleted", "--no-fetch"],
+        &["feature", "start", "deleted", "--no-fetch", "--no-note"],
     );
     assert!(
         started.status.success(),

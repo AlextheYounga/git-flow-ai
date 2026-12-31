@@ -47,7 +47,10 @@ pub(super) fn create_topic_commit(
     file: &str,
     content: &str,
 ) {
-    let started = git_flow(directory, &[branch_type, "start", name, "--no-fetch"]);
+    let started = git_flow(
+        directory,
+        &[branch_type, "start", name, "--no-fetch", "--no-note"],
+    );
     assert!(
         started.status.success(),
         "topic start failed: {}",

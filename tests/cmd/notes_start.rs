@@ -1,4 +1,4 @@
-use super::support::{git, git_flow, initialize, repository};
+use super::support::{config_value, git, git_flow, initialize, repository};
 
 // An opted-in topic must have an empty anchor commit carrying its template
 // note; the commit makes branch context attachable without changing project
@@ -69,42 +69,46 @@ fn creates_an_empty_note_anchor_and_attaches_the_template() {
     );
 }
 
-// Note anchors are opt-in by default, can be enabled globally or per topic
-// type, and accept explicit CLI overrides so unrelated branch histories stay
-// unchanged unless the user or repository chooses to add branch metadata.
+// Note anchors are on by default, can be disabled globally or per topic type,
+// and accept explicit CLI overrides. This protects the precedence chain:
+// command-level config, then branch-type note, then --no-note/--note.
 #[test]
 fn resolves_note_selection_from_defaults_config_and_cli() {
     for (scenario, config, flags, anchor_expected) in [
-        ("default off", None, &[][..], false),
-        ("explicit on", None, &["--note"][..], true),
+        ("default on", &[][..], &[][..], true),
+        ("explicit off", &[][..], &["--no-note"][..], false),
         (
-            "global on",
-            Some(("gitflow.notes.enabled", "true")),
+            "global off",
+            &[("gitflow.notes.enabled", "false")][..],
             &[][..],
-            true,
-        ),
-        (
-            "topic on",
-            Some(("gitflow.branch.feature.note", "true")),
-            &[][..],
-            true,
-        ),
-        (
-            "command-line off",
-            Some(("gitflow.notes.enabled", "true")),
-            &["--no-note"][..],
             false,
         ),
         (
-            "explicit false",
-            Some(("gitflow.notes.enabled", "true")),
-            &["--note=false"][..],
+            "explicit on over global off",
+            &[("gitflow.notes.enabled", "false")][..],
+            &["--note"][..],
+            true,
+        ),
+        (
+            "topic off over default",
+            &[("gitflow.branch.feature.note", "false")][..],
+            &[][..],
             false,
         ),
+        (
+            "topic on over global off",
+            &[
+                ("gitflow.notes.enabled", "false"),
+                ("gitflow.branch.feature.note", "true"),
+            ][..],
+            &[][..],
+            true,
+        ),
+        ("explicit false", &[][..], &["--note=false"][..], false),
     ] {
         let directory = repository();
         initialize(directory.path());
-        if let Some((key, value)) = config {
+        for (key, value) in config {
             git(directory.path(), &["config", key, value]);
         }
 
@@ -134,8 +138,115 @@ fn resolves_note_selection_from_defaults_config_and_cli() {
     }
 }
 
+// Init persists the notes defaults: notes mode is true globally, while release
+// carries an explicit branch-level false. Reading Git config establishes the
+// stored defaults that later starts resolve without extra setup.
+#[test]
+fn init_persists_notes_defaults_with_release_exception() {
+    let directory = repository();
+    initialize(directory.path());
+
+    assert_eq!(
+        config_value(directory.path(), "gitflow.notes.enabled").as_deref(),
+        Some("true")
+    );
+    assert_eq!(
+        config_value(directory.path(), "gitflow.branch.release.note").as_deref(),
+        Some("false")
+    );
+}
+
+// Release branches are the built-in exception: they create no note anchor by
+// default, but an explicit branch setting or CLI flag can still enable one.
+#[test]
+fn release_notes_off_by_default_but_overridable() {
+    let directory = repository();
+    initialize(directory.path());
+    let started = git_flow(
+        directory.path(),
+        &["release", "start", "1.0.0", "--no-fetch"],
+    );
+    assert!(
+        started.status.success(),
+        "release start failed: {}",
+        String::from_utf8_lossy(&started.stderr)
+    );
+    let count = git(
+        directory.path(),
+        &["rev-list", "--count", "develop..release/1.0.0"],
+    );
+    assert_eq!(String::from_utf8_lossy(&count.stdout).trim(), "0");
+
+    let branch_override = repository();
+    initialize(branch_override.path());
+    git(
+        branch_override.path(),
+        &["config", "gitflow.branch.release.note", "true"],
+    );
+    let started = git_flow(
+        branch_override.path(),
+        &["release", "start", "2.0.0", "--no-fetch"],
+    );
+    assert!(
+        started.status.success(),
+        "configured release start failed: {}",
+        String::from_utf8_lossy(&started.stderr)
+    );
+    let count = git(
+        branch_override.path(),
+        &["rev-list", "--count", "develop..release/2.0.0"],
+    );
+    assert_eq!(String::from_utf8_lossy(&count.stdout).trim(), "1");
+
+    let cli_override = repository();
+    initialize(cli_override.path());
+    let started = git_flow(
+        cli_override.path(),
+        &["release", "start", "3.0.0", "--note", "--no-fetch"],
+    );
+    assert!(
+        started.status.success(),
+        "explicit release note start failed: {}",
+        String::from_utf8_lossy(&started.stderr)
+    );
+    let count = git(
+        cli_override.path(),
+        &["rev-list", "--count", "develop..release/3.0.0"],
+    );
+    assert_eq!(String::from_utf8_lossy(&count.stdout).trim(), "1");
+}
+
+// Custom topic types inherit the notes-on default because the setting is global
+// rather than only listed for the built-in topics.
+#[test]
+fn custom_topic_inherits_default_notes() {
+    let directory = repository();
+    initialize(directory.path());
+    let added = git_flow(
+        directory.path(),
+        &["config", "add", "topic", "docs", "develop"],
+    );
+    assert!(
+        added.status.success(),
+        "config add failed: {}",
+        String::from_utf8_lossy(&added.stderr)
+    );
+
+    let started = git_flow(directory.path(), &["docs", "start", "guide", "--no-fetch"]);
+    assert!(
+        started.status.success(),
+        "custom topic start failed: {}",
+        String::from_utf8_lossy(&started.stderr)
+    );
+    let count = git(
+        directory.path(),
+        &["rev-list", "--count", "develop..docs/guide"],
+    );
+    assert_eq!(String::from_utf8_lossy(&count.stdout).trim(), "1");
+}
+
 // Creating a metadata-only anchor must not commit staged project changes;
-// otherwise opting into notes could silently steal the user's next commit.
+// otherwise the default note anchor could silently steal the user's next commit.
 #[test]
 fn leaves_staged_changes_outside_the_anchor_commit() {
     let directory = repository();

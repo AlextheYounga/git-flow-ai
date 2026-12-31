@@ -127,12 +127,11 @@ pub(super) fn run(branch_type: &str, matches: &ArgMatches) -> Result<(), FlowErr
         .get(branch_type)
         .filter(|branch| branch.branch_type == "topic")
         .ok_or_else(|| FlowError::InvalidInput(format!("invalid branch type '{branch_type}'")))?;
-    let mut create_note = config
-        .command_config
-        .get("gitflow.notes.enabled")
-        .is_some_and(|value| config::parse_bool(value));
+    let mut create_note = config.notes_enabled();
     if let Some(note) = branch_config.note {
         create_note = note;
+    } else if branch_type.eq_ignore_ascii_case("release") {
+        create_note = false;
     }
     if matches.get_flag("no-note") {
         create_note = false;

@@ -1,5 +1,5 @@
 use super::support::{
-    branch_exists, config_env, config_value, run_git, run_git_flow_with_env,
+    branch_exists, config_env, config_value, file_config_value, run_git, run_git_flow_with_env,
     run_git_flow_with_input_env, seed_config, seed_global_identity,
 };
 
@@ -124,6 +124,16 @@ fn complete_global_configuration_supplies_the_whole_branch_layout() {
         "global init failed: {}",
         String::from_utf8_lossy(&global_init.stderr)
     );
+    for (key, expected) in [
+        ("gitflow.notes.enabled", "true"),
+        ("gitflow.branch.release.note", "false"),
+    ] {
+        assert_eq!(
+            file_config_value(seeded.path(), &global_file, key),
+            expected,
+            "{key}"
+        );
+    }
     for (key, value) in [
         ("gitflow.branch.docs.type", "topic"),
         ("gitflow.branch.docs.parent", "devel"),
@@ -145,6 +155,7 @@ fn complete_global_configuration_supplies_the_whole_branch_layout() {
 
     for (key, expected) in [
         ("gitflow.version", "1.0"),
+        ("gitflow.notes.enabled", "true"),
         ("gitflow.branch.master.type", "base"),
         ("gitflow.branch.devel.type", "base"),
         ("gitflow.branch.devel.parent", "master"),
@@ -155,6 +166,7 @@ fn complete_global_configuration_supplies_the_whole_branch_layout() {
         ("gitflow.branch.refactor.parent", "devel"),
         ("gitflow.branch.refactor.prefix", "cleanup/"),
         ("gitflow.branch.release.prefix", "rel/"),
+        ("gitflow.branch.release.note", "false"),
         ("gitflow.branch.hotfix.prefix", "hot/"),
         ("gitflow.branch.support.prefix", "sup/"),
         ("gitflow.branch.docs.parent", "devel"),
@@ -281,9 +293,50 @@ fn explicit_init_flags_override_global_defaults() {
     }
 }
 
+// A globally configured notes-off setting is part of the resolved init defaults
+// and must be written locally rather than being replaced by built-in notes-on.
+#[test]
+fn global_notes_disabled_is_adopted_by_local_init() {
+    let directory = committed_repository();
+    let global = tempfile::tempdir().expect("create isolated global config directory");
+    let global_file = global.path().join("gitconfig");
+    seed_global_identity(&global_file);
+    seed_config(&global_file, "gitflow.notes.enabled", "false");
+    let env = config_env(&global_file);
+    let env = super::support::borrowed_env(&env);
+
+    let output = run_git_flow_with_env(directory.path(), &["init", "--defaults"], &env);
+    assert!(
+        output.status.success(),
+        "init failed: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert_eq!(
+        config_value(directory.path(), "gitflow.notes.enabled"),
+        "false"
+    );
+
+    let started = run_git_flow_with_env(
+        directory.path(),
+        &["feature", "start", "example", "--no-fetch"],
+        &env,
+    );
+    assert!(
+        started.status.success(),
+        "feature start failed: {}",
+        String::from_utf8_lossy(&started.stderr)
+    );
+    let count = run_git(
+        directory.path(),
+        &["rev-list", "--count", "develop..feature/example"],
+    );
+    assert_eq!(String::from_utf8_lossy(&count.stdout).trim(), "0");
+}
+
 // `fix` and `refactor` must be fully usable default topics, starting from
-// develop like feature. The removed `bugfix` vocabulary must not remain as a
-// command, so a regression that only changes the stored config is caught.
+// develop like feature and receiving the default note anchor. The removed
+// `bugfix` vocabulary must not remain as a command, so a regression that only
+// changes the stored config is caught.
 #[test]
 fn fix_and_refactor_topics_are_usable_defaults() {
     let directory = committed_repository();
@@ -307,9 +360,19 @@ fn fix_and_refactor_topics_are_usable_defaults() {
         );
         let branch = format!("{prefix}{name}");
         assert!(branch_exists(directory.path(), &branch));
-        let branch_head = run_git(directory.path(), &["rev-parse", &branch]);
+        let branch_parent = run_git(directory.path(), &["rev-parse", &format!("{branch}^")]);
         let develop_head = run_git(directory.path(), &["rev-parse", "develop"]);
-        assert_eq!(branch_head.stdout, develop_head.stdout);
+        assert_eq!(branch_parent.stdout, develop_head.stdout);
+        let count = run_git(
+            directory.path(),
+            &["rev-list", "--count", &format!("develop..{branch}")],
+        );
+        assert_eq!(String::from_utf8_lossy(&count.stdout).trim(), "1");
+        let subject = run_git(directory.path(), &["log", "-1", "--format=%s", &branch]);
+        assert_eq!(
+            String::from_utf8_lossy(&subject.stdout).trim(),
+            format!("docs(git): note anchor for branch {branch}")
+        );
     }
 
     let removed = run_git_flow_with_env(directory.path(), &["bugfix", "start", "legacy"], &[]);

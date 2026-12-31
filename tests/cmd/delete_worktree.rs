@@ -315,7 +315,13 @@ fn worktree_flags_are_noops_for_a_main_worktree_branch() {
     initialize(directory.path());
     let started = git_flow(
         directory.path(),
-        &["feature", "start", "main-checkout", "--no-fetch"],
+        &[
+            "feature",
+            "start",
+            "main-checkout",
+            "--no-fetch",
+            "--no-note",
+        ],
     );
     assert!(started.status.success());
     let deleted = git_flow(

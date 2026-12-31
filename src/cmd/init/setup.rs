@@ -263,7 +263,7 @@ pub(super) fn custom_configuration(reader: &mut impl BufRead) -> Config {
         version: "1.0".to_owned(),
         branches,
         remote: "origin".to_owned(),
-        command_config: Default::default(),
+        command_config: crate::config::default_command_config(),
     }
 }
 

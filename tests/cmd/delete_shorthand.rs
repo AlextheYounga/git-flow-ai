@@ -10,7 +10,7 @@ fn delete_shorthand_deletes_named_prefixed_topic_branch() {
     let directory = setup();
     let started = git_flow(
         directory.path(),
-        &["feature", "start", "test-delete", "--no-fetch"],
+        &["feature", "start", "test-delete", "--no-fetch", "--no-note"],
     );
     assert!(
         started.status.success(),

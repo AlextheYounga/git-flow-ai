@@ -3,7 +3,10 @@ use super::support::{
 };
 
 fn start_feature(directory: &std::path::Path, name: &str) {
-    let start = git_flow(directory, &["feature", "start", name, "--no-fetch"]);
+    let start = git_flow(
+        directory,
+        &["feature", "start", name, "--no-fetch", "--no-note"],
+    );
     assert!(
         start.status.success(),
         "feature start failed: {}",

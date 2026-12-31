@@ -44,7 +44,16 @@ pub struct Config {
     pub command_config: BTreeMap<String, String>,
 }
 
+pub(crate) const NOTES_ENABLED_KEY: &str = "gitflow.notes.enabled";
+
 impl Config {
+    pub fn notes_enabled(&self) -> bool {
+        self.command_config
+            .iter()
+            .find(|(key, _)| key.eq_ignore_ascii_case(NOTES_ENABLED_KEY))
+            .is_none_or(|(_, value)| parse_bool(value))
+    }
+
     pub fn resolve_branch_name(&self, name: &str) -> Option<&str> {
         if let Some((canonical, _)) = self.branches.get_key_value(name) {
             return Some(canonical);
@@ -110,6 +119,10 @@ fn topic_branch(
     }
 }
 
+pub(crate) fn default_command_config() -> BTreeMap<String, String> {
+    BTreeMap::from([(NOTES_ENABLED_KEY.to_owned(), "true".to_owned())])
+}
+
 pub fn default_config() -> Config {
     let mut branches = BTreeMap::new();
     branches.insert("main".to_owned(), base_branch("", "none", "none", false));
@@ -129,10 +142,9 @@ pub fn default_config() -> Config {
         "refactor".to_owned(),
         topic_branch("develop", "develop", "merge", "rebase", "refactor/", false),
     );
-    branches.insert(
-        "release".to_owned(),
-        topic_branch("main", "develop", "merge", "merge", "release/", true),
-    );
+    let mut release = topic_branch("main", "develop", "merge", "merge", "release/", true);
+    release.note = Some(false);
+    branches.insert("release".to_owned(), release);
     branches.insert(
         "hotfix".to_owned(),
         topic_branch("main", "main", "merge", "rebase", "hotfix/", true),
@@ -146,7 +158,7 @@ pub fn default_config() -> Config {
         version: "1.0".to_owned(),
         branches,
         remote: "origin".to_owned(),
-        command_config: BTreeMap::new(),
+        command_config: default_command_config(),
     }
 }
 
@@ -170,7 +182,7 @@ fn github_flow_config() -> Config {
         version: "1.0".to_owned(),
         branches,
         remote: "origin".to_owned(),
-        command_config: BTreeMap::new(),
+        command_config: default_command_config(),
     }
 }
 
@@ -207,7 +219,7 @@ fn gitlab_flow_config() -> Config {
         version: "1.0".to_owned(),
         branches,
         remote: "origin".to_owned(),
-        command_config: BTreeMap::new(),
+        command_config: default_command_config(),
     }
 }
 
@@ -319,6 +331,13 @@ pub fn save_config(
     scope: &ConfigScope,
 ) -> Result<(), String> {
     git::write_config(directory, "gitflow.version", &config.version, scope)?;
+    if let Some((_, value)) = config
+        .command_config
+        .iter()
+        .find(|(key, _)| key.eq_ignore_ascii_case(NOTES_ENABLED_KEY))
+    {
+        git::write_config(directory, NOTES_ENABLED_KEY, value, scope)?;
+    }
     for (name, branch) in &config.branches {
         let key = |property: &str| format!("gitflow.branch.{name}.{property}");
         git::write_config(directory, &key("type"), &branch.branch_type, scope)?;

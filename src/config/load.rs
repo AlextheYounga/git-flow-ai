@@ -121,6 +121,13 @@ pub(crate) fn init_defaults(directory: &Path) -> Result<Config, String> {
         }
     }
 
+    if let Some(name) = config.resolve_branch_name("release").map(str::to_owned)
+        && let Some(release) = config.branches.get_mut(&name)
+        && release.note.is_none()
+    {
+        release.note = Some(false);
+    }
+
     if let Some(version) = version {
         config.version = version;
     }
@@ -132,7 +139,11 @@ pub(crate) fn init_defaults(directory: &Path) -> Result<Config, String> {
     {
         config.remote.clone_from(remote);
     }
-    config.command_config = entries.into_iter().collect();
+    let mut command_config: BTreeMap<_, _> = entries.into_iter().collect();
+    command_config
+        .entry(super::NOTES_ENABLED_KEY.to_owned())
+        .or_insert_with(|| "true".to_owned());
+    config.command_config = command_config;
     Ok(config)
 }
 
