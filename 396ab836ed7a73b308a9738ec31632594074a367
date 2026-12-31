@@ -1,0 +1,78 @@
+# Coordination feature review findings (deferred)
+
+Review of feature commit 396ab83 found the items below. None were judged
+important enough to change immediately; recorded for future troubleshooting
+if a related problem appears. The planning note remains on anchor 2637b51.
+
+## Correctness and integration
+
+- First-message race: `append_commit` in `src/coordination/messages.rs` omits
+  the expected old value when the message branch does not exist, and
+  `set_local_tip` in `src/coordination/messages/sync.rs` does the same for a
+  first-time sync. Two concurrent first sends in the same clone can overwrite
+  one another with no error. Fix by passing an empty old value (`""`) to
+  `git update-ref` so creation is conditional, then reread and retry.
+
+- Message identity can be synced away: `is_shared_managed_key` in
+  `src/config/shared.rs` treats `gitflow.messages.identity` as shared config.
+  Running config sync can delete a user's local override (if absent from
+  `.gitflow`), or replace it with a value committed to `.gitflow`. Exclude the
+  identity key from shared-managed config and add tests; there is currently no
+  test that sets `gitflow.messages.identity` (all tests use `user.email`).
+
+- Failed pre-commit hook install can disable an existing hook:
+  `src/coordination/hook.rs` renames an existing pre-commit hook aside before
+  resolving the executable and writing the wrapper. If a later step fails,
+  the original hook stays moved aside. Prepare the wrapper first and restore
+  the original on failure. Note `git flow init` installs the authorship
+  `commit-msg` hook, not this pre-commit hook.
+
+- `messages sync` overwrites `.git/FETCH_HEAD`: `fetch_remote_tip` in
+  `src/coordination/messages/sync.rs` runs `git fetch` without
+  `--no-write-fetch-head`, so syncing messages replaces Git's record of the
+  last fetch. Add `--no-write-fetch-head`. Keep the current `ls-remote` plus
+  `fetch` approach to distinguish an absent remote branch from transport or
+  authorization errors.
+
+## Scaling and observation
+
+- Message loading spawns one `git cat-file commit` process per message in
+  `load_messages` (`src/coordination/messages.rs`); inbox, reply, resolve, and
+  the pre-commit notice all scan every message. Batch object reads with
+  `git cat-file --batch` or a single formatted `git log`, memoize thread
+  roots, and consider topological ordering for divergent histories. The
+  slowdown estimate was not measured; measure before optimizing.
+
+- `agents list` runs `git status --porcelain` in every worktree through
+  `worktree_change_count` (`src/git/worktree.rs`), which may refresh another
+  worktree's index or take optional locks. Use `--no-optional-locks` (or
+  `GIT_OPTIONAL_LOCKS=0`) for observation.
+
+## Deferred usability and polish
+
+- Registration behavior: `--id` only updates an existing participant (cannot
+  name a new one), an update without `--session` resets the session ID, and
+  `register` lacks `--json`. Preserve omitted fields and consider caller-chosen
+  IDs or JSON output. Do not automatically deduplicate by session: multiple
+  participants may share a checkout.
+
+- `notice::after_start` prints the "if you are an agent, register" hint on
+  every topic start for every caller. Consider making it conditional or
+  leaving registration guidance in help and the bundled skill.
+
+- Naming/cleanup: `notice::after_commit` runs from the pre-commit hook and
+  should be `before_commit`; `location_for` in `src/coordination/agents.rs`
+  has an unused directory parameter, and its path is canonicalized twice.
+  Hook installation code is duplicated between `src/coordination/hook.rs`
+  and `src/authorship/hook.rs`; a shared helper can wait until justified.
+  Temporary sync refs under `refs/git-flow/messages-sync/` can be left behind
+  if sync crashes; clean up only refs from the current process, not blindly
+  sweep refs another sync may be using.
+
+## Planned branch namespace change
+
+Use `flow/` rather than `git-flow/` for branches owned by git-flow itself,
+starting with `flow/messages` instead of `git-flow/messages`. The normal
+topic prefixes remain configurable. This was not yet implemented at commit
+396ab83; the message branch, sync temp refs, and recall exclusion still use
+`git-flow/`.
