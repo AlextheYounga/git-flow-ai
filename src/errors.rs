@@ -11,6 +11,7 @@ pub enum FlowError {
     NoParentBranch(String),
     SelfParent(String),
     NoUpstreamStrategy(String),
+    NotFastForwardable { parent: String, topic: String },
     TagEnabledNoName,
     LocalBranchNotFound(String),
     RemoteBranchExists { remote: String, branch: String },
@@ -40,6 +41,7 @@ impl FlowError {
             | Self::NoParentBranch(_)
             | Self::SelfParent(_)
             | Self::NoUpstreamStrategy(_) => 6,
+            Self::NotFastForwardable { .. } => 6,
             Self::TagEnabledNoName => 2,
             Self::LocalBranchNotFound(_) => 5,
             Self::RemoteBranchNotFound { .. } => 5,
@@ -88,6 +90,10 @@ impl fmt::Display for FlowError {
             Self::NoUpstreamStrategy(name) => write!(
                 formatter,
                 "branch '{name}' has no upstream merge strategy configured to integrate with"
+            ),
+            Self::NotFastForwardable { parent, topic } => write!(
+                formatter,
+                "cannot fast-forward '{parent}' to '{topic}': --ff-only requires the parent to be an ancestor of the topic branch"
             ),
             Self::TagEnabledNoName => formatter.write_str(
                 "tagging is enabled but no tag name was provided; supply a name with --tag <name> or configure integrate.tagname",

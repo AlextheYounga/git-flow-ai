@@ -6,6 +6,8 @@ mod completion;
 mod config;
 #[path = "cmd/delete.rs"]
 mod delete;
+#[path = "cmd/finish.rs"]
+mod finish;
 #[path = "cmd/init.rs"]
 mod init;
 #[path = "cmd/integrate.rs"]

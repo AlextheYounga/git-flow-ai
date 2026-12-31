@@ -344,6 +344,25 @@ impl Repo {
         Ok(output.status.success())
     }
 
+    pub fn remote_branch_exists(&self, remote: &str, branch: &str) -> Result<bool, String> {
+        let reference = format!("refs/heads/{branch}");
+        let output = self.output(["ls-remote", "--exit-code", "--heads", remote, &reference])?;
+        match output.status.code() {
+            Some(0) => Ok(!output.stdout.is_empty()),
+            Some(2) => Ok(false),
+            _ => Err(output_detail(&output)),
+        }
+    }
+
+    pub fn is_ancestor(&self, ancestor: &str, descendant: &str) -> Result<bool, String> {
+        let output = self.output(["merge-base", "--is-ancestor", ancestor, descendant])?;
+        match output.status.code() {
+            Some(0) => Ok(true),
+            Some(1) => Ok(false),
+            _ => Err(output_detail(&output)),
+        }
+    }
+
     pub fn fetch(&self, remote: &str) -> Result<(), String> {
         let output = self.output(["fetch", "--", remote])?;
         if output.status.success() {

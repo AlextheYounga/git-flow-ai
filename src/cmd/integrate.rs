@@ -134,6 +134,7 @@ pub(super) fn run(matches: &ArgMatches) -> Result<(), FlowError> {
         merge_strategy: options.strategy.clone(),
         full_branch_name: branch_name,
         no_fast_forward: options.no_fast_forward,
+        require_fast_forward: false,
         preserve_merges: options.preserve_merges,
         child_branches,
         child_strategies,

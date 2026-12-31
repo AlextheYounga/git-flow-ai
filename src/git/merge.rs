@@ -21,10 +21,13 @@ impl Repo {
         &self,
         branch: &str,
         no_fast_forward: bool,
+        require_fast_forward: bool,
         message: Option<&str>,
     ) -> Result<(), String> {
         let mut args = vec!["merge".to_owned(), "--no-edit".to_owned()];
-        if no_fast_forward {
+        if require_fast_forward {
+            args.push("--ff-only".to_owned());
+        } else if no_fast_forward {
             args.push("--no-ff".to_owned());
         }
         if let Some(message) = message {

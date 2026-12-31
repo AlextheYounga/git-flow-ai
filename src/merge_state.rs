@@ -19,6 +19,7 @@ pub struct MergeState {
     pub merge_strategy: String,
     pub full_branch_name: String,
     pub no_fast_forward: bool,
+    pub require_fast_forward: bool,
     pub preserve_merges: bool,
     pub child_branches: Vec<String>,
     pub updated_branches: Vec<String>,
@@ -33,6 +34,8 @@ pub struct MergeState {
     pub tag_message_file: String,
     pub should_sign: bool,
     pub signing_key: String,
+    pub keep_local: bool,
+    pub keep_remote: bool,
 }
 
 pub(crate) fn load(repo: &Repo) -> Result<Option<MergeState>, String> {
