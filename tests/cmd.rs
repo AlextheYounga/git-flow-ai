@@ -80,6 +80,8 @@ mod list_worktree_markers;
 mod list_worktrees;
 #[path = "cmd/merge_safety.rs"]
 mod merge_safety;
+#[path = "cmd/notes_add.rs"]
+mod notes_add;
 #[path = "cmd/notes_inspect.rs"]
 mod notes_inspect;
 #[path = "cmd/notes_lifecycle.rs"]

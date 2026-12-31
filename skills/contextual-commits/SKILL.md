@@ -171,9 +171,11 @@ Rules for learnings in notes:
 - Keep each entry to 1–3 lines with its condition or evidence attached.
 - If a learning replaces an earlier entry, name the statement it replaces.
   If the statement is on another commit, also include `supersedes: <short-hash>`.
-- Inspect the existing note first (`git notes --ref=refs/notes/commits show
-  <hash>`). Extend its `## Learnings` section without overwriting other note
-  content or adding a second title.
+- Inspect the existing note first with `git flow notes view <hash> --raw`.
+  Record the learning with `git flow notes add --commit <hash> --kind learned
+  --message "..."`, or pass a complete Markdown section on stdin when extending
+  `## Learnings`. The command preserves other note content and does not add a
+  second title.
 
 ## Git Workflows
 

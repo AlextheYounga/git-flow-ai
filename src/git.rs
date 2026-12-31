@@ -11,6 +11,7 @@ mod release;
 pub(crate) mod sync;
 mod worktree;
 
+pub(crate) use notes::is_branch_note_anchor;
 pub(crate) use sync::{BranchSyncStatus, FetchBranchError};
 pub(crate) use worktree::same_path;
 

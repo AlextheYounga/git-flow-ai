@@ -81,13 +81,33 @@ would add, change, or remove. Reading the active configuration afterward
 returns the same settings.
 ```
 
-Use the target's commit hash, not `HEAD`. Read with
-`git notes --ref=refs/notes/commits show "$commit"` before writing. If the
-note is absent, use `git notes --ref=refs/notes/commits add -F - "$commit"`.
-To add to an existing note, use
-`git notes --ref=refs/notes/commits append -F - "$commit"` without a second
-title, or edit the existing section in place. Supply the text on stdin with
-a quoted heredoc. Read the same note back after writing.
+Use `git flow notes add` rather than assembling `git notes` commands and
+labels by hand. Target the active branch's anchor with `--branch`, or supply
+the target commit's hash with `--commit <hash>` when the note belongs to a
+specific change. Record structured reasoning as it settles:
+
+```sh
+git flow notes add --branch --kind decision --message "Keep previews non-destructive."
+git flow notes add --commit 084f5fe --kind learned --message "Reading the active configuration normalizes defaults."
+```
+
+For longer planning notes, headings, or open questions, pass Markdown on
+stdin:
+
+```sh
+git flow notes add --branch <<'EOF'
+# Preview configuration imports
+
+## Open questions
+
+Should skipped settings explain why?
+EOF
+```
+
+The command creates the note if absent, preserves existing content, and
+separates entries with a blank line. Do not add a second top-level title when
+extending an existing note. Read the same note back with
+`git flow notes view <hash> --raw` after writing.
 
 ## Record what changed
 

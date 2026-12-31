@@ -1,18 +1,21 @@
+mod add;
 mod inspect;
 mod sync;
 
 use std::env;
 
-use clap::{Arg, ArgAction, ArgMatches, Command};
+use clap::{Arg, ArgAction, ArgGroup, ArgMatches, Command};
 
-use crate::errors::FlowError;
+use crate::{errors::FlowError, recall::ContextKind};
 
 pub(super) const DEFAULT_NOTES_REF: &str = "commits";
 
-const ABOUT: &str = "Inspect and synchronize Git notes";
-const LONG_ABOUT: &str = "Inspect and synchronize Git notes.\n\n\
-    `list` and `view` inspect any notes ref (default: refs/notes/commits) and never modify the \
-    repository. `push`, `pull`, and `sync` transfer only refs/notes/commits to or from a remote.\n\n\
+const ABOUT: &str = "Add, inspect, and synchronize Git notes";
+const LONG_ABOUT: &str = "Add, inspect, and synchronize Git notes.\n\n\
+    `add` writes structured reasoning entries or arbitrary Markdown to refs/notes/commits on a \
+    branch note anchor or an explicit commit. `list` and `view` inspect any notes ref (default: \
+    refs/notes/commits) and never modify the repository. `push`, `pull`, and `sync` transfer only \
+    refs/notes/commits to or from a remote.\n\n\
     Agents looking for project reasoning should run 'git flow recall' first: it searches commit \
     messages and refs/notes/commits with scope, path, kind, and output-budget filters. Branch \
     workflow commands (publish, track, finish) already synchronize notes tied to topic branch anchors.";
@@ -26,6 +29,48 @@ pub(super) fn command() -> Command {
     Command::new("notes")
         .about(ABOUT)
         .long_about(LONG_ABOUT)
+        .subcommand(
+            Command::new("add")
+                .about("Add a structured entry or Markdown to refs/notes/commits")
+                .long_about(
+                    "Add an entry to refs/notes/commits on the current branch's note anchor or an \
+                     explicit commit.\n\n\
+                     With --kind and --message, the entry is written as a labelled paragraph such as \
+                     'decision: ...' that 'git flow recall' reports as reasoning. Without those \
+                     options, Markdown is read from stdin and stored without adding a heading or \
+                     label.\n\n\
+                     The note is created when absent. Existing note content is preserved and separated \
+                     from the new entry by a blank line. This command does not push or synchronize notes.",
+                )
+                .arg(
+                    Arg::new("branch")
+                        .long("branch")
+                        .action(ArgAction::SetTrue)
+                        .help("Attach to the current branch's note anchor"),
+                )
+                .arg(
+                    Arg::new("commit")
+                        .long("commit")
+                        .value_name("REV")
+                        .help("Attach to an explicit commit or revision"),
+                )
+                .group(ArgGroup::new("target").args(["branch", "commit"]).required(true).multiple(false))
+                .arg(
+                    Arg::new("kind")
+                        .long("kind")
+                        .value_name("KIND")
+                        .value_parser(clap::value_parser!(ContextKind))
+                        .requires("message")
+                        .help("Structured entry kind: intent, decision, rejected, constraint, or learned"),
+                )
+                .arg(
+                    Arg::new("message")
+                        .long("message")
+                        .value_name("TEXT")
+                        .requires("kind")
+                        .help("Structured entry text; requires --kind"),
+                ),
+        )
         .subcommand(
             Command::new("list")
                 .about("Select a local note and show it as formatted Markdown")
@@ -107,6 +152,7 @@ pub(super) fn run(matches: &ArgMatches) -> Result<(), FlowError> {
     let directory =
         env::current_dir().map_err(|error| FlowError::git("determine current directory", error.to_string()))?;
     match matches.subcommand() {
+        Some(("add", arguments)) => add::run(&directory, arguments),
         Some(("list", arguments)) => inspect::list(&directory, arguments),
         Some(("view", arguments)) => inspect::view(&directory, arguments),
         Some(("push", arguments)) => sync::push(&directory, arguments),

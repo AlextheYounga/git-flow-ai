@@ -32,15 +32,20 @@ pub(crate) enum ContextKind {
 }
 
 impl ContextKind {
-    fn from_label(label: &str) -> Option<Self> {
-        match label {
-            "intent" => Some(Self::Intent),
-            "decision" => Some(Self::Decision),
-            "rejected" => Some(Self::Rejected),
-            "constraint" => Some(Self::Constraint),
-            "learned" => Some(Self::Learned),
-            _ => None,
+    pub(crate) fn as_str(self) -> &'static str {
+        match self {
+            Self::Intent => "intent",
+            Self::Decision => "decision",
+            Self::Rejected => "rejected",
+            Self::Constraint => "constraint",
+            Self::Learned => "learned",
         }
+    }
+
+    fn from_label(label: &str) -> Option<Self> {
+        [Self::Intent, Self::Decision, Self::Rejected, Self::Constraint, Self::Learned]
+            .into_iter()
+            .find(|kind| kind.as_str() == label)
     }
 }
 

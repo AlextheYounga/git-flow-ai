@@ -9,7 +9,10 @@ use anyhow::{Context, Result, bail};
 use crate::recall::model::{ChangedPath, CommitData};
 use crate::recall::objects::{BatchedObjects, GitObject};
 use crate::recall::reachability::{self, ReachabilitySets};
-use crate::{authorship, git::Repo};
+use crate::{
+    authorship,
+    git::{Repo, is_branch_note_anchor},
+};
 
 const NOTES_REF: &str = "refs/notes/commits";
 
@@ -193,7 +196,7 @@ impl GitRepository {
             let Some((id, subject)) = line.split_once('\0') else {
                 bail!("git log returned an invalid commit record");
             };
-            if is_branch_anchor(subject, branch) {
+            if is_branch_note_anchor(subject, branch) {
                 anchor = Some(id.to_owned());
                 break;
             }
@@ -406,11 +409,6 @@ fn commit_subject(message: &str) -> String {
         first_line = false;
     }
     subject.trim().to_owned()
-}
-
-fn is_branch_anchor(subject: &str, branch: &str) -> bool {
-    subject == format!("docs(git): note anchor for branch {branch}")
-        || subject == format!("docs(note): branch {branch} initial commit")
 }
 
 fn is_remote_of_branch(reference: &str, branch: &str) -> bool {

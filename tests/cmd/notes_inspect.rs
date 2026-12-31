@@ -164,7 +164,7 @@ fn help_exposes_notes_commands_and_recall_guidance() {
     let help = git_flow(directory.path(), &["notes", "--help"]);
     assert!(help.status.success(), "{}", combined(&help));
     let help_text = String::from_utf8_lossy(&help.stdout);
-    for command in ["list", "view", "push", "pull", "sync"] {
+    for command in ["add", "list", "view", "push", "pull", "sync"] {
         assert!(help_text.contains(command), "{help_text}");
     }
     assert!(help_text.contains("git flow recall"), "{help_text}");
