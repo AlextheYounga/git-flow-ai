@@ -1,10 +1,11 @@
 use std::ffi;
 use std::{
     collections::HashSet,
-    env, fs,
+    env, fs, io,
     path::{Path, PathBuf},
     process,
     sync::atomic::{AtomicU64, Ordering},
+    time::{SystemTime, UNIX_EPOCH},
 };
 
 use serde_json::Value;
@@ -293,11 +294,22 @@ impl Plan {
 static NEXT_TEMP_DIR: AtomicU64 = AtomicU64::new(0);
 
 fn temporary_yarn_modules() -> Result<PathBuf, FlowError> {
-    let id = NEXT_TEMP_DIR.fetch_add(1, Ordering::Relaxed);
-    let path = env::temp_dir().join(format!("git-flow-yarn-{}-{id}", process::id()));
-    fs::create_dir(&path)
-        .map_err(|error| FlowError::External(format!("cannot create temporary Yarn modules directory: {error}")))?;
-    Ok(path)
+    let temporary = env::temp_dir();
+    let nonce = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |duration| duration.as_nanos());
+    let mut collision = None;
+    for _ in 0..100 {
+        let id = NEXT_TEMP_DIR.fetch_add(1, Ordering::Relaxed);
+        let path = temporary.join(format!("git-flow-yarn-{}-{nonce}-{id}", process::id()));
+        match fs::create_dir(&path) {
+            Ok(()) => return Ok(path),
+            Err(error) if error.kind() == io::ErrorKind::AlreadyExists => collision = Some(error),
+            Err(error) => {
+                return Err(FlowError::External(format!("cannot create temporary Yarn modules directory: {error}")));
+            }
+        }
+    }
+    let detail = collision.map_or_else(|| "name collisions persisted".to_owned(), |error| error.to_string());
+    Err(FlowError::External(format!("cannot create temporary Yarn modules directory after 100 attempts: {detail}")))
 }
 
 fn replace_version(item: &mut toml_edit::Item, version: &str) {
