@@ -16,14 +16,21 @@ branch note anchors survive publish, track, rename, update, and finish.
 Requires Rust 1.85 or newer (edition 2024).
 
 ```sh
+cargo install git-flow-ai
+```
+
+Or from a source checkout:
+
+```sh
 git clone https://github.com/AlextheYounga/git-flow-ai
 cd git-flow-ai
 cargo install --locked
 ```
 
-This installs the executable as `git-flow` in `~/.cargo/bin`. Git resolves
-`git flow ...` to any `PATH` executable named `git-flow`, so no alias is needed.
-`compile.sh` is an alternative that builds a release binary into `./bin/`.
+The package is named `git-flow-ai` on crates.io, but the executable is built as
+`git-flow`. Git resolves `git flow ...` to any `PATH` executable named
+`git-flow`, so no alias is needed. `compile.sh` is an alternative that builds a
+release binary into `./bin/`.
 
 ## Quick start
 
