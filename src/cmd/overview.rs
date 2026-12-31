@@ -1,21 +1,13 @@
 use clap::Command;
-use std::env;
 
-use crate::{config, errors::FlowError, git::Repo};
+use crate::{errors::FlowError, workspace::Workspace};
 
 pub fn command() -> Command {
     Command::new("overview").about("Show workflow configuration and active topic branches")
 }
 
 pub fn run() -> Result<(), FlowError> {
-    let directory =
-        env::current_dir().map_err(|error| FlowError::git("determine current directory", error.to_string()))?;
-    let repo = Repo::open(&directory).map_err(|error| FlowError::git("open repository", error))?;
-    if !config::is_initialized(&directory).map_err(|error| FlowError::git("check if git-flow is initialized", error))? {
-        return Err(FlowError::NotInitialized);
-    }
-
-    let config = config::load_config(&directory).map_err(|error| FlowError::git("load configuration", error))?;
+    let Workspace { repo, config, .. } = Workspace::open_initialized()?;
     let (trunks, child_bases): (Vec<_>, Vec<_>) = config
         .branches
         .iter()

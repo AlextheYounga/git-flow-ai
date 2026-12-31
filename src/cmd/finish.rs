@@ -1,5 +1,4 @@
 use std::collections;
-use std::env;
 mod cli;
 mod hooks;
 mod nonstandard;
@@ -10,20 +9,21 @@ mod workflow;
 use clap::{ArgMatches, Command};
 
 use crate::{
-    config::{self, BranchConfig, Config},
+    config::{BranchConfig, Config},
     errors::FlowError,
     git::{self, Repo},
     workflow::{
         self as merge_workflow,
         state::{self, MergeState},
     },
+    workspace::Workspace,
+    worktree::cleanup::{self, WorktreeCleanupOptions},
 };
 
 use self::{
     options::FinishOptions,
     workflow::{FinishTarget, perform_finish, validate_branch_target},
 };
-use crate::worktree::cleanup::{self, WorktreeCleanupOptions};
 
 pub(in crate::cmd) use self::workflow::{FinishRequest, run_with_request};
 
@@ -44,13 +44,7 @@ pub(in crate::cmd) fn run_shorthand(matches: &ArgMatches) -> Result<(), FlowErro
 }
 
 fn run_with_branch_type(branch_type: Option<&str>, matches: &ArgMatches) -> Result<(), FlowError> {
-    let directory =
-        env::current_dir().map_err(|error| FlowError::git("determine current directory", error.to_string()))?;
-    let mut repo = Repo::open(&directory).map_err(|error| FlowError::git("open repository", error))?;
-    if !config::is_initialized(&directory).map_err(|error| FlowError::git("check if git-flow is initialized", error))? {
-        return Err(FlowError::NotInitialized);
-    }
-    let config = config::load_config(&directory).map_err(|error| FlowError::git("load configuration", error))?;
+    let Workspace { directory, mut repo, config } = Workspace::open_initialized()?;
     let branch_type = match branch_type {
         Some(branch_type) => branch_type.to_owned(),
         None => super::topic::detect_current_branch_type(&repo, &config)?,

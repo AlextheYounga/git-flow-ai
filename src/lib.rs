@@ -8,4 +8,5 @@ mod prompts;
 mod recall;
 pub use cmd::version;
 mod workflow;
+mod workspace;
 mod worktree;

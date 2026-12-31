@@ -1,4 +1,3 @@
-use std::env;
 mod cargo;
 mod cli;
 mod history;
@@ -14,11 +13,7 @@ use std::{
 
 use clap::{ArgMatches, Command as ClapCommand};
 
-use crate::{
-    config::{self, BranchConfig},
-    errors::FlowError,
-    git::Repo,
-};
+use crate::{config::BranchConfig, errors::FlowError, git::Repo, workspace::Workspace as CommandWorkspace};
 
 use super::super::finish;
 use super::start;
@@ -35,13 +30,7 @@ pub(in crate::cmd) fn command() -> ClapCommand {
 }
 
 pub(in crate::cmd) fn run(matches: &ArgMatches) -> Result<(), FlowError> {
-    let directory =
-        env::current_dir().map_err(|error| FlowError::git("determine current directory", error.to_string()))?;
-    let repo = Repo::open(&directory).map_err(|error| FlowError::git("open repository", error))?;
-    if !config::is_initialized(&directory).map_err(|error| FlowError::git("check if git-flow is initialized", error))? {
-        return Err(FlowError::NotInitialized);
-    }
-    let config = config::load_config(&directory).map_err(|error| FlowError::git("load configuration", error))?;
+    let CommandWorkspace { repo, config, .. } = CommandWorkspace::open_initialized()?;
     let branch_config = config
         .topic_branch("release")
         .ok_or_else(|| FlowError::InvalidInput("release topic type is not configured".to_owned()))?;

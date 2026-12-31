@@ -1,12 +1,6 @@
 use clap::{Arg, ArgMatches, Command};
-use std::env;
 
-use crate::{
-    config,
-    errors::FlowError,
-    git::{self, Repo},
-    worktree,
-};
+use crate::{errors::FlowError, git, workspace::Workspace, worktree};
 
 pub(in crate::cmd) fn command(branch_type: &str) -> Command {
     build_command(format!("Rename a {branch_type} branch"), true)
@@ -41,14 +35,7 @@ pub(in crate::cmd) fn run_shorthand(matches: &ArgMatches) -> Result<(), FlowErro
 }
 
 fn run_with_branch_type(branch_type: Option<&str>, matches: &ArgMatches) -> Result<(), FlowError> {
-    let directory =
-        env::current_dir().map_err(|error| FlowError::git("determine current directory", error.to_string()))?;
-    let repo = Repo::open(&directory).map_err(|error| FlowError::git("open repository", error))?;
-    if !config::is_initialized(&directory).map_err(|error| FlowError::git("check if git-flow is initialized", error))? {
-        return Err(FlowError::NotInitialized);
-    }
-
-    let config = config::load_config(&directory).map_err(|error| FlowError::git("load configuration", error))?;
+    let Workspace { directory, repo, config } = Workspace::open_initialized()?;
     let is_shorthand = branch_type.is_none();
     let branch_type = match branch_type {
         Some(branch_type) => branch_type.to_owned(),

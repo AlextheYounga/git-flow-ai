@@ -1,16 +1,15 @@
 use clap::{Arg, ArgAction, ArgMatches, Command};
-use std::env;
 use std::path;
 
 use crate::{
     config,
     errors::FlowError,
-    git::{self, ConfigScope, Repo},
+    git::{self, ConfigScope},
     hooks::{self, HookAction, HookContext},
     workflow::sync_preflight,
+    workspace::Workspace,
+    worktree::cleanup::{self, WorktreeCleanupOptions},
 };
-
-use crate::worktree::cleanup::{self, WorktreeCleanupOptions};
 
 pub(in crate::cmd) fn command(branch_type: &str) -> Command {
     build_command(format!("Delete a {branch_type} branch"), true)
@@ -84,14 +83,7 @@ pub(in crate::cmd) fn run_shorthand(matches: &ArgMatches) -> Result<(), FlowErro
 }
 
 fn run_with_branch_type(branch_type: Option<&str>, matches: &ArgMatches) -> Result<(), FlowError> {
-    let directory =
-        env::current_dir().map_err(|error| FlowError::git("determine current directory", error.to_string()))?;
-    let repo = Repo::open(&directory).map_err(|error| FlowError::git("open repository", error))?;
-    if !config::is_initialized(&directory).map_err(|error| FlowError::git("check if git-flow is initialized", error))? {
-        return Err(FlowError::NotInitialized);
-    }
-
-    let config = config::load_config(&directory).map_err(|error| FlowError::git("load configuration", error))?;
+    let Workspace { directory, repo, config } = Workspace::open_initialized()?;
     let requested_name = matches.try_get_one::<String>("name").ok().flatten().filter(|name| !name.is_empty());
     let branch_type = match branch_type {
         Some(branch_type) => branch_type.to_owned(),

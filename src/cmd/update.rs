@@ -1,8 +1,7 @@
 use clap::{Arg, ArgAction, ArgMatches, Command};
-use std::env;
 
 use crate::{
-    config::{self, BranchConfig, Config},
+    config::{BranchConfig, Config},
     errors::FlowError,
     git::Repo,
     hooks::{self, HookAction, HookContext},
@@ -11,6 +10,7 @@ use crate::{
         preflight::{self, Strategy as MergeStrategy},
         state::{self, MergeState},
     },
+    workspace::Workspace,
 };
 
 pub(in crate::cmd) fn command() -> Command {
@@ -65,13 +65,7 @@ pub(in crate::cmd) fn run(
     matches: &ArgMatches,
     force_rebase: bool,
 ) -> Result<(), FlowError> {
-    let directory =
-        env::current_dir().map_err(|error| FlowError::git("determine current directory", error.to_string()))?;
-    let repo = Repo::open(&directory).map_err(|error| FlowError::git("open repository", error))?;
-    if !config::is_initialized(&directory).map_err(|error| FlowError::git("check if git-flow is initialized", error))? {
-        return Err(FlowError::NotInitialized);
-    }
-    let config = config::load_config(&directory).map_err(|error| FlowError::git("load configuration", error))?;
+    let Workspace { repo, config, .. } = Workspace::open_initialized()?;
 
     let abort = matches.get_flag("abort");
     let should_continue = matches.get_flag("continue");

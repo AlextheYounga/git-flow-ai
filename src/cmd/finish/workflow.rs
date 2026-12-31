@@ -1,5 +1,5 @@
 use crate::{
-    config::{self, BranchConfig, Config},
+    config::{BranchConfig, Config},
     errors::FlowError,
     git::Repo,
     prompts::capture_branch,
@@ -9,9 +9,9 @@ use crate::{
         state::{self, MergeState},
         sync_preflight::{self, SyncPreflightRequest},
     },
+    workspace::Workspace,
     worktree::cleanup::{self, WorktreeCleanupOptions},
 };
-use std::env;
 
 use super::{
     auto_update_children, can_resume_without_git_operation, complete_finish, load_operation_state, nonstandard,
@@ -27,13 +27,7 @@ pub(crate) struct FinishRequest<'a> {
 }
 
 pub(crate) fn run_with_request(request: FinishRequest<'_>) -> Result<(), FlowError> {
-    let directory =
-        env::current_dir().map_err(|error| FlowError::git("determine current directory", error.to_string()))?;
-    let repo = Repo::open(&directory).map_err(|error| FlowError::git("open repository", error))?;
-    if !config::is_initialized(&directory).map_err(|error| FlowError::git("check if git-flow is initialized", error))? {
-        return Err(FlowError::NotInitialized);
-    }
-    let config = config::load_config(&directory).map_err(|error| FlowError::git("load configuration", error))?;
+    let Workspace { directory, repo, config } = Workspace::open_initialized()?;
     let branch_type = request.branch_type;
     let branch_config = config
         .topic_branch(branch_type)

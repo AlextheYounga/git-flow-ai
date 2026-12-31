@@ -1,18 +1,18 @@
 use std::collections;
-use std::env;
 mod options;
 mod state;
 
 use clap::{ArgMatches, Command};
 
 use crate::{
-    config::{self, BranchConfig, Config},
+    config::{BranchConfig, Config},
     errors::FlowError,
     git::Repo,
     workflow::{
         preflight::{self, Strategy as MergeStrategy},
         state::{self as workflow_state, MergeState},
     },
+    workspace::Workspace,
 };
 
 use self::options::IntegrateOptions;
@@ -22,16 +22,7 @@ pub(super) fn command() -> Command {
 }
 
 pub(super) fn run(matches: &ArgMatches) -> Result<(), FlowError> {
-    let invocation_directory =
-        env::current_dir().map_err(|error| FlowError::git("determine current directory", error.to_string()))?;
-    let repo = Repo::open(&invocation_directory).map_err(|error| FlowError::git("open repository", error))?;
-    if !config::is_initialized(&invocation_directory)
-        .map_err(|error| FlowError::git("check if git-flow is initialized", error))?
-    {
-        return Err(FlowError::NotInitialized);
-    }
-    let config =
-        config::load_config(&invocation_directory).map_err(|error| FlowError::git("load configuration", error))?;
+    let Workspace { directory: invocation_directory, repo, config } = Workspace::open_initialized()?;
 
     let git_operation_in_progress = repo.has_git_operation_in_progress();
     let abort = matches.get_flag("abort");

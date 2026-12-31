@@ -1,8 +1,7 @@
 use clap::{Arg, ArgAction, ArgMatches, Command};
 use std::collections;
-use std::env;
 
-use crate::{config, errors::FlowError, git::Repo, worktree};
+use crate::{errors::FlowError, git::Repo, workspace::Workspace, worktree};
 
 pub(in crate::cmd) fn command(branch_type: &str) -> Command {
     Command::new("list").about(format!("List all {branch_type} branches")).arg(
@@ -14,14 +13,7 @@ pub(in crate::cmd) fn command(branch_type: &str) -> Command {
 }
 
 pub(in crate::cmd) fn run(branch_type: &str, matches: &ArgMatches) -> Result<(), FlowError> {
-    let directory =
-        env::current_dir().map_err(|error| FlowError::git("determine current directory", error.to_string()))?;
-    let repo = Repo::open(&directory).map_err(|error| FlowError::git("open repository", error))?;
-    if !config::is_initialized(&directory).map_err(|error| FlowError::git("check if git-flow is initialized", error))? {
-        return Err(FlowError::NotInitialized);
-    }
-
-    let config = config::load_config(&directory).map_err(|error| FlowError::git("load configuration", error))?;
+    let Workspace { repo, config, .. } = Workspace::open_initialized()?;
     let branch_config = config
         .topic_branch(branch_type)
         .ok_or_else(|| FlowError::InvalidInput(format!("invalid branch type '{branch_type}'")))?;
