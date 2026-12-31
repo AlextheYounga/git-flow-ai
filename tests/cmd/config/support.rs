@@ -39,10 +39,32 @@ pub(super) fn git_output(directory: &Path, args: &[&str]) -> Output {
         .expect("run Git command")
 }
 
+pub(super) fn run_git_with_global_config(
+    directory: &Path,
+    args: &[&str],
+    global_config: &Path,
+) -> Output {
+    isolated_command(OsStr::new("git"), directory, args)
+        .env("GIT_CONFIG_GLOBAL", global_config)
+        .output()
+        .expect("run Git command with isolated global config")
+}
+
 pub(super) fn run_git_flow(directory: &Path, args: &[&str]) -> Output {
     isolated_command(OsStr::new(env!("CARGO_BIN_EXE_git-flow")), directory, args)
         .output()
         .expect("run git-flow command")
+}
+
+pub(super) fn run_git_flow_with_global_config(
+    directory: &Path,
+    args: &[&str],
+    global_config: &Path,
+) -> Output {
+    isolated_command(OsStr::new(env!("CARGO_BIN_EXE_git-flow")), directory, args)
+        .env("GIT_CONFIG_GLOBAL", global_config)
+        .output()
+        .expect("run git-flow command with isolated global config")
 }
 
 pub(super) fn committed_repository() -> tempfile::TempDir {
