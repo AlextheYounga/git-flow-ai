@@ -10,6 +10,8 @@ mod list;
 mod publish;
 #[path = "cmd/publish_push_option.rs"]
 mod publish_push_option;
+#[path = "cmd/rename.rs"]
+mod rename;
 #[path = "cmd/start.rs"]
 mod start;
 #[path = "cmd/support.rs"]

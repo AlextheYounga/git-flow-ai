@@ -151,6 +151,31 @@ pub fn unset_config(directory: &Path, key: &str, scope: &ConfigScope) -> Result<
     }
 }
 
+pub fn base_branch_key(branch: &str) -> String {
+    format!("gitflow.branch.{branch}.base")
+}
+
+pub fn move_config_local(directory: &Path, old_key: &str, new_key: &str) -> Result<(), String> {
+    if old_key == new_key {
+        return Ok(());
+    }
+
+    let values = read_config_values(directory, old_key, &ConfigScope::Local)?;
+    if values.len() > 1 {
+        return Err(format!(
+            "local git config {old_key} has {} values; expected one",
+            values.len()
+        ));
+    }
+    let Some(value) = values.first() else {
+        return unset_config(directory, new_key, &ConfigScope::Local);
+    };
+
+    unset_config(directory, new_key, &ConfigScope::Local)?;
+    write_config(directory, new_key, value, &ConfigScope::Local)?;
+    unset_config(directory, old_key, &ConfigScope::Local)
+}
+
 pub fn read_config_entries(
     directory: &Path,
     pattern: &str,

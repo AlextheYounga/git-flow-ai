@@ -98,7 +98,7 @@ pub(super) fn run(branch_type: &str, matches: &ArgMatches) -> Result<(), FlowErr
 
     repo.create_branch(&full_branch_name, start_point)
         .map_err(|error| FlowError::git("create branch", error))?;
-    let key = format!("gitflow.branch.{full_branch_name}.base");
+    let key = git::base_branch_key(&full_branch_name);
     if let Err(error) = git::write_config(&directory, &key, start_point, &ConfigScope::Default) {
         eprintln!("Warning: Failed to store base branch: {error}");
     }

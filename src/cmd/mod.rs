@@ -3,6 +3,7 @@ mod config;
 mod init;
 mod list;
 mod publish;
+mod rename;
 mod start;
 mod topic;
 mod track;

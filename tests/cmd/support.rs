@@ -41,6 +41,25 @@ pub(super) fn git_flow(directory: &Path, args: &[&str]) -> Output {
         .expect("run git-flow command")
 }
 
+pub(super) fn config_value(directory: &Path, key: &str) -> Option<String> {
+    let output = command(
+        OsStr::new("git"),
+        directory,
+        &["config", "--local", "--get", key],
+    )
+    .output()
+    .expect("read Git config value");
+    if output.status.code() == Some(1) {
+        return None;
+    }
+    assert!(
+        output.status.success(),
+        "git config --get {key} failed: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    Some(String::from_utf8_lossy(&output.stdout).trim().to_owned())
+}
+
 pub(super) fn repository() -> tempfile::TempDir {
     let directory = tempfile::tempdir().expect("create repository directory");
     git(directory.path(), &["init", "--initial-branch=main"]);
