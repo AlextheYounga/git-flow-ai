@@ -30,4 +30,10 @@ decision: `git flow init` ensures `.git/info/exclude` contains the root-anchored
 
 ## Status
 
-No implementation has started. This note records the agreed plan; implementation and behavioral verification remain pending.
+Implemented in commit `0d4f0a2` on `feature/defaults`.
+
+decision: A global/system git-flow layout containing `gitflow.version` plus at least one base and one topic is treated as a complete layout and replaces the built-in branch set; otherwise configured branch properties overlay built-ins and typed custom branches are added. Stale branch entries without a valid type are ignored.
+
+verification: `cargo fmt --check` passed; `cargo test --quiet` reported 437 passed across 4 suites; `cargo clippy --all-targets -- -D warnings` reported no issues. Behavioral tests cover partial and complete global layouts, interactive prompt defaults, explicit flag precedence, fix/refactor topic starts, removed bugfix command, and `.worktrees` exclusion preservation and deduplication.
+
+No known gaps remain between this note and the implementation.
