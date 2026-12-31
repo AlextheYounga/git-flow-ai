@@ -2,6 +2,11 @@ use std::{ffi::OsString, path::Path, process::Command};
 
 use super::{Repo, output_detail};
 
+enum MergeTreeOutcome {
+    Clean(String),
+    Conflict,
+}
+
 impl Repo {
     pub fn merge_branch(&self, parent: &str) -> Result<(), String> {
         self.run_success("merge", ["merge", "--no-ff", "--no-edit", parent])
@@ -15,6 +20,81 @@ impl Repo {
         self.run_success("squash merge", ["merge", "--squash", parent])?;
         let message = format!("Squashed commit of branch '{parent}'");
         self.run_success("commit squash merge", ["commit", "-m", &message])
+    }
+
+    pub fn merge_would_conflict(&self, target: &str, source: &str) -> Result<bool, String> {
+        match self.merge_tree(None, target, source)? {
+            MergeTreeOutcome::Clean(_) => Ok(false),
+            MergeTreeOutcome::Conflict => Ok(true),
+        }
+    }
+
+    pub fn rebase_would_conflict(&self, branch: &str, onto: &str) -> Result<bool, String> {
+        let output = self.output([
+            "rev-list",
+            "--reverse",
+            "--topo-order",
+            "--no-merges",
+            &format!("{onto}..{branch}"),
+        ])?;
+        if !output.status.success() {
+            return Err(output_detail(&output));
+        }
+        let commits: Vec<String> = String::from_utf8_lossy(&output.stdout)
+            .lines()
+            .map(str::trim)
+            .filter(|line| !line.is_empty())
+            .map(str::to_owned)
+            .collect();
+        let mut current = onto.to_owned();
+        for commit in commits {
+            let parent =
+                self.output(["rev-parse", "--verify", "--quiet", &format!("{commit}^")])?;
+            if !parent.status.success() {
+                match self.merge_tree(None, &current, &commit)? {
+                    MergeTreeOutcome::Clean(tree) => current = tree,
+                    MergeTreeOutcome::Conflict => return Ok(true),
+                }
+                continue;
+            }
+            let parent = String::from_utf8_lossy(&parent.stdout).trim().to_owned();
+            match self.merge_tree(Some(&parent), &current, &commit)? {
+                MergeTreeOutcome::Clean(tree) => current = tree,
+                MergeTreeOutcome::Conflict => return Ok(true),
+            }
+        }
+        Ok(false)
+    }
+
+    fn merge_tree(
+        &self,
+        base: Option<&str>,
+        target: &str,
+        source: &str,
+    ) -> Result<MergeTreeOutcome, String> {
+        let mut args = vec!["merge-tree".to_owned(), "--write-tree".to_owned()];
+        if let Some(base) = base {
+            args.push(format!("--merge-base={base}"));
+        }
+        args.push(target.to_owned());
+        args.push(source.to_owned());
+        let output = self.output(args)?;
+        match output.status.code() {
+            Some(0) => {
+                let tree = String::from_utf8_lossy(&output.stdout)
+                    .lines()
+                    .next()
+                    .map(str::trim)
+                    .filter(|line| !line.is_empty())
+                    .map(str::to_owned)
+                    .ok_or_else(|| "git merge-tree did not report a merged tree".to_owned())?;
+                Ok(MergeTreeOutcome::Clean(tree))
+            }
+            Some(1) if !String::from_utf8_lossy(&output.stdout).trim().is_empty() => {
+                Ok(MergeTreeOutcome::Conflict)
+            }
+            _ => Err(output_detail(&output)),
+        }
     }
 
     pub fn merge_ref(

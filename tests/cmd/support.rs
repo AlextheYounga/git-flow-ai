@@ -101,6 +101,10 @@ pub(super) fn initialize(directory: &Path) {
     );
 }
 
+pub(super) fn allow_unsafe_merge(directory: &Path) {
+    git(directory, &["config", "gitflow.merge.allowUnsafe", "true"]);
+}
+
 pub(super) fn repository_with_remote(remote_name: &str) -> (tempfile::TempDir, tempfile::TempDir) {
     let directory = repository();
     initialize(directory.path());

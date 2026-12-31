@@ -118,6 +118,7 @@ fn keeps_a_reconflicted_rebase_resumable() {
 
     let directory = repository();
     initialize(directory.path());
+    super::support::allow_unsafe_merge(directory.path());
     start_topic(directory.path(), "feature", "x");
     commit_file(
         directory.path(),

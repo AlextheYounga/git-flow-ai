@@ -6,6 +6,7 @@ use std::{
 
 mod merge;
 mod notes;
+mod release;
 pub(crate) mod sync;
 mod worktree;
 
@@ -388,6 +389,21 @@ impl Repo {
             Some(1) => Ok(false),
             _ => Err(output_detail(&output)),
         }
+    }
+
+    pub fn ensure_branch_merged(&self, branch: &str) -> Result<(), String> {
+        let merge_target = match self.tracking_branch(branch)? {
+            Some(tracking) => tracking,
+            None => self
+                .current_branch()?
+                .ok_or_else(|| "no current branch".to_owned())?,
+        };
+        if !self.is_ancestor(branch, &merge_target)? {
+            return Err(format!(
+                "the branch is not fully merged into '{merge_target}'; use --force to delete it anyway"
+            ));
+        }
+        Ok(())
     }
 
     pub fn fetch(&self, remote: &str) -> Result<(), String> {

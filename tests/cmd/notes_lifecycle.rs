@@ -174,6 +174,7 @@ fn preserves_note_after_conflict_continuation() {
     for operation in ["update", "finish"] {
         let directory = repository();
         super::support::initialize(directory.path());
+        super::support::allow_unsafe_merge(directory.path());
         git(directory.path(), &["checkout", "develop"]);
         std::fs::write(directory.path().join("conflict.txt"), "base\n")
             .expect("write base version");

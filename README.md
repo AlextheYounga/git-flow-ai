@@ -47,6 +47,12 @@ note-anchor commits by default; `release` is exempt by default, and
 worktrees default to `.worktrees/<branch>` under the repository root, and `init`
 adds `/.worktrees/` to `.git/info/exclude`.
 
+Finishing, integrating, and updating check for merge conflicts before changing
+the worktree. A conflicting operation is refused and leaves the branches and
+worktree untouched; set `gitflow.merge.allowUnsafe=true` (for example,
+`git config --global gitflow.merge.allowUnsafe true`) to allow the merge and
+resolve conflicts with `--continue` or `--abort`.
+
 `init` also offers the `classic`, `github`, and `gitlab` presets, interactive
 `--custom` setup, per-scope config targets (`--local`, `--global`, `--system`,
 `--file=<path>`), and `--shared`, which writes a committable `.gitflow` file and
@@ -69,11 +75,38 @@ lifecycle: `start`, `publish`, `track`, `checkout`, `list`, `rename`, `delete`,
 | `git flow update`, `git flow integrate` | Sync a branch from its parent; integrate a base branch upward |
 | `git flow overview` | Show workflow configuration and active topics |
 | `git flow notes` | List, view, push, pull, and sync Git notes |
+| `git flow release ship` | Start, version-bump, commit, and finish a complete release |
 | `git flow recall` | Find relevant project reasoning in commit messages and Git notes |
 | `git flow shell-init` | Print a shell script that lets commands change your directory |
 | `git flow completion` | Emit completions for bash, zsh, fish, and PowerShell |
 
+`git flow worktree remove <branch>` removes a branch's linked checkout while keeping the branch; add `--all` to delete the branch too.
+
 Run `git flow <command> --help` for the full option set of any command.
+
+## Ship a release
+
+`git flow release ship` runs a complete release for the configured `release` topic from its
+configured start point (normally `develop`):
+
+```sh
+git flow release ship --patch          # or --minor, --major, or an explicit VERSION
+git flow release ship 1.2.0 --exclude crates/internal-tool/Cargo.toml
+git flow release ship --minor --push   # also push updated branches and the release tag
+```
+
+It requires a completely clean working tree (including untracked files) and must be run from the
+configured release start point branch. It starts the release branch in the current worktree, updates
+tracked `Cargo.toml`, `package.json`, and `pyproject.toml` versions (and lockfiles where applicable),
+commits the changes as `build: bump version to VERSION`, and then finishes through the normal release
+merge, tag, and auto-update flow. Version bump flags infer the next version from consistent manifests,
+or from stable release tags / release commit subjects reachable from `HEAD` when no manifest provides
+one. A project-specific updater can be provided with `--update-command PATH`.
+
+The default remote policy is local-only: no fetch, no branch or tag push, and the remote release branch
+is kept. Pass `--fetch` to fetch before starting and finishing, and `--push` to push the updated branches
+and tag after finishing. If a step fails after the release branch is started, the release and changes are
+left in place for inspection; no rollback is attempted.
 
 ## Recall
 

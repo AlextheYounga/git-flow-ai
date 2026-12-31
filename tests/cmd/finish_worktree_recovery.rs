@@ -1,6 +1,6 @@
 use std::process::Command;
 
-use super::support::{branch_exists, git, git_flow, initialize, repository};
+use super::support::{allow_unsafe_merge, branch_exists, git, git_flow, initialize, repository};
 
 // Two topic branches that redirect to the same parent checkout cannot share
 // its merge state: the second finish must preserve the first conflict so it
@@ -9,6 +9,7 @@ use super::support::{branch_exists, git, git_flow, initialize, repository};
 fn busy_parent_worktree_rejects_a_second_finish_without_losing_recovery() {
     let directory = repository();
     initialize(directory.path());
+    allow_unsafe_merge(directory.path());
     git(directory.path(), &["checkout", "main"]);
     let worktree_root = tempfile::tempdir().expect("create worktree root");
     let template = format!("{}/{{{{ branch }}}}", worktree_root.path().display());
@@ -125,6 +126,7 @@ fn busy_parent_worktree_rejects_a_second_finish_without_losing_recovery() {
 fn abort_finds_finish_state_after_child_update_moves_the_redirect() {
     let directory = repository();
     initialize(directory.path());
+    allow_unsafe_merge(directory.path());
     git(directory.path(), &["checkout", "-b", "idle"]);
     let worktree_root = tempfile::tempdir().expect("create worktree root");
     let template = format!("{}/{{{{ branch }}}}", worktree_root.path().display());

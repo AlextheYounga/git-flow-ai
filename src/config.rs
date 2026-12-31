@@ -45,6 +45,7 @@ pub struct Config {
 }
 
 pub(crate) const NOTES_ENABLED_KEY: &str = "gitflow.notes.enabled";
+pub(crate) const ALLOW_UNSAFE_MERGE_KEY: &str = "gitflow.merge.allowUnsafe";
 
 impl Config {
     pub fn notes_enabled(&self) -> bool {
@@ -52,6 +53,13 @@ impl Config {
             .iter()
             .find(|(key, _)| key.eq_ignore_ascii_case(NOTES_ENABLED_KEY))
             .is_none_or(|(_, value)| parse_bool(value))
+    }
+
+    pub fn allow_unsafe_merge(&self) -> bool {
+        self.command_config
+            .iter()
+            .find(|(key, _)| key.eq_ignore_ascii_case(ALLOW_UNSAFE_MERGE_KEY))
+            .is_some_and(|(_, value)| parse_bool(value))
     }
 
     pub fn resolve_branch_name(&self, name: &str) -> Option<&str> {
