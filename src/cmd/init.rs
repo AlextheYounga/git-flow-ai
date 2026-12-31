@@ -13,6 +13,7 @@ use std::{
 use clap::{ArgMatches, Command};
 
 use crate::{
+    authorship,
     config::{self, Config},
     errors::FlowError,
     git::{self, ConfigScope, Repo},
@@ -113,6 +114,9 @@ pub fn run(matches: &ArgMatches) -> Result<(), FlowError> {
     }
 
     save_configuration(&directory, &config, &options, &scope, &shared_path)?;
+    if let Err(error) = authorship::install_hook(&repo) {
+        eprintln!("Warning: authorship commit-msg hook was not installed: {error}");
+    }
     worktree::ensure_default_directory_excluded(&repo)
         .map_err(|error| FlowError::git("update .git/info/exclude", error))?;
     if options.create_branches {

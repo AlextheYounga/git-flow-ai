@@ -2,6 +2,7 @@ use std::ffi;
 use std::{ffi::OsString, path::Path, process::Command};
 
 use super::{Repo, output_detail};
+use crate::authorship::SKIP_HOOK_ENV;
 
 enum MergeTreeOutcome {
     Clean(String),
@@ -92,6 +93,27 @@ impl Repo {
         require_fast_forward: bool,
         message: Option<&str>,
     ) -> Result<(), String> {
+        self.merge_ref_internal(branch, no_fast_forward, require_fast_forward, message, false)
+    }
+
+    pub fn merge_ref_skipping_authorship(
+        &self,
+        branch: &str,
+        no_fast_forward: bool,
+        require_fast_forward: bool,
+        message: Option<&str>,
+    ) -> Result<(), String> {
+        self.merge_ref_internal(branch, no_fast_forward, require_fast_forward, message, true)
+    }
+
+    fn merge_ref_internal(
+        &self,
+        branch: &str,
+        no_fast_forward: bool,
+        require_fast_forward: bool,
+        message: Option<&str>,
+        skip_authorship_hook: bool,
+    ) -> Result<(), String> {
         let mut args = vec!["merge".to_owned(), "--no-edit".to_owned()];
         if require_fast_forward {
             args.push("--ff-only".to_owned());
@@ -103,7 +125,11 @@ impl Repo {
             args.push(message.to_owned());
         }
         args.push(branch.to_owned());
-        self.run_success("merge branch", args)
+        if skip_authorship_hook {
+            self.run_success_with_env("merge branch", args, &[(SKIP_HOOK_ENV, "1")])
+        } else {
+            self.run_success("merge branch", args)
+        }
     }
 
     pub fn squash_merge_with_message(&self, branch: &str, message: &str) -> Result<(), String> {
@@ -111,9 +137,40 @@ impl Repo {
         self.run_success("commit squash merge", ["commit", "-m", message])
     }
 
+    pub fn squash_merge_with_message_skipping_authorship(&self, branch: &str, message: &str) -> Result<(), String> {
+        self.squash_merge_with_message_internal(branch, message, false, true)
+    }
+
     pub fn squash_merge_allow_empty_with_message(&self, branch: &str, message: &str) -> Result<(), String> {
+        self.squash_merge_with_message_internal(branch, message, true, false)
+    }
+
+    pub fn squash_merge_allow_empty_with_message_skipping_authorship(
+        &self,
+        branch: &str,
+        message: &str,
+    ) -> Result<(), String> {
+        self.squash_merge_with_message_internal(branch, message, true, true)
+    }
+
+    fn squash_merge_with_message_internal(
+        &self,
+        branch: &str,
+        message: &str,
+        allow_empty: bool,
+        skip_authorship_hook: bool,
+    ) -> Result<(), String> {
         self.run_success("squash merge", ["merge", "--squash", branch])?;
-        self.run_success("commit squash merge", ["commit", "--allow-empty", "-m", message])
+        let mut args = vec!["commit".to_owned()];
+        if allow_empty {
+            args.push("--allow-empty".to_owned());
+        }
+        args.extend(["-m".to_owned(), message.to_owned()]);
+        if skip_authorship_hook {
+            self.run_success_with_env("commit squash merge", args, &[(SKIP_HOOK_ENV, "1")])
+        } else {
+            self.run_success("commit squash merge", args)
+        }
     }
 
     pub fn rebase_with_options(&self, parent: &str, preserve_merges: bool) -> Result<(), String> {
@@ -202,8 +259,16 @@ impl Repo {
         self.run_success("commit merge", ["commit", "-m", message])
     }
 
+    pub fn commit_with_message_skipping_authorship(&self, message: &str) -> Result<(), String> {
+        self.run_success_with_env("commit merge", ["commit", "-m", message], &[(SKIP_HOOK_ENV, "1")])
+    }
+
     pub fn commit_allow_empty_with_message(&self, message: &str) -> Result<(), String> {
         self.run_success("commit merge", ["commit", "--allow-empty", "-m", message])
+    }
+
+    pub fn commit_allow_empty_with_message_skipping_authorship(&self, message: &str) -> Result<(), String> {
+        self.run_success_with_env("commit merge", ["commit", "--allow-empty", "-m", message], &[(SKIP_HOOK_ENV, "1")])
     }
 
     pub fn continue_rebase(&self) -> Result<(), String> {
@@ -234,6 +299,20 @@ impl Repo {
         S: AsRef<ffi::OsStr>,
     {
         let output = self.output(args)?;
+        if output.status.success() { Ok(()) } else { Err(format!("{operation}: {}", output_detail(&output))) }
+    }
+
+    fn run_success_with_env<I, S>(&self, operation: &str, args: I, environment: &[(&str, &str)]) -> Result<(), String>
+    where
+        I: IntoIterator<Item = S>,
+        S: AsRef<ffi::OsStr>,
+    {
+        let output = Command::new("git")
+            .args(args)
+            .envs(environment.iter().copied())
+            .current_dir(&self.work_tree)
+            .output()
+            .map_err(|error| format!("could not run git: {error}"))?;
         if output.status.success() { Ok(()) } else { Err(format!("{operation}: {}", output_detail(&output))) }
     }
 }

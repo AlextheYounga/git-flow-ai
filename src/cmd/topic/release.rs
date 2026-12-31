@@ -156,7 +156,7 @@ fn ship_started_release(
 
     if !repo.status_porcelain().map_err(|error| FlowError::git("check working tree status", error))?.is_empty() {
         repo.add_all().map_err(|error| FlowError::git("stage release changes", error))?;
-        repo.commit_with_message(&format!("build: bump version to {version}"))
+        repo.commit_with_message_skipping_authorship(&format!("build: bump version to {version}"))
             .map_err(|error| FlowError::git("commit release version", error))?;
     }
 

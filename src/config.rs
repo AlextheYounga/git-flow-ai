@@ -1,7 +1,10 @@
 use std::collections::BTreeMap;
 use std::path;
 
-use crate::git::{self, ConfigScope};
+use crate::{
+    authorship::AUTHORSHIP_MODE_KEY,
+    git::{self, ConfigScope},
+};
 
 #[path = "config/load.rs"]
 mod load;
@@ -140,7 +143,10 @@ fn topic_branch(
 }
 
 pub(crate) fn default_command_config() -> BTreeMap<String, String> {
-    BTreeMap::from([(NOTES_ENABLED_KEY.to_owned(), "true".to_owned())])
+    BTreeMap::from([
+        (NOTES_ENABLED_KEY.to_owned(), "true".to_owned()),
+        (AUTHORSHIP_MODE_KEY.to_owned(), "notes".to_owned()),
+    ])
 }
 
 pub fn default_config() -> Config {
@@ -291,9 +297,10 @@ pub fn apply_overrides(config: &mut Config, overrides: &ConfigOverrides) {
 
 pub fn save_config(directory: &path::Path, config: &Config, scope: &ConfigScope) -> Result<(), String> {
     git::write_config(directory, "gitflow.version", &config.version, scope)?;
-    if let Some((_, value)) = config.command_config.iter().find(|(key, _)| key.eq_ignore_ascii_case(NOTES_ENABLED_KEY))
-    {
-        git::write_config(directory, NOTES_ENABLED_KEY, value, scope)?;
+    for key in [NOTES_ENABLED_KEY, AUTHORSHIP_MODE_KEY] {
+        if let Some((_, value)) = config.command_config.iter().find(|(entry, _)| entry.eq_ignore_ascii_case(key)) {
+            git::write_config(directory, key, value, scope)?;
+        }
     }
     for (name, branch) in &config.branches {
         let key = |property: &str| format!("gitflow.branch.{name}.{property}");

@@ -8,6 +8,8 @@ use rusqlite::{Connection, params};
 use serde_json::{Value, json};
 use tempfile::TempDir;
 
+#[path = "prompts/authorship.rs"]
+mod authorship;
 #[path = "prompts/recall.rs"]
 mod recall;
 #[path = "prompts/workflows.rs"]
@@ -169,6 +171,24 @@ impl PromptDb {
                 params![id, session, seq, time_ms, data.to_string()],
             )
             .expect("insert prompt");
+    }
+
+    fn assistant(&self, session: &str, id: &str, provider: &str, model: &str, variant: &str, agent: &str) {
+        let data = json!({
+            "type": "assistant",
+            "agent": agent,
+            "model": { "providerID": provider, "id": model, "variant": variant }
+        });
+        self.connection
+            .execute(
+                "INSERT INTO session_message (id, session_id, type, seq, time_created, time_updated, data) VALUES (?1, ?2, 'assistant', 0, 0, 0, ?3)",
+                params![id, session, data.to_string()],
+            )
+            .expect("insert assistant message");
+    }
+
+    fn data_home(&self) -> &Path {
+        self.home.path()
     }
 
     #[expect(clippy::too_many_arguments)]

@@ -1,9 +1,9 @@
 # Context Recall
 
-Run `git flow recall` and synthesize what it reports. Without `--prompts` the
-command is read-only: it collects relevant commit messages and
-`refs/notes/commits` evidence without changing refs, notes, the index, or the
-working tree. If the command is not installed or the repository has no
+Run `git flow recall` and synthesize what it reports. Without `--prompts` or
+`--authorship` the command is read-only: it collects relevant commit messages
+and `refs/notes/commits` evidence without changing refs, notes, the index, or
+the working tree. If the command is not installed or the repository has no
 history, say so when relevant and continue from available project context.
 
 ## Invocation Mapping
@@ -35,6 +35,12 @@ Refine any query with:
   automatically; without `--prompts`, recall never writes anything. Prompt
   output is capped per prompt; `--commit <rev> --prompts --full` lifts the
   cap.
+- `--authorship` — also report the AI models recorded for each commit as
+  `model:` lines. In the default `notes` mode, missing model records are
+  lazily recorded in the local-only `refs/notes/authorship` ref; in `coauthor`
+  mode public `Co-authored-by` trailers are reported without writing notes;
+  in `none` mode only already-stored records are shown. Commit models are
+  attributed from OpenCode sessions only.
 - `--format json` — structured records with `matched_by` provenance,
   reachability, evidence source and kind, and a coverage object. Check
   `coverage.truncated` and the omitted counts instead of assuming a complete

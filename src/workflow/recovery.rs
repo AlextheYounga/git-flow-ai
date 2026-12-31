@@ -5,7 +5,8 @@ use super::state::{self, MergeState};
 use super::message::expand_message;
 use super::{
     commit_parent_merge, execute, mark_child_updated, merge_rebased_source, operation_name,
-    record_prompts_after_rebase, record_prompts_after_squash, save_state,
+    record_authorship_after_rebase, record_authorship_after_squash, record_prompts_after_rebase,
+    record_prompts_after_squash, save_state, squash_commit_message,
 };
 
 pub(crate) fn continue_operation(
@@ -29,6 +30,7 @@ pub(crate) fn continue_operation(
                     }
                 })?;
                 record_prompts_after_rebase(repo, &state);
+                record_authorship_after_rebase(repo, &state);
                 if !state.note_anchor.is_empty() {
                     state.note_destination = repo
                         .rebased_note_anchor(&state.full_branch_name, &state.parent_branch, &state.note_anchor)
@@ -42,13 +44,22 @@ pub(crate) fn continue_operation(
             } else if repo.is_merge_in_progress() {
                 commit_parent_merge(repo, &state)?;
             } else if repo.is_squash_merge_in_progress() {
+                let (message, skip_authorship_hook) = squash_commit_message(repo, &state)
+                    .map_err(|error| FlowError::git("prepare squash message", error))?;
                 let commit = if state.note_anchor.is_empty() {
-                    repo.commit_with_message(&state.squash_message)
+                    if skip_authorship_hook {
+                        repo.commit_with_message_skipping_authorship(&message)
+                    } else {
+                        repo.commit_with_message(&message)
+                    }
+                } else if skip_authorship_hook {
+                    repo.commit_allow_empty_with_message_skipping_authorship(&message)
                 } else {
-                    repo.commit_allow_empty_with_message(&state.squash_message)
+                    repo.commit_allow_empty_with_message(&message)
                 };
                 commit.map_err(|error| FlowError::git("commit squash integration", error))?;
                 record_prompts_after_squash(repo, &state);
+                record_authorship_after_squash(repo, &state);
                 if !state.note_anchor.is_empty() {
                     state.note_destination = repo
                         .commit_id("HEAD")

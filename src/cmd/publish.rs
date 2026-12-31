@@ -2,6 +2,7 @@ use clap::{Arg, ArgAction, ArgMatches, Command};
 use std::path;
 
 use crate::{
+    authorship,
     errors::FlowError,
     git::{self, ConfigScope},
     hooks::{self, HookAction, HookContext},
@@ -133,6 +134,7 @@ fn run_with_branch_type(requested_type: Option<&str>, matches: &ArgMatches) -> R
             FlowError::git(format!("push branch '{}' to '{}'", full_branch_name, config.remote), error)
         })?;
         let _ = capture_branch(&repo, &branch_config.parent, &full_branch_name);
+        let _ = authorship::capture_branch(&repo, &branch_config.parent, &full_branch_name);
         if has_note_anchor {
             repo.push_notes(&config.remote).map_err(|error| {
                 FlowError::External(format!("branch published, but notes synchronization failed: {error}"))

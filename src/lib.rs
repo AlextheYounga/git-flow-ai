@@ -1,9 +1,12 @@
+mod authorship;
 pub mod cmd;
 pub(crate) mod config;
 pub(crate) mod errors;
 pub(crate) mod git;
 pub(crate) mod hooks;
+mod opencode;
 mod prompts;
+mod provenance;
 mod recall;
 pub(crate) mod skills;
 pub use cmd::version;
