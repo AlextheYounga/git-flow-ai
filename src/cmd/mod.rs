@@ -1,18 +1,37 @@
+mod init;
+mod version;
+
+use std::process::ExitCode;
+
+use crate::errors::FlowError;
 use clap::{Arg, ArgAction, Command};
 
-use crate::version;
-
-pub fn execute() {
+pub fn execute() -> ExitCode {
     let mut root = root_command();
     let matches = root.clone().get_matches();
 
-    match matches.subcommand() {
-        Some(("version", _)) => version::print(),
+    let result = match matches.subcommand() {
+        Some(("init", arguments)) => init::run(arguments),
+        Some(("version", _)) => {
+            version::run();
+            Ok(())
+        }
         None => {
             let _ = root.print_help();
             println!();
+            Ok(())
         }
-        Some((name, _)) => unreachable!("unregistered command: {name}"),
+        Some((name, _)) => Err(FlowError::InvalidInput(format!(
+            "unregistered command: {name}"
+        ))),
+    };
+
+    match result {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(error) => {
+            eprintln!("Error: {error}");
+            ExitCode::from(error.exit_code())
+        }
     }
 }
 
@@ -29,11 +48,9 @@ fn root_command() -> Command {
                 .short('v')
                 .long("verbose")
                 .action(ArgAction::SetTrue)
+                .global(true)
                 .help("Enable verbose output"),
         )
-        .subcommand(
-            Command::new("version")
-                .about("Show version information")
-                .long_about("Display version information for git-flow-next."),
-        )
+        .subcommand(init::command())
+        .subcommand(version::command())
 }

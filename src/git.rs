@@ -1,0 +1,249 @@
+use std::{
+    ffi::OsString,
+    path::{Path, PathBuf},
+    process::{Command, Output},
+};
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum ConfigScope {
+    Default,
+    Local,
+    Global,
+    System,
+    File(PathBuf),
+}
+
+fn output_at<I, S>(directory: &Path, args: I) -> Result<Output, String>
+where
+    I: IntoIterator<Item = S>,
+    S: AsRef<std::ffi::OsStr>,
+{
+    Command::new("git")
+        .args(args)
+        .current_dir(directory)
+        .output()
+        .map_err(|error| format!("could not run git: {error}"))
+}
+
+fn output_detail(output: &Output) -> String {
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    if !stderr.trim().is_empty() {
+        return stderr.trim().to_owned();
+    }
+
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    if !stdout.trim().is_empty() {
+        return stdout.trim().to_owned();
+    }
+
+    match output.status.code() {
+        Some(code) => format!("git exited with status {code}"),
+        None => "git was terminated by a signal".to_owned(),
+    }
+}
+
+fn scope_args(scope: &ConfigScope) -> Vec<OsString> {
+    match scope {
+        ConfigScope::Default => Vec::new(),
+        ConfigScope::Local => vec!["--local".into()],
+        ConfigScope::Global => vec!["--global".into()],
+        ConfigScope::System => vec!["--system".into()],
+        ConfigScope::File(path) => vec!["--file".into(), path.as_os_str().to_owned()],
+    }
+}
+
+pub fn read_config(
+    directory: &Path,
+    key: &str,
+    scope: &ConfigScope,
+) -> Result<Option<String>, String> {
+    let mut args = vec![OsString::from("config")];
+    args.extend(scope_args(scope));
+    args.push("--get".into());
+    args.push(key.into());
+
+    let output = output_at(directory, args)?;
+    if output.status.success() {
+        return Ok(Some(
+            String::from_utf8_lossy(&output.stdout).trim().to_owned(),
+        ));
+    }
+    if output.status.code() == Some(1) {
+        return Ok(None);
+    }
+    Err(output_detail(&output))
+}
+
+pub fn write_config(
+    directory: &Path,
+    key: &str,
+    value: &str,
+    scope: &ConfigScope,
+) -> Result<(), String> {
+    let mut args = vec![OsString::from("config")];
+    args.extend(scope_args(scope));
+    args.push(key.into());
+    args.push(value.into());
+
+    let output = output_at(directory, args)?;
+    if output.status.success() {
+        Ok(())
+    } else {
+        Err(output_detail(&output))
+    }
+}
+
+pub fn read_config_entries(
+    directory: &Path,
+    pattern: &str,
+    scope: &ConfigScope,
+) -> Result<Vec<(String, String)>, String> {
+    let mut args = vec![OsString::from("config")];
+    args.extend(scope_args(scope));
+    args.push("--null".into());
+    args.push("--get-regexp".into());
+    args.push(pattern.into());
+
+    let output = output_at(directory, args)?;
+    if output.status.code() == Some(1) {
+        return Ok(Vec::new());
+    }
+    if !output.status.success() {
+        return Err(output_detail(&output));
+    }
+
+    let contents = String::from_utf8_lossy(&output.stdout);
+    Ok(contents
+        .split('\0')
+        .filter(|record| !record.is_empty())
+        .map(|record| {
+            let (key, value) = record.split_once('\n').unwrap_or((record, ""));
+            (key.to_owned(), value.to_owned())
+        })
+        .collect())
+}
+
+#[derive(Clone, Debug)]
+pub struct Repo {
+    work_tree: PathBuf,
+}
+
+impl Repo {
+    pub fn open(directory: &Path) -> Result<Self, String> {
+        let output = output_at(
+            directory,
+            ["rev-parse", "--show-toplevel", "--absolute-git-dir"],
+        )?;
+        if !output.status.success() {
+            return Err(output_detail(&output));
+        }
+
+        let values: Vec<_> = String::from_utf8_lossy(&output.stdout)
+            .lines()
+            .map(str::to_owned)
+            .collect();
+        let work_tree = values
+            .first()
+            .ok_or_else(|| "git did not report a work-tree path".to_owned())?;
+
+        Ok(Self {
+            work_tree: PathBuf::from(work_tree),
+        })
+    }
+
+    pub fn work_tree(&self) -> &Path {
+        &self.work_tree
+    }
+
+    fn output<I, S>(&self, args: I) -> Result<Output, String>
+    where
+        I: IntoIterator<Item = S>,
+        S: AsRef<std::ffi::OsStr>,
+    {
+        output_at(&self.work_tree, args)
+    }
+
+    pub fn has_commits(&self) -> Result<bool, String> {
+        let output = self.output(["rev-parse", "--verify", "HEAD"])?;
+        Ok(output.status.success())
+    }
+
+    pub fn has_user_identity(&self) -> Result<bool, String> {
+        for key in ["user.name", "user.email"] {
+            let value = read_config(&self.work_tree, key, &ConfigScope::Default)?;
+            if value.is_none_or(|value| value.trim().is_empty()) {
+                return Ok(false);
+            }
+        }
+        Ok(true)
+    }
+
+    pub fn current_branch(&self) -> Result<Option<String>, String> {
+        if !self.has_commits()? {
+            return Ok(None);
+        }
+
+        let output = self.output(["rev-parse", "--abbrev-ref", "HEAD"])?;
+        if !output.status.success() {
+            return Err(output_detail(&output));
+        }
+        Ok(Some(
+            String::from_utf8_lossy(&output.stdout).trim().to_owned(),
+        ))
+    }
+
+    pub fn branch_exists(&self, name: &str) -> Result<bool, String> {
+        let reference = format!("refs/heads/{name}");
+        let output = self.output(["show-ref", "--verify", "--quiet", &reference])?;
+        Ok(output.status.success())
+    }
+
+    pub fn create_branch(&self, name: &str, start_point: &str) -> Result<(), String> {
+        if !self.has_commits()? {
+            let output = self.output(["commit", "--allow-empty", "-m", "Initial commit"])?;
+            if !output.status.success() {
+                return Err(output_detail(&output));
+            }
+
+            let output = self.output(["branch", "-m", name])?;
+            return if output.status.success() {
+                Ok(())
+            } else {
+                Err(output_detail(&output))
+            };
+        }
+
+        let start_point = if start_point.is_empty() {
+            self.current_branch()?.unwrap_or_default()
+        } else {
+            start_point.to_owned()
+        };
+        let output = self.output(["checkout", "-b", name, &start_point])?;
+        if output.status.success() {
+            Ok(())
+        } else {
+            Err(output_detail(&output))
+        }
+    }
+
+    pub fn checkout(&self, branch: &str) -> Result<(), String> {
+        let output = self.output(["checkout", branch])?;
+        if output.status.success() {
+            Ok(())
+        } else {
+            Err(output_detail(&output))
+        }
+    }
+}
+
+pub fn init_repository(directory: &Path, initial_branch: &str) -> Result<String, String> {
+    let initial_branch = format!("--initial-branch={initial_branch}");
+    let output = output_at(directory, ["init", &initial_branch])?;
+    if output.status.success() {
+        let mut message = String::from_utf8_lossy(&output.stdout).into_owned();
+        message.push_str(&String::from_utf8_lossy(&output.stderr));
+        Ok(message.trim().to_owned())
+    } else {
+        Err(output_detail(&output))
+    }
+}
