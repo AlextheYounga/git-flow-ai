@@ -20,7 +20,8 @@ use crate::{
     git::Repo,
 };
 
-use super::{finish, start};
+use super::super::finish;
+use super::start;
 
 pub enum VersionSelection {
     Explicit(String),

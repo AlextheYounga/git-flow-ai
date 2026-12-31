@@ -52,7 +52,7 @@ fn run_with_branch_type(branch_type: Option<&str>, matches: &ArgMatches) -> Resu
     let is_shorthand = branch_type.is_none();
     let branch_type = match branch_type {
         Some(branch_type) => branch_type.to_owned(),
-        None => super::detect_current_branch_type(&repo, &config)?,
+        None => super::topic::detect_current_branch_type(&repo, &config)?,
     };
     let branch_config = config
         .branches

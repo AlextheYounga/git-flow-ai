@@ -96,8 +96,8 @@ fn run_with_branch_type(branch_type: Option<&str>, matches: &ArgMatches) -> Resu
     let branch_type = match branch_type {
         Some(branch_type) => branch_type.to_owned(),
         None => match requested_name {
-            Some(name) => super::detect_type_from_branch_name(name, &config)?,
-            None => super::detect_current_branch_type(&repo, &config)?,
+            Some(name) => super::topic::detect_type_from_branch_name(name, &config)?,
+            None => super::topic::detect_current_branch_type(&repo, &config)?,
         },
     };
     let branch_type = branch_type.as_str();

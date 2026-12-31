@@ -249,7 +249,7 @@ fn resolve_target(
     }
 
     let current = current_branch(repo)?;
-    if let Some(branch_type) = super::current_branch_type(&current, config)? {
+    if let Some(branch_type) = super::topic::current_branch_type(&current, config)? {
         return Ok(Target { branch_name: current, config_name: branch_type });
     }
 
@@ -259,7 +259,7 @@ fn resolve_target(
     {
         return Ok(Target { branch_name, config_name: name.clone() });
     }
-    if let Some(name) = super::type_for_branch_name(&branch_name, config)? {
+    if let Some(name) = super::topic::type_for_branch_name(&branch_name, config)? {
         return Ok(Target { branch_name, config_name: name });
     }
     Ok(Target { config_name: branch_name.clone(), branch_name })

@@ -3,15 +3,12 @@ use std::env;
 use std::io::{self, Write};
 
 mod checkout;
-pub(super) mod delete;
-pub(super) mod finish;
 mod list;
-pub(super) mod publish;
 mod release;
-pub(super) mod rename;
 mod start;
 mod track;
-pub(super) mod update;
+
+use super::{delete, finish, publish, rename, update};
 
 use clap::{ArgMatches, Command};
 
