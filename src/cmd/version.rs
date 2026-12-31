@@ -11,9 +11,7 @@ const GIT_COMMIT: &str = match option_env!("GIT_FLOW_COMMIT") {
 };
 
 pub fn command() -> Command {
-    Command::new("version")
-        .about("Show version information")
-        .long_about("Display version information for git-flow-next.")
+    Command::new("version").about("Show version information").long_about("Display version information for git-flow-ai.")
 }
 
 pub fn run() {
@@ -21,7 +19,7 @@ pub fn run() {
 }
 
 pub fn print() {
-    println!("{VERSION} (git-flow-next)");
+    println!("{VERSION} (git-flow-ai)");
     if BUILD_DATE != "unknown" {
         println!("Build date: {BUILD_DATE}");
     }

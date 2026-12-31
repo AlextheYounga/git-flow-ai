@@ -1,8 +1,11 @@
 use std::ffi;
 use std::{
     collections::HashSet,
-    fs,
+    env, fs, io,
     path::{Path, PathBuf},
+    process,
+    sync::atomic::{AtomicU64, Ordering},
+    time::{SystemTime, UNIX_EPOCH},
 };
 
 use serde_json::Value;
@@ -263,10 +266,8 @@ impl Plan {
             run_command(&root.join(directory), "pnpm", ["install", "--lockfile-only", "--ignore-scripts"])?;
         }
         for directory in &self.yarn_locks {
-            let modules = tempfile::tempdir().map_err(|error| {
-                FlowError::External(format!("cannot create temporary Yarn modules directory: {error}"))
-            })?;
-            run_command(
+            let modules = temporary_yarn_modules()?;
+            let result = run_command(
                 &root.join(directory),
                 "yarn",
                 [
@@ -274,15 +275,41 @@ impl Plan {
                     ffi::OsStr::new("--ignore-scripts"),
                     ffi::OsStr::new("--non-interactive"),
                     ffi::OsStr::new("--modules-folder"),
-                    modules.path().as_os_str(),
+                    modules.as_os_str(),
                 ],
-            )?;
+            );
+            let cleanup = fs::remove_dir_all(&modules);
+            result?;
+            cleanup.map_err(|error| {
+                FlowError::External(format!("cannot remove temporary Yarn modules directory: {error}"))
+            })?;
         }
         for directory in &self.uv_locks {
             run_command(&root.join(directory), "uv", ["lock"])?;
         }
         Ok(())
     }
+}
+
+static NEXT_TEMP_DIR: AtomicU64 = AtomicU64::new(0);
+
+fn temporary_yarn_modules() -> Result<PathBuf, FlowError> {
+    let temporary = env::temp_dir();
+    let nonce = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |duration| duration.as_nanos());
+    let mut collision = None;
+    for _ in 0..100 {
+        let id = NEXT_TEMP_DIR.fetch_add(1, Ordering::Relaxed);
+        let path = temporary.join(format!("git-flow-yarn-{}-{nonce}-{id}", process::id()));
+        match fs::create_dir(&path) {
+            Ok(()) => return Ok(path),
+            Err(error) if error.kind() == io::ErrorKind::AlreadyExists => collision = Some(error),
+            Err(error) => {
+                return Err(FlowError::External(format!("cannot create temporary Yarn modules directory: {error}")));
+            }
+        }
+    }
+    let detail = collision.map_or_else(|| "name collisions persisted".to_owned(), |error| error.to_string());
+    Err(FlowError::External(format!("cannot create temporary Yarn modules directory after 100 attempts: {detail}")))
 }
 
 fn replace_version(item: &mut toml_edit::Item, version: &str) {

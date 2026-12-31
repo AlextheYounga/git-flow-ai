@@ -1,0 +1,130 @@
+# Git Planning
+
+Plan with the user in conversation. When a durable record is needed and the
+task and mode allow writes, use `refs/notes/commits` instead of planning files.
+In review or read-only planning, read available history and discuss findings
+without creating branches or commits or writing notes. If there is no Git
+repository, plan in conversation.
+
+## Establish shared meaning
+
+Use the recall reference (`references/recall.md`) to recover relevant intent,
+constraints, decisions, and learnings before proposing a direction or resuming
+work.
+
+Use the current request and existing guarantees to establish the expected
+outcome. If materially different interpretations remain, describe the
+choice in the user's terms and ask about the outcome or guarantee that
+differs. Investigate open questions and continue unaffected work.
+
+Use a product scenario when it would expose a misunderstanding: name a
+real workflow, what the user does or encounters, and what they can observe.
+Choose scenarios that would reveal whether the user's goal was actually
+met. Record the agreed expectation separately from any evidence that it
+works.
+
+A clear implementation request is enough to proceed within its scope; do
+not ask for a second approval of the plan or scenarios. Agreement on an
+outcome in a discussion does not by itself authorize implementation or Git
+writes. A clear, routine fix can be verified and committed without a
+standalone planning note.
+
+## Choose the commit
+
+- For branch-wide intent and decisions, reuse the active branch's anchor.
+  Run `git flow recall`; the anchor commit is labelled `branch:anchor`, and
+  both current and legacy anchor subjects are found automatically. To look up
+  an older or differently named anchor, use
+  `git flow recall --search "note anchor for branch <branch>"`. If there is
+  no anchor, reuse an existing commit that clearly owns the decision when one
+  is available.
+- For reasoning specific to a change, use its commit body via the
+  `contextual-commits` skill. If a verified, non-obvious discovery comes later,
+  append it to that commit's note under `refs/notes/commits` as
+  `contextual-commits` describes.
+- Create an empty anchor only when a durable record is needed before a
+  suitable commit will exist. `git flow <type> start` creates a note-anchor
+  commit by default (skip it with `--no-note`); follow `SKILL.md` for branch
+  setup. If an anchor is needed on an existing branch, keep staged changes
+  out of it:
+  `git commit --allow-empty --only -m "docs(git): note anchor for branch <branch>"`.
+  For a topic without its own branch, look it up with
+  `git flow recall --search "note anchor for <topic>"` before creating a
+  `docs(git): note anchor for <topic>` anchor on the development branch
+  allowed by the repository.
+
+## Write the note
+
+Record settled intent and material decisions with their reasons while fresh.
+Keep any unresolved question or assumption that affects the next decision
+under `## Open questions`, distinct from agreed expectations and verified
+findings. Record rejected alternatives when their reasons would prevent
+repeating work.
+
+Give the note one Markdown `#` title. Use `##` sections where they help.
+Start labelled prose paragraphs at the beginning of a line, separated by
+blank lines, using `intent:`, `decision:`, `rejected:`, `constraint:`, or
+`learned:` as appropriate. Include the condition or evidence behind a
+`learned:` entry. For example:
+
+```markdown
+# Preview configuration imports
+
+intent: Let operators see what an import will change before they apply it.
+
+constraint: A preview leaves the active configuration untouched.
+
+## Expected behavior
+
+Given an active configuration, previewing an import lists only settings it
+would add, change, or remove. Reading the active configuration afterward
+returns the same settings.
+```
+
+Use the target's commit hash, not `HEAD`. Read with
+`git notes --ref=refs/notes/commits show "$commit"` before writing. If the
+note is absent, use `git notes --ref=refs/notes/commits add -F - "$commit"`.
+To add to an existing note, use
+`git notes --ref=refs/notes/commits append -F - "$commit"` without a second
+title, or edit the existing section in place. Supply the text on stdin with
+a quoted heredoc. Read the same note back after writing.
+
+## Record what changed
+
+Current user direction governs the requested outcome within the task's
+permissions. A note records what was previously settled. If evidence calls
+for a material change in agreed behavior and the current request does not
+settle it, resolve that point with the user before implementing it.
+
+Record the reason and the new decision, and name or quote the specific
+statement it replaces. If it lives on another commit, also give
+`supersedes: <short-hash>` in the same paragraph. Preserve the original
+record and leave unrelated entries in effect. If the note has a summary of
+current intent, update it without deleting the earlier reasoning. For
+example, on the same anchor:
+
+```markdown
+decision: Include unchanged settings in the preview, marked as unchanged.
+The user confirmed that reviewers need to tell an unchanged setting from
+one the import skipped. Replaces "previewing an import lists only settings
+it would add, change, or remove" in Expected behavior. The guarantee that a
+preview leaves settings untouched still applies.
+
+## Open questions
+
+Should the preview also explain why a setting would be skipped? That is not
+part of the settled expectation yet.
+```
+
+At handoff or completion, record any material gap between the agreed
+outcome and what was delivered or verified, including what remains open.
+When resuming, use the recall reference and read the relevant notes against
+the current request and the state of the work.
+
+Notes are local unless the repository explicitly shares their ref. Ordinary
+push and fetch do not share them, and a commit rewritten by squash or rebase
+may lose its association with a note. Keep commit bodies understandable
+without notes. Carry durable reasoning into a squash commit when applicable
+and flag missing context that affects a handoff. Transfer notes only through
+an authorized repository workflow (`git flow notes push/pull/sync` transfers
+`refs/notes/commits` on demand).

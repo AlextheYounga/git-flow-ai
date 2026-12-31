@@ -242,7 +242,7 @@ impl Repo {
             .collect())
     }
 
-    fn note_objects(&self, notes_ref: &str) -> Result<BTreeMap<String, String>, String> {
+    pub(crate) fn note_objects(&self, notes_ref: &str) -> Result<BTreeMap<String, String>, String> {
         let output = self.output(["notes", &format!("--ref={notes_ref}"), "list"])?;
         if !output.status.success() {
             return Err(format!("list notes in {notes_ref}: {}", output_detail(&output)));

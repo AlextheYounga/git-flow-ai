@@ -5,10 +5,10 @@ use super::finish_worktree_support::topic_worktree;
 use super::support::{branch_exists, git, git_flow, initialize, repository};
 
 // Child auto-update may move the redirected checkout from a topic's parent to
-// the final landing branch; navigation must follow that actual surviving
-// worktree instead of recomputing the original parent location.
+// the final landing branch; finish must perform the landing in that surviving
+// worktree and leave it on the updated child branch.
 #[test]
-fn navigation_uses_the_worktree_that_landed_on_the_updated_child_branch() {
+fn finish_uses_the_worktree_that_landed_on_the_updated_child_branch() {
     let directory = repository();
     initialize(directory.path());
     git(directory.path(), &["checkout", "-b", "idle"]);
@@ -16,11 +16,11 @@ fn navigation_uses_the_worktree_that_landed_on_the_updated_child_branch() {
     let template = format!("{}/{{{{ branch }}}}", worktree_root.path().display());
     git(directory.path(), &["config", "gitflow.worktreePath", &template]);
     let main_path = worktree_root.path().join("main");
-    let main_added = git_flow(directory.path(), &["worktree", "add", "main", "--quiet", "--no-cd"]);
+    let main_added = git_flow(directory.path(), &["worktree", "add", "main"]);
     assert!(main_added.status.success(), "main worktree add failed: {}", String::from_utf8_lossy(&main_added.stderr));
     let topic_path = worktree_root.path().join("hotfix/example");
     git(directory.path(), &["branch", "hotfix/example", "main"]);
-    let topic_added = git_flow(directory.path(), &["worktree", "add", "hotfix/example", "--quiet", "--no-cd"]);
+    let topic_added = git_flow(directory.path(), &["worktree", "add", "hotfix/example"]);
     assert!(
         topic_added.status.success(),
         "hotfix worktree add failed: {}",
@@ -29,17 +29,13 @@ fn navigation_uses_the_worktree_that_landed_on_the_updated_child_branch() {
     fs::write(topic_path.join("hotfix.txt"), "hotfix content").expect("write hotfix content");
     git(&topic_path, &["add", "hotfix.txt"]);
     git(&topic_path, &["commit", "-m", "Add hotfix content"]);
-    let cd_file = worktree_root.path().join("destination");
-    fs::write(&cd_file, "").expect("create empty navigation file");
 
     let finished = Command::new(env!("CARGO_BIN_EXE_git-flow"))
         .args(["hotfix", "finish", "example", "--notag", "--no-fetch", "--no-push"])
         .current_dir(&topic_path)
-        .env("GIT_FLOW_CD_FILE", &cd_file)
         .output()
         .expect("finish hotfix from its worktree");
     assert!(finished.status.success(), "finish failed: {}", String::from_utf8_lossy(&finished.stderr));
-    assert_eq!(fs::read_to_string(cd_file).expect("read navigation destination"), format!("{}\n", main_path.display()));
     assert_eq!(String::from_utf8_lossy(&git(&main_path, &["branch", "--show-current"]).stdout).trim(), "develop");
     assert_eq!(String::from_utf8_lossy(&git(&main_path, &["show", "develop:hotfix.txt"]).stdout), "hotfix content");
     assert!(!topic_path.exists());

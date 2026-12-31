@@ -10,15 +10,7 @@ fn add_topic_worktree(directory: &path::Path, destination: &path::Path, managed:
     if managed {
         let added = git_flow(
             directory,
-            &[
-                "worktree",
-                "add",
-                "feature/example",
-                "--path",
-                destination.to_str().expect("UTF-8 worktree path"),
-                "--quiet",
-                "--no-cd",
-            ],
+            &["worktree", "add", "feature/example", "--path", destination.to_str().expect("UTF-8 worktree path")],
         );
         assert!(added.status.success(), "worktree add failed: {}", String::from_utf8_lossy(&added.stderr));
     } else {
@@ -138,30 +130,23 @@ fn preserves_worktree_when_unmerged_branch_deletion_is_refused() {
 }
 
 // When delete is invoked from the managed checkout it redirects Git operations
-// before removal and writes the main checkout as the shell's safe destination.
+// before removal so the branch and directory are cleaned up safely.
 #[test]
-fn deleting_from_inside_worktree_navigates_to_the_main_worktree() {
+fn deleting_from_inside_worktree_cleans_up_the_invoking_checkout() {
     let directory = repository();
     initialize(directory.path());
     let worktree_root = tempfile::tempdir().expect("create worktree root");
     let destination = worktree_root.path().join("feature/example");
     add_topic_worktree(directory.path(), &destination, true);
-    let cd_file = worktree_root.path().join("destination");
-    fs::write(&cd_file, "").expect("create empty navigation file");
 
     let deleted = Command::new(env!("CARGO_BIN_EXE_git-flow"))
         .args(["feature", "delete", "example"])
         .current_dir(&destination)
-        .env("GIT_FLOW_CD_FILE", &cd_file)
         .output()
         .expect("run delete from linked worktree");
     assert!(deleted.status.success(), "delete failed: {}", String::from_utf8_lossy(&deleted.stderr));
     assert!(!destination.exists());
     assert!(!branch_exists(directory.path(), "feature/example"));
-    assert_eq!(
-        fs::read_to_string(cd_file).expect("read navigation destination"),
-        format!("{}\n", directory.path().display())
-    );
 }
 
 // The post-delete hook must run from a surviving checkout after removing the

@@ -1,11 +1,7 @@
-use std::env;
-use std::path;
-use std::path::Path;
-
 use crate::{
     errors::FlowError,
     git::{self, Repo},
-    navigate, worktree,
+    worktree,
 };
 
 #[derive(Clone, Copy, Debug, Default)]
@@ -84,12 +80,7 @@ pub(crate) fn preflight(repo: &Repo, branch: &str, options: WorktreeCleanupOptio
     Ok(())
 }
 
-pub(crate) fn free(
-    repo: &Repo,
-    branch: &str,
-    options: WorktreeCleanupOptions,
-    preferred_destination: Option<&Path>,
-) -> Result<Repo, FlowError> {
+pub(crate) fn free(repo: &Repo, branch: &str, options: WorktreeCleanupOptions) -> Result<Repo, FlowError> {
     let Some(entry) =
         repo.worktree_for_branch(branch).map_err(|error| FlowError::git("look up worktree for branch", error))?
     else {
@@ -113,12 +104,6 @@ pub(crate) fn free(
     }
 
     let main = repo.main_work_tree().map_err(|error| FlowError::git("resolve the main worktree", error))?;
-    let destination = match preferred_destination {
-        Some(path) => path.to_owned(),
-        None => main.clone(),
-    };
-    let stranded = env::current_dir().ok().is_some_and(|current| git::is_within(&current, &entry.path));
-    let destination_file = stranded.then(navigate::destination_file).flatten();
     let operation_repo = if git::same_path(repo.work_tree(), &entry.path) {
         Repo::open(&main).map_err(|error| FlowError::git("open the main worktree", error))?
     } else {
@@ -131,17 +116,6 @@ pub(crate) fn free(
     if let Err(error) = worktree::clear_marker(&operation_repo, branch) {
         eprintln!("Warning: failed to clear worktree provenance for '{branch}': {error}");
     }
-    if let Some(destination_file) = destination_file
-        && let Err(error) = navigate::write_destination_to(&destination_file, &destination)
-    {
-        eprintln!("Warning: {error}");
-    }
     println!("Removed worktree for branch '{branch}' at {}", entry.path.display());
     Ok(operation_repo)
-}
-
-pub(crate) fn parent_worktree_path(repo: &Repo, branch: &str) -> Result<Option<path::PathBuf>, FlowError> {
-    repo.worktree_for_branch(branch)
-        .map_err(|error| FlowError::git("look up parent worktree", error))
-        .map(|entry| entry.map(|entry| entry.path))
 }

@@ -325,7 +325,7 @@ fn recall_prompts_finds_sessions_in_linked_worktrees() {
     flow_ok(
         repo,
         temp_dir().path(),
-        &["feature", "start", "x", "--note", "--no-fetch", "--quiet", "--worktree-path", destination_arg],
+        &["feature", "start", "x", "--note", "--no-fetch", "--worktree-path", destination_arg],
     );
     let commit = commit_at_time(&destination, "a.txt", "a\n", "worktree change", BASE_TIME);
     let short = commit.chars().take(7).collect::<String>();

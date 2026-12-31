@@ -86,15 +86,7 @@ fn add_accepts_empty_paths_and_preserves_occupied_paths() {
 
     let added = git_flow(
         directory.path(),
-        &[
-            "worktree",
-            "add",
-            "feature/empty",
-            "--path",
-            empty_path.to_str().expect("UTF-8 empty path"),
-            "--quiet",
-            "--no-cd",
-        ],
+        &["worktree", "add", "feature/empty", "--path", empty_path.to_str().expect("UTF-8 empty path")],
     );
     assert!(added.status.success(), "worktree add failed: {}", String::from_utf8_lossy(&added.stderr));
     assert!(empty_path.join(".git").exists());
@@ -115,7 +107,7 @@ fn add_resolves_relative_path_from_invocation_directory() {
     fs::create_dir(&invocation_directory).expect("create invocation subdirectory");
 
     let added = process::Command::new(env!("CARGO_BIN_EXE_git-flow"))
-        .args(["worktree", "add", "feature/example", "--path", "sibling-checkout", "--quiet", "--no-cd"])
+        .args(["worktree", "add", "feature/example", "--path", "sibling-checkout"])
         .current_dir(&invocation_directory)
         .output()
         .expect("add worktree from nested invocation directory");
@@ -191,15 +183,7 @@ fn force_removes_a_dirty_worktree_without_deleting_its_branch() {
     let destination = worktree_root.path().join("feature/example");
     let added = git_flow(
         directory.path(),
-        &[
-            "worktree",
-            "add",
-            "feature/example",
-            "--path",
-            destination.to_str().expect("UTF-8 worktree path"),
-            "--quiet",
-            "--no-cd",
-        ],
+        &["worktree", "add", "feature/example", "--path", destination.to_str().expect("UTF-8 worktree path")],
     );
     assert!(added.status.success());
     fs::write(destination.join("scratch.txt"), "discard when forced").expect("write untracked file");

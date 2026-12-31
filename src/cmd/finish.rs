@@ -252,12 +252,10 @@ fn complete_finish(repo: &Repo, config: &Config, state: &MergeState) -> Result<(
     }
 
     if !state.keep_local {
-        let preferred = cleanup::parent_worktree_path(repo, landing_branch)?;
         let operation_repo = cleanup::free(
             repo,
             &state.full_branch_name,
             WorktreeCleanupOptions { keep: state.keep_worktree, force: state.force_worktree },
-            preferred.as_deref(),
         )?;
         operation_repo
             .delete_branch(&state.full_branch_name, true)

@@ -3,6 +3,7 @@ use anyhow::Result;
 mod engine;
 mod git;
 mod model;
+mod objects;
 mod path;
 mod reachability;
 mod render;

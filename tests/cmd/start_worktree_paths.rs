@@ -24,7 +24,7 @@ fn worktree_start_uses_the_filtered_name_before_checking_path_occupancy() {
     fs::create_dir_all(&unfiltered_path).expect("create unfiltered obstruction");
     fs::write(unfiltered_path.join("keep.txt"), "preserve").expect("write obstruction sentinel");
 
-    let started = git_flow(directory.path(), &["feature", "start", "example", "--worktree", "--no-fetch", "--quiet"]);
+    let started = git_flow(directory.path(), &["feature", "start", "example", "--worktree", "--no-fetch"]);
     assert!(started.status.success(), "filtered start failed: {}", String::from_utf8_lossy(&started.stderr));
     let filtered_path = worktree_root.path().join("feature/example-filtered");
     assert!(branch_exists(directory.path(), "feature/example-filtered"));
@@ -44,8 +44,7 @@ fn worktree_start_creates_nested_directories_for_nested_branch_names() {
     let template = format!("{}/{{{{ branch }}}}", worktree_root.path().display());
     git(directory.path(), &["config", "gitflow.worktreePath", &template]);
 
-    let started =
-        git_flow(directory.path(), &["feature", "start", "deep/nested/name", "--worktree", "--no-fetch", "--quiet"]);
+    let started = git_flow(directory.path(), &["feature", "start", "deep/nested/name", "--worktree", "--no-fetch"]);
     assert!(started.status.success(), "nested worktree start failed: {}", String::from_utf8_lossy(&started.stderr));
     let destination = worktree_root.path().join("feature/deep/nested/name");
     assert!(destination.join(".git").exists());
@@ -75,7 +74,6 @@ fn occupied_worktree_path_skips_fetch_and_preserves_existing_data() {
             "--worktree-path",
             destination.to_str().expect("UTF-8 worktree path"),
             "--fetch",
-            "--quiet",
         ],
     );
     assert_eq!(started.status.code(), Some(6));
@@ -86,7 +84,7 @@ fn occupied_worktree_path_skips_fetch_and_preserves_existing_data() {
 
 // If the branch has been created but its worktree parent cannot be created,
 // start reports failure while preserving the branch/base metadata and leaving
-// neither a provenance marker nor a stale shell destination.
+// no provenance marker.
 #[cfg(target_os = "linux")]
 #[test]
 fn worktree_creation_failure_keeps_the_created_branch() {
@@ -94,15 +92,8 @@ fn worktree_creation_failure_keeps_the_created_branch() {
     initialize(directory.path());
     let template = format!("/proc/git-flow-ai-{}-{{{{ branch }}}}", process::id());
     git(directory.path(), &["config", "gitflow.worktreePath", &template]);
-    let cd_file = directory.path().join("navigation");
-    fs::write(&cd_file, "").expect("create empty navigation file");
 
-    let started = process::Command::new(env!("CARGO_BIN_EXE_git-flow"))
-        .args(["feature", "start", "example", "--worktree", "--no-fetch", "--quiet"])
-        .current_dir(directory.path())
-        .env("GIT_FLOW_CD_FILE", &cd_file)
-        .output()
-        .expect("start a branch with an unwritable worktree parent");
+    let started = git_flow(directory.path(), &["feature", "start", "example", "--worktree", "--no-fetch"]);
     assert_eq!(started.status.code(), Some(3));
     assert!(String::from_utf8_lossy(&started.stderr).contains("worktree"));
     assert!(branch_exists(directory.path(), "feature/example"));
@@ -115,7 +106,6 @@ fn worktree_creation_failure_keeps_the_created_branch() {
         !String::from_utf8_lossy(&git(directory.path(), &["worktree", "list", "--porcelain"]).stdout)
             .contains("refs/heads/feature/example")
     );
-    assert!(fs::read_to_string(cd_file).expect("read navigation file").is_empty());
 }
 
 // A linked checkout needs an existing commit to attach to; in a commitless
@@ -141,7 +131,7 @@ fn worktree_start_refuses_a_commitless_repository() {
 fn occupied_path_refusal_precedes_existing_branch_refusal() {
     let directory = repository();
     initialize(directory.path());
-    let created = git_flow(directory.path(), &["feature", "start", "example", "--no-fetch", "--quiet"]);
+    let created = git_flow(directory.path(), &["feature", "start", "example", "--no-fetch"]);
     assert!(created.status.success());
     git(directory.path(), &["checkout", "develop"]);
     let branch_tip =
@@ -155,7 +145,7 @@ fn occupied_path_refusal_precedes_existing_branch_refusal() {
         &["config", "gitflow.worktreePath", &format!("{}/{{{{ branch }}}}", worktree_root.path().display())],
     );
 
-    let started = git_flow(directory.path(), &["feature", "start", "example", "--worktree", "--no-fetch", "--quiet"]);
+    let started = git_flow(directory.path(), &["feature", "start", "example", "--worktree", "--no-fetch"]);
     assert_eq!(started.status.code(), Some(6));
     assert!(String::from_utf8_lossy(&started.stderr).contains("already exists and is not empty"));
     assert!(String::from_utf8_lossy(&started.stderr).contains(destination.to_str().expect("UTF-8 worktree path")));
@@ -191,7 +181,6 @@ fn worktree_start_accepts_an_empty_destination_directory() {
             "--worktree-path",
             destination.to_str().expect("UTF-8 worktree path"),
             "--no-fetch",
-            "--quiet",
         ],
     );
     assert!(started.status.success(), "worktree start failed: {}", String::from_utf8_lossy(&started.stderr));

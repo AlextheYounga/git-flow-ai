@@ -14,7 +14,7 @@ fn prints_version_outside_a_repository() {
         .expect("run git-flow version");
 
     assert!(output.status.success(), "version command failed: {}", String::from_utf8_lossy(&output.stderr));
-    assert_eq!(String::from_utf8_lossy(&output.stdout), format!("{} (git-flow-next)\n", env!("CARGO_PKG_VERSION")));
+    assert_eq!(String::from_utf8_lossy(&output.stdout), format!("{} (git-flow-ai)\n", env!("CARGO_PKG_VERSION")));
     let version = env!("CARGO_PKG_VERSION");
     let segments: Vec<_> = version.split('.').collect();
     assert!(
@@ -46,6 +46,6 @@ fn prints_version_in_an_uninitialized_repository() {
         .expect("run git-flow version");
 
     assert!(output.status.success(), "version command failed: {}", String::from_utf8_lossy(&output.stderr));
-    assert_eq!(String::from_utf8_lossy(&output.stdout), format!("{} (git-flow-next)\n", env!("CARGO_PKG_VERSION")));
+    assert_eq!(String::from_utf8_lossy(&output.stdout), format!("{} (git-flow-ai)\n", env!("CARGO_PKG_VERSION")));
     assert!(output.stderr.is_empty());
 }

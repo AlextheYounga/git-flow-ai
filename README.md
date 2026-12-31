@@ -1,8 +1,7 @@
 # git-flow-ai
 
-`git-flow-ai` is a Rust reimplementation of [git-flow-next](https://github.com/gittower/git-flow-next).
-It ports the Go implementation command for command, aiming for behavioral parity,
-and installs as `git-flow`, so it drops into Git's subcommand lookup and works as
+`git-flow-ai` is an AI-first Rust reimplementation of [git-flow-next](https://github.com/gittower/git-flow-next).
+It installs as `git-flow`, so it drops into Git's subcommand lookup and works as
 `git flow` in any repository.
 
 Configuration lives in Git config and an optional committable `.gitflow` file.
@@ -58,7 +57,9 @@ resolve conflicts with `--continue` or `--abort`.
 `--custom` setup, per-scope config targets (`--local`, `--global`, `--system`,
 `--file=<path>`), and `--shared`, which writes a committable `.gitflow` file and
 mirrors it into local Git config. Every clone can verify its copy with
-`git flow config status` and re-apply it with `git flow config sync`.
+`git flow config status` and re-apply it with `git flow config sync`. Init also
+installs the bundled agent skills (see [Agent skills](#agent-skills)) unless
+`--no-skills` is given.
 
 ## Commands
 
@@ -78,8 +79,7 @@ lifecycle: `start`, `publish`, `track`, `checkout`, `list`, `rename`, `delete`,
 | `git flow notes` | List, view, push, pull, and sync Git notes |
 | `git flow release ship` | Start, version-bump, commit, and finish a complete release |
 | `git flow recall` | Find relevant project reasoning in commit messages and Git notes |
-| `git flow shell-init` | Print a shell script that lets commands change your directory |
-| `git flow completion` | Emit completions for bash, zsh, fish, and PowerShell |
+| `git flow skills add/list` | Install the bundled agent skills globally or per repository |
 
 `git flow worktree remove <branch>` removes a branch's linked checkout while keeping the branch; add `--all` to delete the branch too.
 
@@ -156,18 +156,38 @@ git flow notes sync
 
 `list` and `view` are read-only, do not require `git flow init`, and work in linked worktrees. Branch workflow commands (`publish`, `track`, `finish`) continue to synchronize notes tied to topic branch anchors; `notes push`, `pull`, and `sync` never transfer `refs/notes/gitflow-branches` or `refs/notes/gitflow-prompts`.
 
-## Shell integration
+## Agent skills
 
-git-flow commands that switch branches or worktrees can move your shell with them.
-Source the generated wrapper in your startup file:
+`git flow init` installs the bundled agent skills for AI agent harnesses
+automatically. By default they go to `~/.agents/skills`, a location OpenCode
+and other harnesses scan globally; pass `--local` to init to install them into
+`.agents/skills` at the repository root instead (committable with the project),
+or `--no-skills` to skip installation. Init never modifies an existing skill
+entry, and an installation failure is a warning rather than an init failure.
+
+Two skills are bundled:
+
+- `git-flow` — the workflow in this manual for agents: branch selection, topic
+  lifecycle, worktrees, hooks, publish/finish, planning notes, and recall. Its
+  `SKILL.md` is the entry document; `references/planning.md` and
+  `references/recall.md` are read on demand from the skill's base directory.
+- `contextual-commits` — commit message and Git note conventions.
+
+Manage them directly with:
 
 ```sh
-eval "$(git flow shell-init bash)"   # also: zsh, fish
+git flow skills add                   # install all skills globally
+git flow skills add git-flow          # install selected skills
+git flow skills add --local           # install into <repo>/.agents/skills
+git flow skills add --force           # replace existing entries
+git flow skills list                  # bundled skills and install status
 ```
 
-The wrapper runs `git-flow` with a navigation channel (`GIT_FLOW_CD_FILE`) and
-enters the destination the command reports, covering `start --worktree`,
-`checkout`, `finish`, `delete`, and `worktree add/remove`.
+`skills add` leaves an existing entry untouched unless `--force` is given;
+`--force` replaces the whole entry (including symlinks, without following
+them). Entries whose content already matches the bundle are reported as up to
+date. `skills list` reports each skill as `missing`, `up to date`, or `differs`
+when any file in its directory differs from the bundle.
 
 ## Development
 
@@ -176,8 +196,8 @@ cargo test          # CLI scenarios run the real binary against isolated Git rep
 ./compile.sh        # release build into ./bin/
 ```
 
-The test suite translates scenarios from the upstream Go implementation and
-executes them through the real `git-flow` binary in temporary repositories,
+The test suite executes scenarios through the real `git-flow` binary in
+temporary repositories,
 including local bare remotes, hooks, and GPG signing where the scenario calls for
 them. `docs/references/git-flow-next` may point at a local checkout of the
 upstream source for comparison while porting.

@@ -6,7 +6,7 @@ use crate::{
     errors::FlowError,
     git::{self, ConfigScope, Repo},
     hooks::{self, HookAction, HookContext},
-    navigate, worktree,
+    worktree,
 };
 use clap::{Arg, ArgAction, ArgMatches, Command};
 
@@ -70,19 +70,6 @@ pub(in crate::cmd) fn command(branch_type: &str) -> Command {
                 .value_name("PATH")
                 .help("Create the worktree at this path (implies --worktree)"),
         )
-        .arg(
-            Arg::new("no-cd")
-                .long("no-cd")
-                .action(ArgAction::SetTrue)
-                .help("Do not write a navigation destination for the calling shell"),
-        )
-        .arg(
-            Arg::new("quiet")
-                .short('q')
-                .long("quiet")
-                .action(ArgAction::SetTrue)
-                .help("Do not print the shell-init tip"),
-        )
 }
 
 pub(in crate::cmd) struct StartRequest {
@@ -92,8 +79,6 @@ pub(in crate::cmd) struct StartRequest {
     pub note: Option<bool>,
     pub worktree: Option<bool>,
     pub worktree_path: String,
-    pub no_cd: bool,
-    pub quiet: bool,
 }
 
 pub(in crate::cmd) struct StartedBranch {
@@ -116,8 +101,6 @@ pub(in crate::cmd) fn run(branch_type: &str, matches: &ArgMatches) -> Result<(),
         note: if matches.get_flag("no-note") { Some(false) } else { matches.get_one::<bool>("note").copied() },
         worktree,
         worktree_path,
-        no_cd: matches.get_flag("no-cd"),
-        quiet: matches.get_flag("quiet"),
     };
     run_with_request(branch_type, request).map(|_| ())
 }
@@ -229,7 +212,6 @@ pub(in crate::cmd) fn run_with_request(branch_type: &str, request: StartRequest)
                     .map_err(|error| FlowError::git("create note anchor", error))?;
             }
             println!("Created worktree for branch '{full_branch_name}' at {}", target.display());
-            navigate::announce_destination(&target, request.no_cd, request.quiet);
         } else if create_note {
             repo.create_note_anchor(&full_branch_name, note_template.as_deref())
                 .map_err(|error| FlowError::git("create note anchor", error))?;

@@ -4,8 +4,6 @@ mod checkout;
 mod checkout_worktree;
 #[path = "cmd/checkout_worktree_paths.rs"]
 mod checkout_worktree_paths;
-#[path = "cmd/completion.rs"]
-mod completion;
 #[path = "cmd/config.rs"]
 mod config;
 #[path = "cmd/delete.rs"]
@@ -38,8 +36,8 @@ mod finish_shorthand;
 mod finish_sync;
 #[path = "cmd/finish_worktree.rs"]
 mod finish_worktree;
-#[path = "cmd/finish_worktree_navigation.rs"]
-mod finish_worktree_navigation;
+#[path = "cmd/finish_worktree_landing.rs"]
+mod finish_worktree_landing;
 #[path = "cmd/finish_worktree_preflight.rs"]
 mod finish_worktree_preflight;
 #[path = "cmd/finish_worktree_recovery.rs"]
@@ -112,8 +110,8 @@ mod release_ship;
 mod remote_feature_support;
 #[path = "cmd/rename.rs"]
 mod rename;
-#[path = "cmd/shell_init.rs"]
-mod shell_init;
+#[path = "cmd/skills.rs"]
+mod skills;
 #[path = "cmd/start.rs"]
 mod start;
 #[path = "cmd/start_worktree.rs"]
@@ -140,8 +138,6 @@ mod version;
 mod worktree;
 #[path = "cmd/worktree_listing_failures.rs"]
 mod worktree_listing_failures;
-#[path = "cmd/worktree_navigation.rs"]
-mod worktree_navigation;
 #[path = "cmd/worktree_prune.rs"]
 mod worktree_prune;
 #[path = "cmd/worktree_remove_all.rs"]

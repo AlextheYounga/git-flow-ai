@@ -20,12 +20,13 @@ pub(super) struct InitOptions {
     hotfix_prefix: String,
     support_prefix: String,
     tag_prefix: String,
-    local: bool,
+    pub(super) local: bool,
     global: bool,
     system: bool,
     file: String,
     pub(super) shared: bool,
     pub(super) create_repository: bool,
+    pub(super) no_skills: bool,
 }
 
 impl InitOptions {
@@ -54,6 +55,7 @@ impl InitOptions {
             file: text("file"),
             shared: flag("shared"),
             create_repository: flag("init"),
+            no_skills: flag("no-skills"),
         }
     }
 
@@ -143,6 +145,11 @@ pub(super) fn command() -> Command {
                --system            Store in system-wide /etc/gitconfig\n\
                --file=<path>       Store in specified file\n\
                --shared            Write a committable .gitflow file and copy it into local config\n\n\
+             Init also installs the bundled agent skills (git-flow with its\n\
+               planning and recall references, and contextual-commits) into\n\
+               ~/.agents/skills, or into .agents/skills at the repository root when\n\
+               --local is given. Existing skill entries are never modified, and\n\
+               --no-skills skips the installation.\n\n\
              Outside a git repository, --init creates one in the current directory and then\n\
              initializes git-flow in it; without --init an interactive run asks first, and a\n\
              non-interactive run fails. The created repository's initial branch is the\n\
@@ -278,5 +285,11 @@ pub(super) fn command() -> Command {
                 .long("shared")
                 .action(ArgAction::SetTrue)
                 .help("Write a committable .gitflow file at the repo root and copy it into local config (mutually exclusive with the other scope flags)"),
+        )
+        .arg(
+            Arg::new("no-skills")
+                .long("no-skills")
+                .action(ArgAction::SetTrue)
+                .help("Do not install the bundled agent skills during initialization"),
         )
 }
