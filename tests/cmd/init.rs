@@ -16,5 +16,7 @@ mod reconfigure;
 mod scopes;
 #[path = "init/shared.rs"]
 mod shared;
+#[path = "init/skills.rs"]
+mod skills;
 #[path = "init/support.rs"]
 mod support;

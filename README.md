@@ -58,7 +58,9 @@ resolve conflicts with `--continue` or `--abort`.
 `--custom` setup, per-scope config targets (`--local`, `--global`, `--system`,
 `--file=<path>`), and `--shared`, which writes a committable `.gitflow` file and
 mirrors it into local Git config. Every clone can verify its copy with
-`git flow config status` and re-apply it with `git flow config sync`.
+`git flow config status` and re-apply it with `git flow config sync`. Init also
+installs the bundled agent skills (see [Agent skills](#agent-skills)) unless
+`--no-skills` is given.
 
 ## Commands
 
@@ -78,6 +80,7 @@ lifecycle: `start`, `publish`, `track`, `checkout`, `list`, `rename`, `delete`,
 | `git flow notes` | List, view, push, pull, and sync Git notes |
 | `git flow release ship` | Start, version-bump, commit, and finish a complete release |
 | `git flow recall` | Find relevant project reasoning in commit messages and Git notes |
+| `git flow skills add/list` | Install the bundled agent skills globally or per repository |
 | `git flow shell-init` | Print a shell script that lets commands change your directory |
 | `git flow completion` | Emit completions for bash, zsh, fish, and PowerShell |
 
@@ -155,6 +158,39 @@ git flow notes sync
 - `git flow notes push`, `pull`, and `sync` transfer only `refs/notes/commits` and accept `--remote <REMOTE>`. The remote defaults to `--remote`, then git-flow's configured remote (`gitflow.origin`), then `origin`. `push` is non-force; `pull` fetches and merges with `git notes merge -s manual` and never pushes; `sync` pulls and then pushes, stopping before pushing when a merge conflict occurs and reporting the native `git notes --ref=refs/notes/commits merge --commit` / `--abort` recovery commands.
 
 `list` and `view` are read-only, do not require `git flow init`, and work in linked worktrees. Branch workflow commands (`publish`, `track`, `finish`) continue to synchronize notes tied to topic branch anchors; `notes push`, `pull`, and `sync` never transfer `refs/notes/gitflow-branches` or `refs/notes/gitflow-prompts`.
+
+## Agent skills
+
+`git flow init` installs the bundled agent skills for AI agent harnesses
+automatically. By default they go to `~/.agents/skills`, a location OpenCode
+and other harnesses scan globally; pass `--local` to init to install them into
+`.agents/skills` at the repository root instead (committable with the project),
+or `--no-skills` to skip installation. Init never modifies an existing skill
+entry, and an installation failure is a warning rather than an init failure.
+
+Two skills are bundled:
+
+- `git-flow` — the workflow in this manual for agents: branch selection, topic
+  lifecycle, worktrees, hooks, publish/finish, planning notes, and recall. Its
+  `SKILL.md` is the entry document; `references/planning.md` and
+  `references/recall.md` are read on demand from the skill's base directory.
+- `contextual-commits` — commit message and Git note conventions.
+
+Manage them directly with:
+
+```sh
+git flow skills add                   # install all skills globally
+git flow skills add git-flow          # install selected skills
+git flow skills add --local           # install into <repo>/.agents/skills
+git flow skills add --force           # replace existing entries
+git flow skills list                  # bundled skills and install status
+```
+
+`skills add` leaves an existing entry untouched unless `--force` is given;
+`--force` replaces the whole entry (including symlinks, without following
+them). Entries whose content already matches the bundle are reported as up to
+date. `skills list` reports each skill as `missing`, `up to date`, or `differs`
+when any file in its directory differs from the bundle.
 
 ## Shell integration
 
