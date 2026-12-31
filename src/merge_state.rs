@@ -20,6 +20,7 @@ pub struct MergeState {
     pub full_branch_name: String,
     pub note_anchor: String,
     pub note_destination: String,
+    pub prompt_commits: Vec<String>,
     pub no_fast_forward: bool,
     pub require_fast_forward: bool,
     pub preserve_merges: bool,

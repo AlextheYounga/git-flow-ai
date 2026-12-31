@@ -91,6 +91,7 @@ fn run_parent_integration(repo: &Repo, state: &mut MergeState) -> Result<(), Flo
                 error,
             );
         }
+        record_prompts_after_rebase(repo, state);
         if !state.note_anchor.is_empty() {
             state.note_destination = repo
                 .rebased_note_anchor(
@@ -116,6 +117,9 @@ fn run_parent_integration(repo: &Repo, state: &mut MergeState) -> Result<(), Flo
                     &state.squash_message,
                 )
             };
+            if result.is_ok() {
+                record_prompts_after_squash(repo, state);
+            }
             if result.is_ok() && !state.note_anchor.is_empty() {
                 state.note_destination = repo
                     .commit_id("HEAD")
@@ -315,6 +319,28 @@ fn mark_child_updated(state: &mut MergeState, child: &str) {
         state.updated_branches.push(child.to_owned());
     }
     state.current_child_branch.clear();
+}
+
+pub(super) fn record_prompts_after_rebase(repo: &Repo, state: &MergeState) {
+    if state.prompt_commits.is_empty() {
+        return;
+    }
+    let _ = crate::prompts::map_rebased(
+        repo,
+        &state.prompt_commits,
+        &state.parent_branch,
+        &state.full_branch_name,
+    );
+}
+
+pub(super) fn record_prompts_after_squash(repo: &Repo, state: &MergeState) {
+    if state.prompt_commits.is_empty() {
+        return;
+    }
+    let Ok(destination) = repo.commit_id("HEAD") else {
+        return;
+    };
+    let _ = crate::prompts::consolidate_onto(repo, &destination, &state.prompt_commits);
 }
 
 fn save_state(repo: &Repo, state: &MergeState) -> Result<(), FlowError> {

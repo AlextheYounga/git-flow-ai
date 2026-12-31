@@ -69,7 +69,11 @@ Run `git flow <command> --help` for the full option set of any command.
 
 ## Recall
 
-`git flow recall` collects relevant commit messages and `refs/notes/commits` context in one command. It is read-only: it does not change refs, notes, the index, or the working tree.
+`git flow recall` collects relevant commit messages and `refs/notes/commits` context in one command. Without `--prompts` it is read-only: it does not change refs, notes, the index, or the working tree.
+
+`--prompts` also reports the user prompts that led to each commit. Prompt provenance lives in the local-only `refs/notes/prompts` ref, which `git-flow` never pushes or fetches automatically. With `--prompts`, `recall` lazily records missing prompt provenance for the reported commits from OpenCode's local SQLite database (and so may write to `refs/notes/prompts`; it still never changes `refs/notes/commits`, the index, or the working tree). Commits with no recorded prompts omit prompt output entirely. `publish` and `finish` also record prompt notes locally, and `finish` and `update --rebase`/`rebase` carry them across rewritten commits. Set `gitflow.prompts.enabled=false` to disable prompt recording; already-stored local prompt notes remain readable with `recall --prompts`.
+
+Stored prompt text is complete (secrets matching a small fixed set of patterns are masked with `[redacted]` before storage). `recall --prompts` displays at most 4 KiB per prompt; read the full note with `git notes --ref=prompts show <commit>`, or add `--full` to a `--commit` query to lift the per-prompt display cap. In v1, prompt lookup understands OpenCode sessions only; commits made through other tools simply have no prompt records. Manual rebases or amends outside `git flow` are matched on the next recall/publish on a best-effort basis.
 
 With no selectors or filters, it reports the current branch's commits after its branch-note anchor, including the anchor's note. Without an anchor it searches up to the latest 20 first-parent commits and says so.
 
@@ -80,6 +84,8 @@ git flow recall --scope auth --kind constraint
 git flow recall --changed
 git flow recall --search "refresh token" --format json
 git flow recall --commit 084f5fe --full
+git flow recall --prompts
+git flow recall --commit 084f5fe --prompts --full
 ```
 
 Paths are resolved relative to the caller and searched as repository-relative paths. File paths follow renames, including deleted files; directory paths search recursively but do not follow directory renames. `--locality` selects `exact` (default), `nearest`, or `directory`, and never adds the repository root as an implicit level.

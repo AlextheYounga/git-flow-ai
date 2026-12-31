@@ -279,12 +279,39 @@ impl Repo {
         })
     }
 
-    fn output<I, S>(&self, args: I) -> Result<Output, String>
+    pub(crate) fn output<I, S>(&self, args: I) -> Result<Output, String>
     where
         I: IntoIterator<Item = S>,
         S: AsRef<std::ffi::OsStr>,
     {
         output_at(&self.work_tree, args)
+    }
+
+    pub(crate) fn output_with_input<I, S>(&self, args: I, input: &[u8]) -> Result<Output, String>
+    where
+        I: IntoIterator<Item = S>,
+        S: AsRef<std::ffi::OsStr>,
+    {
+        use std::{
+            io::Write,
+            process::{Command, Stdio},
+        };
+        let mut child = Command::new("git")
+            .args(args)
+            .current_dir(&self.work_tree)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .map_err(|error| format!("could not run git: {error}"))?;
+        if let Some(mut stdin) = child.stdin.take() {
+            stdin
+                .write_all(input)
+                .map_err(|error| format!("could not write to git: {error}"))?;
+        }
+        child
+            .wait_with_output()
+            .map_err(|error| format!("could not run git: {error}"))
     }
 
     pub fn has_commits(&self) -> Result<bool, String> {

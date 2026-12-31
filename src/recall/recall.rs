@@ -77,6 +77,9 @@ pub(crate) fn run(cli: &Cli) -> Result<RecallOutput> {
     if let Some(limit) = cli.limit {
         records.truncate(limit);
     }
+    if cli.prompts {
+        attach_prompts(&git, &mut records, cli.full);
+    }
 
     Ok(RecallOutput {
         branch,
@@ -93,6 +96,7 @@ pub(crate) fn run(cli: &Cli) -> Result<RecallOutput> {
             truncated: omitted_records > 0,
             omitted_records,
             omitted_evidence: 0,
+            omitted_prompts: 0,
             budget_bytes: None,
         },
     })
@@ -344,7 +348,43 @@ fn make_record(
         matched_by,
         reachability,
         evidence,
+        prompts: Vec::new(),
     }))
+}
+
+/// Attach recorded user prompts to already-filtered recall records. Reads and
+/// (when enabled) derives missing prompt notes into the local-only
+/// `refs/notes/prompts` ref. Never fails a recall when prompt storage or
+/// OpenCode's database is unavailable.
+fn attach_prompts(git: &GitRepository, records: &mut [CommitRecord], full: bool) {
+    if records.is_empty() {
+        return;
+    }
+    let Ok(workdir) = git.work_dir() else {
+        return;
+    };
+    let Ok(repo) = crate::git::Repo::open(&workdir) else {
+        return;
+    };
+    let commits: Vec<crate::prompts::CommitInfo> = records
+        .iter()
+        .map(|record| crate::prompts::CommitInfo {
+            id: record.id.clone(),
+            short_id: record.short_id.clone(),
+            time: record.timestamp,
+            subject: record.subject.clone(),
+        })
+        .collect();
+    let prompts = crate::prompts::prompts_for_commits(&repo, &commits);
+    for record in records.iter_mut() {
+        let Some(records) = prompts.get(&record.id) else {
+            continue;
+        };
+        record.prompts = records
+            .iter()
+            .map(|prompt| crate::prompts::display_text(&prompt.text, full))
+            .collect();
+    }
 }
 
 fn literal_match(pattern: &str, text: &str) -> Result<bool> {

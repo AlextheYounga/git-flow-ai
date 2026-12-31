@@ -88,6 +88,8 @@ mod notes_start;
 mod notes_sync;
 #[path = "cmd/overview.rs"]
 mod overview;
+#[path = "cmd/prompts.rs"]
+mod prompts;
 #[path = "cmd/publish.rs"]
 mod publish;
 #[path = "cmd/publish_push_option.rs"]

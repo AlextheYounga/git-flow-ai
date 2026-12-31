@@ -60,12 +60,21 @@ pub(crate) fn render(
 
     if record_count > 0 {
         let first = &original_records[0];
-        for evidence_count in (0..=first.evidence.len()).rev() {
+        let mut attempts = Vec::new();
+        for prompt_count in (0..=first.prompts.len()).rev() {
+            attempts.push((first.evidence.len(), prompt_count));
+        }
+        for evidence_count in (0..first.evidence.len()).rev() {
+            attempts.push((evidence_count, 0));
+        }
+        for (evidence_count, prompt_count) in attempts {
             let mut record = first.clone();
             record.evidence.truncate(evidence_count);
+            record.prompts.truncate(prompt_count);
             output.commits = vec![record];
             output.coverage.omitted_records = base_omitted_records + record_count - 1;
             output.coverage.omitted_evidence = first.evidence.len() - evidence_count;
+            output.coverage.omitted_prompts = first.prompts.len() - prompt_count;
             let candidate = render_once(&output, format)?;
             if candidate.len() <= max_bytes {
                 return Ok(candidate);
@@ -147,6 +156,9 @@ fn render_text(output: &RecallOutput) -> String {
             let source = format!("{:?}", evidence.source).to_lowercase();
             rendered.push_str(&format!("  {source}/{kind}: {}\n", evidence.text));
         }
+        for prompt in &record.prompts {
+            rendered.push_str(&format!("  prompt: {prompt}\n"));
+        }
     }
     if output.coverage.truncated {
         let mut omitted = Vec::new();
@@ -161,6 +173,9 @@ fn render_text(output: &RecallOutput) -> String {
                 "{} evidence blocks",
                 output.coverage.omitted_evidence
             ));
+        }
+        if output.coverage.omitted_prompts > 0 {
+            omitted.push(format!("{} prompts", output.coverage.omitted_prompts));
         }
         rendered.push_str(&format!("\ntruncated: {} omitted", omitted.join(" and ")));
         if let Some(budget) = output.coverage.budget_bytes {

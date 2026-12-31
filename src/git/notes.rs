@@ -14,6 +14,52 @@ const ANCHOR_SUBJECT_PREFIX: &str = "docs(git): note anchor for branch ";
 static NEXT_TEMP_REF: AtomicU64 = AtomicU64::new(0);
 
 impl Repo {
+    pub(crate) fn read_note(
+        &self,
+        notes_ref: &str,
+        commit: &str,
+    ) -> Result<Option<String>, String> {
+        let output = self.output(["notes", &format!("--ref={notes_ref}"), "show", commit])?;
+        if output.status.success() {
+            return Ok(Some(String::from_utf8_lossy(&output.stdout).into_owned()));
+        }
+        if output.status.code() == Some(1) && output.stdout.is_empty() {
+            return Ok(None);
+        }
+        Err(format!(
+            "read note from {notes_ref}: {}",
+            output_detail(&output)
+        ))
+    }
+
+    pub(crate) fn write_note(
+        &self,
+        notes_ref: &str,
+        commit: &str,
+        content: &str,
+    ) -> Result<(), String> {
+        let output = self.output_with_input(
+            [
+                "notes",
+                &format!("--ref={notes_ref}"),
+                "add",
+                "-f",
+                "-F",
+                "-",
+                commit,
+            ],
+            content.as_bytes(),
+        )?;
+        if output.status.success() {
+            Ok(())
+        } else {
+            Err(format!(
+                "write note to {notes_ref}: {}",
+                output_detail(&output)
+            ))
+        }
+    }
+
     pub(crate) fn has_note_anchor_candidate(
         &self,
         branch: &str,

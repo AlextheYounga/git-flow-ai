@@ -71,6 +71,8 @@ pub(crate) struct CommitRecord {
     pub matched_by: Vec<String>,
     pub reachability: Reachability,
     pub evidence: Vec<Evidence>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub prompts: Vec<String>,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -90,7 +92,13 @@ pub(crate) struct Coverage {
     pub truncated: bool,
     pub omitted_records: usize,
     pub omitted_evidence: usize,
+    #[serde(skip_serializing_if = "is_zero")]
+    pub omitted_prompts: usize,
     pub budget_bytes: Option<usize>,
+}
+
+fn is_zero(value: &usize) -> bool {
+    *value == 0
 }
 
 #[derive(Clone, Debug, Serialize)]

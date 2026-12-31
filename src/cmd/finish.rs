@@ -211,6 +211,7 @@ fn run_with_branch_type(branch_type: Option<&str>, matches: &ArgMatches) -> Resu
     let note_anchor = repo
         .note_anchor(&full_name, &branch_config.parent)
         .map_err(|error| FlowError::git("resolve branch note anchor", error))?;
+    let prompt_commits = crate::prompts::capture_branch(&repo, &branch_config.parent, &full_name);
     if options.require_fast_forward
         && !repo
             .is_ancestor(
@@ -257,6 +258,7 @@ fn run_with_branch_type(branch_type: Option<&str>, matches: &ArgMatches) -> Resu
         merge_strategy: options.strategy.clone(),
         full_branch_name: full_name,
         note_anchor,
+        prompt_commits,
         no_fast_forward: options.no_fast_forward,
         require_fast_forward: options.require_fast_forward,
         preserve_merges: options.preserve_merges,

@@ -13,7 +13,10 @@ const LONG_ABOUT: &str = "Find relevant project reasoning in Git commit messages
     refs/notes/commits.\n\n\
     With no selectors or filters, recall reports the current branch's commits after its \
     branch-note anchor, or up to its latest 20 first-parent commits when no anchor exists. \
-    It is read-only: it does not change refs, notes, the index, or the working tree.";
+    It is read-only unless --prompts is given: without --prompts it does not change refs, \
+    notes, the index, or the working tree. With --prompts, recall may also record missing \
+    prompt provenance for the reported commits in the local-only refs/notes/prompts ref \
+    (never pushed or fetched automatically).";
 
 #[derive(Debug, Parser)]
 #[command(name = "recall", version, about = ABOUT, long_about = LONG_ABOUT)]
@@ -53,6 +56,10 @@ pub(crate) struct Cli {
     /// Limit the number of returned commits. Omitted records are reported.
     #[arg(long, value_name = "COUNT", value_parser = parse_limit)]
     pub(crate) limit: Option<usize>,
+
+    /// Include recorded user prompts for each commit, recording missing ones in refs/notes/prompts.
+    #[arg(long)]
+    pub(crate) prompts: bool,
 
     /// Output as compact text or structured JSON.
     #[arg(long, value_enum, default_value_t = OutputFormat::Text)]

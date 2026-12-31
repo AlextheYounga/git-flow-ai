@@ -193,6 +193,7 @@ fn run_with_branch_type(
                     error,
                 )
             })?;
+        let _ = crate::prompts::capture_branch(&repo, &branch_config.parent, &full_branch_name);
         if has_note_anchor {
             repo.push_notes(&config.remote).map_err(|error| {
                 FlowError::External(format!(

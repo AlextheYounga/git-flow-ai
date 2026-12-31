@@ -186,6 +186,11 @@ pub(super) fn run(
     } else {
         String::new()
     };
+    let prompt_commits = if strategy == "rebase" && branch_config.branch_type == "topic" {
+        crate::prompts::capture_branch(&repo, &branch_config.parent, &target.branch_name)
+    } else {
+        Vec::new()
+    };
     let mut state = MergeState {
         action: "update".to_owned(),
         branch_type: target.config_name,
@@ -195,6 +200,7 @@ pub(super) fn run(
         merge_strategy: strategy.to_owned(),
         full_branch_name: target.branch_name.clone(),
         note_anchor,
+        prompt_commits,
         ..MergeState::default()
     };
     let mut operation = || {
@@ -233,6 +239,9 @@ pub(super) fn run(
             ));
         }
 
+        if strategy == "rebase" {
+            record_prompts_after_rebase(&repo, &state);
+        }
         if strategy == "rebase" && !state.note_anchor.is_empty() {
             preserve_rebased_note(&repo, &mut state)?;
         }
@@ -389,6 +398,9 @@ fn continue_update(repo: &Repo, state: MergeState) -> Result<(), FlowError> {
     }
 
     let mut state = state;
+    if state.merge_strategy == "rebase" {
+        record_prompts_after_rebase(repo, &state);
+    }
     if state.merge_strategy == "rebase" && !state.note_anchor.is_empty() {
         preserve_rebased_note(repo, &mut state)?;
     } else {
@@ -400,6 +412,18 @@ fn continue_update(repo: &Repo, state: MergeState) -> Result<(), FlowError> {
         state.full_branch_name, state.parent_branch
     );
     Ok(())
+}
+
+fn record_prompts_after_rebase(repo: &Repo, state: &MergeState) {
+    if state.prompt_commits.is_empty() {
+        return;
+    }
+    let _ = crate::prompts::map_rebased(
+        repo,
+        &state.prompt_commits,
+        &state.parent_branch,
+        &state.full_branch_name,
+    );
 }
 
 fn preserve_rebased_note(repo: &Repo, state: &mut MergeState) -> Result<(), FlowError> {

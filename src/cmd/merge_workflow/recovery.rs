@@ -8,7 +8,7 @@ use crate::{
 use super::message::expand_message;
 use super::{
     commit_parent_merge, execute, mark_child_updated, merge_rebased_source, operation_name,
-    save_state,
+    record_prompts_after_rebase, record_prompts_after_squash, save_state,
 };
 
 pub(in crate::cmd) fn continue_operation(
@@ -34,6 +34,7 @@ pub(in crate::cmd) fn continue_operation(
                         FlowError::git(format!("continue {operation} rebase"), error)
                     }
                 })?;
+                record_prompts_after_rebase(repo, &state);
                 if !state.note_anchor.is_empty() {
                     state.note_destination = repo
                         .rebased_note_anchor(
@@ -60,6 +61,7 @@ pub(in crate::cmd) fn continue_operation(
                     repo.commit_allow_empty_with_message(&state.squash_message)
                 };
                 commit.map_err(|error| FlowError::git("commit squash integration", error))?;
+                record_prompts_after_squash(repo, &state);
                 if !state.note_anchor.is_empty() {
                     state.note_destination = repo
                         .commit_id("HEAD")

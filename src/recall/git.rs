@@ -27,6 +27,13 @@ impl GitRepository {
         self.repo.head().ok()?.target()
     }
 
+    pub fn work_dir(&self) -> Result<PathBuf> {
+        self.repo
+            .workdir()
+            .map(Path::to_path_buf)
+            .context("recall requires a repository with a working tree")
+    }
+
     pub fn branch_name(&self) -> Option<String> {
         let name = self.repo.head().ok()?.shorthand().ok()?.to_owned();
         (name != "HEAD").then_some(name)
