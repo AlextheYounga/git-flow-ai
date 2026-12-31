@@ -1,0 +1,15 @@
+# Agent skills command surface
+
+intent: Give git-flow-ai a command surface that installs the workflow's agent skills automatically, so the skills the project used to maintain by hand (contextual-commits, git-flow, git-planning, git-recall) ship with the binary and stay current with the implemented command surface.
+
+decision: Bundle the four skills as `skills/<name>/SKILL.md` at the repository root, embedded into the binary with include_str!, exposed as `git flow skills add [NAME...] [--local] [--force]` and `git flow skills list`. Content is rewritten against git-flow-ai's actual surface (`git flow recall`, default note anchors, worktree defaults) instead of the outdated standalone `git recall` and git-flow-next/AVH detection guidance.
+
+decision: Unless `--local` is specified, skills install globally to `~/.agents/skills/<name>/`; `--local` installs to `<worktree-root>/.agents/skills/<name>/`. The local target is committable and not gitignored.
+
+decision: `git flow init` installs the bundled skills automatically: global by default, repo-local when init's `--local` is given, skipped with `--no-skills`. Init installs create-if-missing only and never modifies an existing skill entry; an install failure is a warning, not an init failure.
+
+decision: `git flow skills add` leaves any existing entry untouched unless `--force` is given; `--force` replaces the entry wholesale (removing a symlink or directory, then writing fresh). Entries whose content already matches the bundle are no-ops. The user chose skip-unless-force because the existing `~/.agents/skills` entries are symlinks into a hand-maintained skills repository that must not be silently severed.
+
+rejected: Bundling `conventional-commits` alongside the four workflow skills; the user chose to keep the bundle to contextual-commits, git-flow, git-planning, and git-recall.
+
+rejected: A `remove` subcommand; deleting the directory is trivial and the surface stays minimal.
