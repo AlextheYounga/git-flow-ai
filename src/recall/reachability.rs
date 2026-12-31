@@ -27,7 +27,7 @@ pub(crate) fn compute(
     head: Option<Oid>,
     reference_names: &[String],
 ) -> Result<ReachabilitySets> {
-    let head_tips = head.map(|oid| vec![oid]).unwrap_or_default();
+    let head_tips = head.map_or_default(|oid| vec![oid]);
     let head_set = ancestors(repo, &head_tips)?;
 
     let mut other_tips = Vec::new();
@@ -43,10 +43,7 @@ pub(crate) fn compute(
         }
     }
     let other_set = ancestors(repo, &other_tips)?;
-    Ok(ReachabilitySets {
-        head: head_set,
-        other: other_set,
-    })
+    Ok(ReachabilitySets { head: head_set, other: other_set })
 }
 
 fn ancestors(repo: &Repository, tips: &[Oid]) -> Result<HashSet<Oid>> {

@@ -1,7 +1,7 @@
 use super::support::{
-    branch_exists, config_env, config_value, run_git, run_git_flow, run_git_flow_with_env,
-    seed_global_identity,
+    branch_exists, config_env, config_value, run_git, run_git_flow, run_git_flow_with_env, seed_global_identity,
 };
+use std::fs;
 
 fn empty_repository() -> tempfile::TempDir {
     let directory = tempfile::tempdir().expect("create empty repository directory");
@@ -37,15 +37,8 @@ fn missing_identity_leaves_repository_uninitialized() {
 fn no_create_branches_skips_identity_precondition() {
     let directory = empty_repository();
 
-    let output = run_git_flow(
-        directory.path(),
-        &["init", "--defaults", "--no-create-branches"],
-    );
-    assert!(
-        output.status.success(),
-        "init failed: {}",
-        String::from_utf8_lossy(&output.stderr)
-    );
+    let output = run_git_flow(directory.path(), &["init", "--defaults", "--no-create-branches"]);
+    assert!(output.status.success(), "init failed: {}", String::from_utf8_lossy(&output.stderr));
     assert_eq!(config_value(directory.path(), "gitflow.version"), "1.0");
     assert!(!branch_exists(directory.path(), "main"));
     assert!(!branch_exists(directory.path(), "develop"));
@@ -56,15 +49,11 @@ fn no_create_branches_skips_identity_precondition() {
 // configured name cannot accidentally satisfy the missing email, or vice versa.
 #[test]
 fn partial_identity_reports_the_missing_field() {
-    for (configured_key, configured_value, missing_key) in [
-        ("user.name", "Only Name", "user.email"),
-        ("user.email", "only@example.com", "user.name"),
-    ] {
+    for (configured_key, configured_value, missing_key) in
+        [("user.name", "Only Name", "user.email"), ("user.email", "only@example.com", "user.name")]
+    {
         let directory = empty_repository();
-        run_git(
-            directory.path(),
-            &["config", "--local", configured_key, configured_value],
-        );
+        run_git(directory.path(), &["config", "--local", configured_key, configured_value]);
 
         let output = run_git_flow(directory.path(), &["init", "--defaults"]);
         assert_eq!(output.status.code(), Some(6));
@@ -81,10 +70,7 @@ fn partial_identity_reports_the_missing_field() {
 fn whitespace_only_identity_is_missing() {
     let directory = empty_repository();
     run_git(directory.path(), &["config", "--local", "user.name", "   "]);
-    run_git(
-        directory.path(),
-        &["config", "--local", "user.email", "test@example.com"],
-    );
+    run_git(directory.path(), &["config", "--local", "user.email", "test@example.com"]);
 
     let output = run_git_flow(directory.path(), &["init", "--defaults"]);
     assert_eq!(output.status.code(), Some(6));
@@ -105,17 +91,10 @@ fn initializes_empty_repository_with_one_empty_commit() {
     let env = super::support::borrowed_env(&env);
 
     let output = run_git_flow_with_env(directory.path(), &["init", "--defaults"], &env);
-    assert!(
-        output.status.success(),
-        "init failed: {}",
-        String::from_utf8_lossy(&output.stderr)
-    );
+    assert!(output.status.success(), "init failed: {}", String::from_utf8_lossy(&output.stderr));
     let commits = run_git(directory.path(), &["rev-list", "--count", "main"]);
     assert_eq!(String::from_utf8_lossy(&commits.stdout).trim(), "1");
-    let changes = run_git(
-        directory.path(),
-        &["diff-tree", "--no-commit-id", "-r", "HEAD"],
-    );
+    let changes = run_git(directory.path(), &["diff-tree", "--no-commit-id", "-r", "HEAD"]);
     assert!(changes.stdout.is_empty());
     assert!(!directory.path().join("README.md").exists());
 }
@@ -126,37 +105,17 @@ fn initializes_empty_repository_with_one_empty_commit() {
 #[test]
 fn existing_commits_allow_init_without_identity() {
     let directory = empty_repository();
-    run_git(
-        directory.path(),
-        &["config", "--local", "user.name", "Temporary User"],
-    );
-    run_git(
-        directory.path(),
-        &["config", "--local", "user.email", "temporary@example.com"],
-    );
-    std::fs::write(directory.path().join("README.md"), "# Test repository")
-        .expect("write initial file");
+    run_git(directory.path(), &["config", "--local", "user.name", "Temporary User"]);
+    run_git(directory.path(), &["config", "--local", "user.email", "temporary@example.com"]);
+    fs::write(directory.path().join("README.md"), "# Test repository").expect("write initial file");
     run_git(directory.path(), &["add", "README.md"]);
     run_git(directory.path(), &["commit", "-m", "Initial commit"]);
-    run_git(
-        directory.path(),
-        &["config", "--local", "--unset", "user.name"],
-    );
-    run_git(
-        directory.path(),
-        &["config", "--local", "--unset", "user.email"],
-    );
+    run_git(directory.path(), &["config", "--local", "--unset", "user.name"]);
+    run_git(directory.path(), &["config", "--local", "--unset", "user.email"]);
 
     let output = run_git_flow(directory.path(), &["init", "--defaults"]);
-    assert!(
-        output.status.success(),
-        "init failed: {}",
-        String::from_utf8_lossy(&output.stderr)
-    );
+    assert!(output.status.success(), "init failed: {}", String::from_utf8_lossy(&output.stderr));
     assert!(branch_exists(directory.path(), "main"));
     assert!(branch_exists(directory.path(), "develop"));
-    assert_eq!(
-        config_value(directory.path(), "gitflow.initialized"),
-        "true"
-    );
+    assert_eq!(config_value(directory.path(), "gitflow.initialized"), "true");
 }

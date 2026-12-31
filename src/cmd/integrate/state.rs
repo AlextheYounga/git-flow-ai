@@ -16,11 +16,7 @@ pub(super) fn execute(repo: &Repo, config: &Config, state: MergeState) -> Result
     finish_integration(repo, &state)
 }
 
-pub(super) fn continue_operation(
-    repo: &Repo,
-    config: &Config,
-    state: MergeState,
-) -> Result<(), FlowError> {
+pub(super) fn continue_operation(repo: &Repo, config: &Config, state: MergeState) -> Result<(), FlowError> {
     let state = merge_workflow::continue_operation(repo, config, state, "integrate_done")?;
     finish_integration(repo, &state)
 }
@@ -30,12 +26,8 @@ pub(super) fn abort(repo: &Repo, state: &MergeState) -> Result<(), FlowError> {
 }
 
 fn finish_integration(repo: &Repo, state: &MergeState) -> Result<(), FlowError> {
-    repo.checkout(&state.parent_branch).map_err(|error| {
-        FlowError::git(
-            format!("checkout parent branch '{}'", state.parent_branch),
-            error,
-        )
-    })?;
+    repo.checkout(&state.parent_branch)
+        .map_err(|error| FlowError::git(format!("checkout parent branch '{}'", state.parent_branch), error))?;
     merge_state::clear(repo).map_err(|error| FlowError::git("clear merge state", error))?;
     println!(
         "Successfully integrated '{}' into '{}' and updated {} child base branch(es)",

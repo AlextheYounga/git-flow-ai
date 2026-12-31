@@ -1,3 +1,4 @@
+use std::io;
 use std::io::Write;
 
 use clap::{Arg, ArgMatches, Command};
@@ -12,12 +13,7 @@ pub(super) fn command() -> Command {
              Source the output from your shell startup file to let git-flow commands \
              change directories through GIT_FLOW_CD_FILE.",
         )
-        .arg(
-            Arg::new("shell")
-                .value_name("SHELL")
-                .num_args(0..=1)
-                .help("Shell to initialize: bash, zsh, or fish"),
-        )
+        .arg(Arg::new("shell").value_name("SHELL").num_args(0..=1).help("Shell to initialize: bash, zsh, or fish"))
 }
 
 pub(super) fn run(matches: &ArgMatches) -> Result<(), FlowError> {
@@ -36,7 +32,7 @@ pub(super) fn run(matches: &ArgMatches) -> Result<(), FlowError> {
             )));
         }
     };
-    std::io::stdout()
+    io::stdout()
         .write_all(script.as_bytes())
         .map_err(|error| FlowError::git("write shell initialization script", error.to_string()))
 }

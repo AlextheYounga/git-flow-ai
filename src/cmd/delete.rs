@@ -1,4 +1,6 @@
 use clap::{Arg, ArgAction, ArgMatches, Command};
+use std::env;
+use std::path;
 
 use crate::{
     config,
@@ -14,22 +16,13 @@ pub(super) fn command(branch_type: &str) -> Command {
 }
 
 pub(super) fn shorthand_command() -> Command {
-    build_command(
-        "Delete the current or specified topic branch".to_owned(),
-        false,
-    )
+    build_command("Delete the current or specified topic branch".to_owned(), false)
 }
 
 fn build_command(about: String, require_name: bool) -> Command {
     Command::new("delete")
         .about(about)
-        .arg(
-            Arg::new("name")
-                .index(1)
-                .required(require_name)
-                .value_name("NAME")
-                .help("Name of the branch to delete"),
-        )
+        .arg(Arg::new("name").index(1).required(require_name).value_name("NAME").help("Name of the branch to delete"))
         .arg(
             Arg::new("force")
                 .short('f')
@@ -65,12 +58,7 @@ fn build_command(about: String, require_name: bool) -> Command {
                 .conflicts_with("no-fetch")
                 .help("Fetch from the configured remote before deleting"),
         )
-        .arg(
-            Arg::new("no-fetch")
-                .long("no-fetch")
-                .action(ArgAction::SetTrue)
-                .help("Do not fetch before deleting"),
-        )
+        .arg(Arg::new("no-fetch").long("no-fetch").action(ArgAction::SetTrue).help("Do not fetch before deleting"))
         .arg(
             Arg::new("keep-worktree")
                 .long("keep-worktree")
@@ -95,22 +83,15 @@ pub(super) fn run_shorthand(matches: &ArgMatches) -> Result<(), FlowError> {
 }
 
 fn run_with_branch_type(branch_type: Option<&str>, matches: &ArgMatches) -> Result<(), FlowError> {
-    let directory = std::env::current_dir()
-        .map_err(|error| FlowError::git("determine current directory", error.to_string()))?;
+    let directory =
+        env::current_dir().map_err(|error| FlowError::git("determine current directory", error.to_string()))?;
     let repo = Repo::open(&directory).map_err(|error| FlowError::git("open repository", error))?;
-    if !config::is_initialized(&directory)
-        .map_err(|error| FlowError::git("check if git-flow is initialized", error))?
-    {
+    if !config::is_initialized(&directory).map_err(|error| FlowError::git("check if git-flow is initialized", error))? {
         return Err(FlowError::NotInitialized);
     }
 
-    let config = config::load_config(&directory)
-        .map_err(|error| FlowError::git("load configuration", error))?;
-    let requested_name = matches
-        .try_get_one::<String>("name")
-        .ok()
-        .flatten()
-        .filter(|name| !name.is_empty());
+    let config = config::load_config(&directory).map_err(|error| FlowError::git("load configuration", error))?;
+    let requested_name = matches.try_get_one::<String>("name").ok().flatten().filter(|name| !name.is_empty());
     let branch_type = match branch_type {
         Some(branch_type) => branch_type.to_owned(),
         None => match requested_name {
@@ -125,12 +106,9 @@ fn run_with_branch_type(branch_type: Option<&str>, matches: &ArgMatches) -> Resu
         .filter(|branch| branch.branch_type == "topic")
         .ok_or_else(|| FlowError::InvalidInput(format!("invalid branch type '{branch_type}'")))?;
     let (full_branch, name) = match requested_name {
-        Some(name) if name.starts_with(&branch_config.prefix) => (
-            name.clone(),
-            name.strip_prefix(&branch_config.prefix)
-                .unwrap_or(name)
-                .to_owned(),
-        ),
+        Some(name) if name.starts_with(&branch_config.prefix) => {
+            (name.clone(), name.strip_prefix(&branch_config.prefix).unwrap_or(name).to_owned())
+        }
         Some(name) => (format!("{}{name}", branch_config.prefix), name.clone()),
         None => {
             let current = repo
@@ -143,62 +121,29 @@ fn run_with_branch_type(branch_type: Option<&str>, matches: &ArgMatches) -> Resu
                     "current branch '{current}' is not a {branch_type} branch"
                 )));
             }
-            let name = current
-                .strip_prefix(&branch_config.prefix)
-                .unwrap_or(&current)
-                .to_owned();
+            let name = current.strip_prefix(&branch_config.prefix).unwrap_or(&current).to_owned();
             (current, name)
         }
     };
-    if !repo
-        .branch_exists(&full_branch)
-        .map_err(|error| FlowError::git("check branch", error))?
-    {
+    if !repo.branch_exists(&full_branch).map_err(|error| FlowError::git("check branch", error))? {
         return Err(FlowError::BranchNotFound(full_branch));
     }
 
     let force_key = format!("gitflow.{branch_type}.delete.force");
-    let force = resolve_flag(
-        matches,
-        "force",
-        "no-force",
-        configured_bool(&directory, &force_key),
-    );
+    let force = resolve_flag(matches, "force", "no-force", configured_bool(&directory, &force_key));
     let remote_key = format!("gitflow.branch.{branch_type}.deleteRemote");
-    let delete_remote = resolve_flag(
-        matches,
-        "remote",
-        "no-remote",
-        configured_bool(&directory, &remote_key),
-    );
+    let delete_remote = resolve_flag(matches, "remote", "no-remote", configured_bool(&directory, &remote_key));
     let fetch_key = format!("gitflow.{branch_type}.delete.fetch");
-    let should_fetch = resolve_flag(
-        matches,
-        "fetch",
-        "no-fetch",
-        configured_bool(&directory, &fetch_key),
-    );
-    let hook_context = HookContext::for_topic_branch(
-        branch_type,
-        &name,
-        &full_branch,
-        &branch_config.parent,
-        &config.remote,
-    );
-    let worktree_options = WorktreeCleanupOptions {
-        keep: matches.get_flag("keep-worktree"),
-        force: matches.get_flag("force-worktree"),
-    };
-    let (repo, redirected) = worktree_cleanup::redirect_preferring_parent_worktree(
-        &repo,
-        &full_branch,
-        &branch_config.parent,
-    )?;
-    hooks::with_hooks(&repo, HookAction::Delete, hook_context, || {
+    let should_fetch = resolve_flag(matches, "fetch", "no-fetch", configured_bool(&directory, &fetch_key));
+    let hook_context =
+        HookContext::for_topic_branch(branch_type, &name, &full_branch, &branch_config.parent, &config.remote);
+    let worktree_options =
+        WorktreeCleanupOptions { keep: matches.get_flag("keep-worktree"), force: matches.get_flag("force-worktree") };
+    let (repo, redirected) =
+        worktree_cleanup::redirect_preferring_parent_worktree(&repo, &full_branch, &branch_config.parent)?;
+    hooks::with_hooks(&repo, HookAction::Delete, &hook_context, || {
         if delete_remote
-            && !repo
-                .remote_exists(&config.remote)
-                .map_err(|error| FlowError::git("check configured remote", error))?
+            && !repo.remote_exists(&config.remote).map_err(|error| FlowError::git("check configured remote", error))?
         {
             return Err(FlowError::RemoteNotConfigured {
                 remote: config.remote.clone(),
@@ -208,9 +153,7 @@ fn run_with_branch_type(branch_type: Option<&str>, matches: &ArgMatches) -> Resu
 
         worktree_cleanup::preflight(&repo, &full_branch, worktree_options)?;
 
-        let current_branch = repo
-            .current_branch()
-            .map_err(|error| FlowError::git("get current branch", error))?;
+        let current_branch = repo.current_branch().map_err(|error| FlowError::git("get current branch", error))?;
         if current_branch.as_deref() == Some(&full_branch)
             || (redirected && current_branch.as_deref() != Some(&branch_config.parent))
         {
@@ -220,12 +163,8 @@ fn run_with_branch_type(branch_type: Option<&str>, matches: &ArgMatches) -> Resu
                     "cannot delete the current branch without a parent branch configured",
                 ));
             }
-            repo.checkout(&branch_config.parent).map_err(|error| {
-                FlowError::git(
-                    format!("checkout parent branch '{}'", branch_config.parent),
-                    error,
-                )
-            })?;
+            repo.checkout(&branch_config.parent)
+                .map_err(|error| FlowError::git(format!("checkout parent branch '{}'", branch_config.parent), error))?;
         }
 
         super::sync_preflight::run(
@@ -260,9 +199,7 @@ fn run_with_branch_type(branch_type: Option<&str>, matches: &ArgMatches) -> Resu
                 .map_err(|error| FlowError::git("check remote branch", error))?
             {
                 repo.delete_remote_branch(&config.remote, &full_branch)
-                    .map_err(|error| {
-                        FlowError::git(format!("delete remote branch '{full_branch}'"), error)
-                    })?;
+                    .map_err(|error| FlowError::git(format!("delete remote branch '{full_branch}'"), error))?;
                 println!("Deleted branch {full_branch} and its remote tracking branch");
             } else {
                 println!("Deleted branch {full_branch} (no remote tracking branch found)");
@@ -279,7 +216,7 @@ fn run_with_branch_type(branch_type: Option<&str>, matches: &ArgMatches) -> Resu
     })
 }
 
-fn configured_bool(directory: &std::path::Path, key: &str) -> bool {
+fn configured_bool(directory: &path::Path, key: &str) -> bool {
     git::read_config(directory, key, &ConfigScope::Default)
         .ok()
         .flatten()

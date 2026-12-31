@@ -1,29 +1,22 @@
-mod common;
-
-use common::{commit, recall, recall_raw, repository, run_git};
+use super::common::{commit, recall, recall_raw, repository, run_git};
 use serde_json::json;
+use std::fs;
 
 // Scope path matching must include a detached HEAD even when no branch ref
 // points at it; otherwise a valid current commit disappears from recall.
 #[test]
 fn scope_path_matching_includes_detached_head() {
     let directory = repository();
-    std::fs::create_dir_all(directory.path().join("src")).unwrap();
-    std::fs::write(directory.path().join("src/auth.rs"), "authentication\n").unwrap();
+    fs::create_dir_all(directory.path().join("src")).unwrap();
+    fs::write(directory.path().join("src/auth.rs"), "authentication\n").unwrap();
     let detached_commit = commit(directory.path(), "docs: add authentication notes");
-    run_git(
-        directory.path(),
-        &["checkout", "-q", "--detach", &detached_commit],
-    );
+    run_git(directory.path(), &["checkout", "-q", "--detach", &detached_commit]);
     run_git(directory.path(), &["branch", "-D", "main"]);
 
     let result = recall(directory.path(), &["--scope", "auth", "--format", "json"]);
     assert_eq!(result["commits"].as_array().unwrap().len(), 1);
     assert_eq!(result["commits"][0]["id"], detached_commit);
-    assert_eq!(
-        result["commits"][0]["matched_by"],
-        json!(["path-scope:auth"])
-    );
+    assert_eq!(result["commits"][0]["matched_by"], json!(["path-scope:auth"]));
     assert_eq!(result["coverage"]["refs_searched"], json!(["HEAD"]));
 }
 
@@ -32,30 +25,26 @@ fn scope_path_matching_includes_detached_head() {
 #[test]
 fn path_and_scope_form_a_union_before_kind_and_text_filters() {
     let directory = repository();
-    std::fs::create_dir_all(directory.path().join("src")).unwrap();
-    std::fs::write(directory.path().join("src/auth.rs"), "pub fn auth() {}\n").unwrap();
+    fs::create_dir_all(directory.path().join("src")).unwrap();
+    fs::write(directory.path().join("src/auth.rs"), "pub fn auth() {}\n").unwrap();
     let scoped = commit(
         directory.path(),
         "feat(auth): establish authentication\n\nintent: Keep sessions tied to the right user.\n\nrejected: Sharing sessions across users.",
     );
 
-    std::fs::create_dir_all(directory.path().join("docs")).unwrap();
-    std::fs::write(directory.path().join("docs/old.md"), "Audit trail.\n").unwrap();
+    fs::create_dir_all(directory.path().join("docs")).unwrap();
+    fs::write(directory.path().join("docs/old.md"), "Audit trail.\n").unwrap();
     let path_commit = commit(
         directory.path(),
         "docs: capture audit expectations\n\nconstraint: Audits must retain a human-readable trail.",
     );
-    std::fs::create_dir_all(directory.path().join("docs/auth-map")).unwrap();
-    std::fs::write(
-        directory.path().join("docs/auth-map/identity.md"),
-        "Identity mapping.\n",
-    )
-    .unwrap();
+    fs::create_dir_all(directory.path().join("docs/auth-map")).unwrap();
+    fs::write(directory.path().join("docs/auth-map/identity.md"), "Identity mapping.\n").unwrap();
     let path_scope_commit = commit(
         directory.path(),
         "docs: document identity mapping\n\nlearned: Identity mapping belongs beside auth documentation.",
     );
-    std::fs::write(directory.path().join("docs/legacy.md"), "Legacy context.\n").unwrap();
+    fs::write(directory.path().join("docs/legacy.md"), "Legacy context.\n").unwrap();
     let legacy_scope_commit = commit(
         directory.path(),
         "docs: retain a scoped legacy label\n\nlearned(auth): Keep the legacy label searchable.",
@@ -72,10 +61,7 @@ fn path_and_scope_form_a_union_before_kind_and_text_filters() {
         ],
     );
     run_git(directory.path(), &["mv", "docs/old.md", "docs/current.md"]);
-    commit(
-        directory.path(),
-        "docs: rename audit context\n\ndecision: Keep the path history connected.",
-    );
+    commit(directory.path(), "docs: rename audit context\n\ndecision: Keep the path history connected.");
 
     let result = recall(
         directory.path(),
@@ -94,19 +80,10 @@ fn path_and_scope_form_a_union_before_kind_and_text_filters() {
     );
     let records = result["commits"].as_array().unwrap();
     assert_eq!(records.len(), 2);
-    let scoped_record = records
-        .iter()
-        .find(|record| record["id"] == scoped)
-        .unwrap();
-    assert_eq!(
-        scoped_record["matched_by"],
-        json!(["path-scope:auth", "scope:auth"])
-    );
+    let scoped_record = records.iter().find(|record| record["id"] == scoped).unwrap();
+    assert_eq!(scoped_record["matched_by"], json!(["path-scope:auth", "scope:auth"]));
     assert_eq!(scoped_record["evidence"][0]["kind"], "intent");
-    let path_record = records
-        .iter()
-        .find(|record| record["id"] == path_commit)
-        .unwrap();
+    let path_record = records.iter().find(|record| record["id"] == path_commit).unwrap();
     assert_eq!(path_record["matched_by"], json!(["file:docs/current.md"]));
     assert!(
         path_record["evidence"]
@@ -115,22 +92,10 @@ fn path_and_scope_form_a_union_before_kind_and_text_filters() {
             .iter()
             .any(|evidence| evidence["source"] == "note" && evidence["kind"] == "constraint")
     );
-    let from_subdirectory = recall(
-        &directory.path().join("docs"),
-        &[
-            "--path",
-            "current.md",
-            "--kind",
-            "decision",
-            "--format",
-            "json",
-        ],
-    );
+    let from_subdirectory =
+        recall(&directory.path().join("docs"), &["--path", "current.md", "--kind", "decision", "--format", "json"]);
     assert_eq!(from_subdirectory["commits"].as_array().unwrap().len(), 1);
-    assert_eq!(
-        from_subdirectory["commits"][0]["subject"],
-        "docs: rename audit context"
-    );
+    assert_eq!(from_subdirectory["commits"][0]["subject"], "docs: rename audit context");
 
     let searched = recall(
         directory.path(),
@@ -152,36 +117,16 @@ fn path_and_scope_form_a_union_before_kind_and_text_filters() {
     assert_eq!(searched_records[0]["id"], path_commit);
     assert_eq!(searched_records[0]["evidence"][0]["source"], "note");
 
-    let scope_path = recall(
-        directory.path(),
-        &["--scope", "auth", "--kind", "learned", "--format", "json"],
-    );
+    let scope_path = recall(directory.path(), &["--scope", "auth", "--kind", "learned", "--format", "json"]);
     let scope_records = scope_path["commits"].as_array().unwrap();
     assert_eq!(scope_records.len(), 2);
-    let named_path = scope_records
-        .iter()
-        .find(|record| record["id"] == path_scope_commit)
-        .unwrap();
+    let named_path = scope_records.iter().find(|record| record["id"] == path_scope_commit).unwrap();
     assert_eq!(named_path["matched_by"], json!(["path-scope:auth"]));
-    let legacy_label = scope_records
-        .iter()
-        .find(|record| record["id"] == legacy_scope_commit)
-        .unwrap();
+    let legacy_label = scope_records.iter().find(|record| record["id"] == legacy_scope_commit).unwrap();
     assert_eq!(legacy_label["matched_by"], json!(["scope:auth"]));
 
-    let limited = recall(
-        directory.path(),
-        &[
-            "--path",
-            "docs/current.md",
-            "--scope",
-            "auth",
-            "--limit",
-            "1",
-            "--format",
-            "json",
-        ],
-    );
+    let limited =
+        recall(directory.path(), &["--path", "docs/current.md", "--scope", "auth", "--limit", "1", "--format", "json"]);
     assert_eq!(limited["commits"].as_array().unwrap().len(), 1);
     assert_eq!(limited["coverage"]["truncated"], true);
     assert_eq!(limited["coverage"]["omitted_records"], 4);
@@ -199,17 +144,13 @@ fn path_and_scope_form_a_union_before_kind_and_text_filters() {
 #[test]
 fn changed_path_recall_reports_changes_without_mutating_the_repository() {
     let directory = repository();
-    std::fs::create_dir_all(directory.path().join("src")).unwrap();
-    std::fs::write(directory.path().join("src/main.rs"), "fn main() {}\n").unwrap();
+    fs::create_dir_all(directory.path().join("src")).unwrap();
+    fs::write(directory.path().join("src/main.rs"), "fn main() {}\n").unwrap();
     let existing_commit = commit(directory.path(), "feat(cli): create entry point");
 
-    std::fs::write(
-        directory.path().join("src/main.rs"),
-        "fn main() { println!(\"changed\"); }\n",
-    )
-    .unwrap();
-    std::fs::write(directory.path().join("notes.txt"), "untracked context\n").unwrap();
-    std::fs::write(directory.path().join("staged.txt"), "staged context\n").unwrap();
+    fs::write(directory.path().join("src/main.rs"), "fn main() { println!(\"changed\"); }\n").unwrap();
+    fs::write(directory.path().join("notes.txt"), "untracked context\n").unwrap();
+    fs::write(directory.path().join("staged.txt"), "staged context\n").unwrap();
     run_git(directory.path(), &["add", "staged.txt"]);
     let before_head = run_git(directory.path(), &["rev-parse", "HEAD"]).stdout;
     let before_status = run_git(directory.path(), &["status", "--porcelain"]).stdout;
@@ -219,23 +160,9 @@ fn changed_path_recall_reports_changes_without_mutating_the_repository() {
     assert_eq!(result["commits"].as_array().unwrap().len(), 1);
     assert_eq!(result["commits"][0]["id"], existing_commit);
     let changed_paths = result["changed_paths"].as_array().unwrap();
-    assert!(
-        changed_paths
-            .iter()
-            .any(|path| path["path"] == "src/main.rs")
-    );
+    assert!(changed_paths.iter().any(|path| path["path"] == "src/main.rs"));
     assert!(changed_paths.iter().any(|path| path["path"] == "notes.txt"));
-    assert!(
-        changed_paths
-            .iter()
-            .any(|path| path["path"] == "staged.txt")
-    );
-    assert_eq!(
-        run_git(directory.path(), &["rev-parse", "HEAD"]).stdout,
-        before_head
-    );
-    assert_eq!(
-        run_git(directory.path(), &["status", "--porcelain"]).stdout,
-        before_status
-    );
+    assert!(changed_paths.iter().any(|path| path["path"] == "staged.txt"));
+    assert_eq!(run_git(directory.path(), &["rev-parse", "HEAD"]).stdout, before_head);
+    assert_eq!(run_git(directory.path(), &["status", "--porcelain"]).stdout, before_status);
 }

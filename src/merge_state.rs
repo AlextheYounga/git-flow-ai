@@ -51,20 +51,14 @@ pub(crate) fn load(repo: &Repo) -> Result<Option<MergeState>, String> {
         Err(error) if error.kind() == ErrorKind::NotFound => return Ok(None),
         Err(error) => return Err(format!("could not read merge state: {error}")),
     };
-    serde_json::from_slice(&contents)
-        .map(Some)
-        .map_err(|error| format!("could not parse merge state: {error}"))
+    serde_json::from_slice(&contents).map(Some).map_err(|error| format!("could not parse merge state: {error}"))
 }
 
 pub(crate) fn save(repo: &Repo, state: &MergeState) -> Result<(), String> {
     let path = state_path(repo);
-    let directory = path
-        .parent()
-        .ok_or_else(|| "merge-state path has no parent directory".to_owned())?;
-    fs::create_dir_all(directory)
-        .map_err(|error| format!("could not create merge-state directory: {error}"))?;
-    let contents = serde_json::to_vec(state)
-        .map_err(|error| format!("could not encode merge state: {error}"))?;
+    let directory = path.parent().ok_or_else(|| "merge-state path has no parent directory".to_owned())?;
+    fs::create_dir_all(directory).map_err(|error| format!("could not create merge-state directory: {error}"))?;
+    let contents = serde_json::to_vec(state).map_err(|error| format!("could not encode merge state: {error}"))?;
     fs::write(path, contents).map_err(|error| format!("could not save merge state: {error}"))
 }
 

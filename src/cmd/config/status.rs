@@ -1,3 +1,4 @@
+use crate::config;
 use clap::Command;
 
 use crate::errors::FlowError;
@@ -16,7 +17,7 @@ pub(super) fn run() -> Result<(), FlowError> {
         return Ok(());
     }
 
-    let status = crate::config::shared_status(&directory, &shared_path)
+    let status = config::shared_status(&directory, &shared_path)
         .map_err(|error| FlowError::git("compare shared configuration", error))?;
     if let Some(key) = status.skipped_hook_key {
         println!(

@@ -1,3 +1,4 @@
+use std::fs;
 use std::{
     io,
     path::{Path, PathBuf},
@@ -78,17 +79,12 @@ impl HookContext {
             full_branch: full_branch.to_owned(),
             base_branch: base_branch.to_owned(),
             origin: origin.to_owned(),
-            version: matches!(branch_type, "release" | "hotfix")
-                .then(|| branch_name.to_owned())
-                .unwrap_or_default(),
+            version: matches!(branch_type, "release" | "hotfix").then(|| branch_name.to_owned()).unwrap_or_default(),
         }
     }
 }
 
-pub(crate) fn run_tag_message_filter(
-    repo: &Repo,
-    context: &FilterContext,
-) -> Result<String, FlowError> {
+pub(crate) fn run_tag_message_filter(repo: &Repo, context: &FilterContext) -> Result<String, FlowError> {
     let name = format!("filter-flow-{}-finish-tag-message", context.branch_type);
     let Some(path) = hook_path(repo, &name)? else {
         return Ok(context.tag_message.clone());
@@ -101,17 +97,8 @@ pub(crate) fn run_tag_message_filter(
         ("BRANCH".to_owned(), context.full_branch.clone()),
         ("VERSION".to_owned(), context.version.clone()),
     ];
-    let output = run_script(
-        repo,
-        &path,
-        &[&context.version, &context.tag_message],
-        &environment,
-    )
-    .map_err(|error| {
-        FlowError::git(
-            "run tag message filter",
-            format!("tag message filter '{name}' failed: {error}"),
-        )
+    let output = run_script(repo, &path, &[&context.version, &context.tag_message], &environment).map_err(|error| {
+        FlowError::git("run tag message filter", format!("tag message filter '{name}' failed: {error}"))
     })?;
     if !output.status.success() {
         return Err(FlowError::git(
@@ -124,28 +111,16 @@ pub(crate) fn run_tag_message_filter(
         ));
     }
     let filtered = String::from_utf8_lossy(&output.stdout).trim().to_owned();
-    Ok(if filtered.is_empty() {
-        context.tag_message.clone()
-    } else {
-        filtered
-    })
+    Ok(if filtered.is_empty() { context.tag_message.clone() } else { filtered })
 }
 
-pub(crate) fn run_version_filter(
-    repo: &Repo,
-    branch_type: &str,
-    version: &str,
-) -> Result<String, FlowError> {
+pub(crate) fn run_version_filter(repo: &Repo, branch_type: &str, version: &str) -> Result<String, FlowError> {
     let name = format!("filter-flow-{branch_type}-start-version");
     let Some(path) = hook_path(repo, &name)? else {
         return Ok(version.to_owned());
     };
-    let output = run_script(repo, &path, &[version], &[]).map_err(|error| {
-        FlowError::git(
-            "run version filter",
-            format!("version filter '{name}' failed: {error}"),
-        )
-    })?;
+    let output = run_script(repo, &path, &[version], &[])
+        .map_err(|error| FlowError::git("run version filter", format!("version filter '{name}' failed: {error}")))?;
     if !output.status.success() {
         return Err(FlowError::git(
             "run version filter",
@@ -157,42 +132,32 @@ pub(crate) fn run_version_filter(
         ));
     }
     let filtered = String::from_utf8_lossy(&output.stdout).trim().to_owned();
-    Ok(if filtered.is_empty() {
-        version.to_owned()
-    } else {
-        filtered
-    })
+    Ok(if filtered.is_empty() { version.to_owned() } else { filtered })
 }
 
 pub(crate) fn with_hooks<T>(
     repo: &Repo,
     action: HookAction,
-    context: HookContext,
+    context: &HookContext,
     operation: impl FnOnce() -> Result<T, FlowError>,
 ) -> Result<T, FlowError> {
-    run_pre_hook(repo, action, &context)?;
+    run_pre_hook(repo, action, context)?;
     let result = operation();
     let exit_code = if result.is_ok() { 0 } else { 1 };
-    if let Some(output) = run_post_hook(repo, action, &context, exit_code) {
+    if let Some(output) = run_post_hook(repo, action, context, exit_code) {
         print!("{output}");
     }
     result
 }
 
-pub(crate) fn run_pre_hook(
-    repo: &Repo,
-    action: HookAction,
-    context: &HookContext,
-) -> Result<(), FlowError> {
+pub(crate) fn run_pre_hook(repo: &Repo, action: HookAction, context: &HookContext) -> Result<(), FlowError> {
     let name = format!("pre-flow-{}-{}", context.branch_type, action.name());
     let Some(path) = hook_path(repo, &name)? else {
         return Ok(());
     };
     let args = action.arguments(context);
-    let output =
-        run_script(repo, &path, &args, &hook_environment(context, None)).map_err(|error| {
-            FlowError::git("run pre-hook", format!("pre-hook '{name}' failed: {error}"))
-        })?;
+    let output = run_script(repo, &path, &args, &hook_environment(context, None))
+        .map_err(|error| FlowError::git("run pre-hook", format!("pre-hook '{name}' failed: {error}")))?;
     if output.status.success() {
         return Ok(());
     }
@@ -200,85 +165,51 @@ pub(crate) fn run_pre_hook(
     Err(FlowError::git(
         "run pre-hook",
         if detail.is_empty() {
-            format!(
-                "pre-hook '{name}' failed with exit code {}",
-                exit_code(&output)
-            )
+            format!("pre-hook '{name}' failed with exit code {}", exit_code(&output))
         } else {
-            format!(
-                "pre-hook '{name}' failed with exit code {}:\n{detail}",
-                exit_code(&output)
-            )
+            format!("pre-hook '{name}' failed with exit code {}:\n{detail}", exit_code(&output))
         },
     ))
 }
 
-pub(crate) fn run_post_hook(
-    repo: &Repo,
-    action: HookAction,
-    context: &HookContext,
-    exit_code: i32,
-) -> Option<String> {
+pub(crate) fn run_post_hook(repo: &Repo, action: HookAction, context: &HookContext, exit_code: i32) -> Option<String> {
     let name = format!("post-flow-{}-{}", context.branch_type, action.name());
     let path = hook_path(repo, &name).ok().flatten()?;
     let args = action.arguments(context);
-    let output = run_script(
-        repo,
-        &path,
-        &args,
-        &hook_environment(context, Some(exit_code)),
-    )
-    .ok()?;
+    let output = run_script(repo, &path, &args, &hook_environment(context, Some(exit_code))).ok()?;
     Some(combined_output(&output))
 }
 
 fn hook_path(repo: &Repo, name: &str) -> Result<Option<PathBuf>, FlowError> {
-    let hooks_dir = git::read_config(
-        repo.work_tree(),
-        "gitflow.path.hooks",
-        &ConfigScope::Default,
-    )
-    .ok()
-    .flatten()
-    .filter(|path| !path.is_empty())
-    .or_else(|| {
-        git::read_config(repo.work_tree(), "core.hooksPath", &ConfigScope::Default)
-            .ok()
-            .flatten()
-            .filter(|path| !path.is_empty())
-    });
+    let hooks_dir = git::read_config(repo.work_tree(), "gitflow.path.hooks", &ConfigScope::Default)
+        .ok()
+        .flatten()
+        .filter(|path| !path.is_empty())
+        .or_else(|| {
+            git::read_config(repo.work_tree(), "core.hooksPath", &ConfigScope::Default)
+                .ok()
+                .flatten()
+                .filter(|path| !path.is_empty())
+        });
     let hooks_dir = match hooks_dir {
         Some(path) => {
             let path = PathBuf::from(path);
-            if path.is_absolute() {
-                path
-            } else {
-                repo.work_tree().join(path)
-            }
+            if path.is_absolute() { path } else { repo.work_tree().join(path) }
         }
-        None => repo
-            .common_git_dir()
-            .map_err(|error| FlowError::git("locate Git hooks directory", error))?
-            .join("hooks"),
+        None => {
+            repo.common_git_dir().map_err(|error| FlowError::git("locate Git hooks directory", error))?.join("hooks")
+        }
     };
     let path = hooks_dir.join(name);
-    match std::fs::metadata(&path) {
+    match fs::metadata(&path) {
         Ok(metadata) if is_executable(&metadata) && metadata.is_file() => Ok(Some(path)),
         Ok(_) => Ok(None),
         Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
-        Err(error) => Err(FlowError::git(
-            "inspect Git hook",
-            format!("{}: {error}", path.display()),
-        )),
+        Err(error) => Err(FlowError::git("inspect Git hook", format!("{}: {error}", path.display()))),
     }
 }
 
-fn run_script(
-    repo: &Repo,
-    path: &Path,
-    args: &[&str],
-    environment: &[(String, String)],
-) -> Result<Output, String> {
+fn run_script(repo: &Repo, path: &Path, args: &[&str], environment: &[(String, String)]) -> Result<Output, String> {
     #[cfg(windows)]
     let mut command = {
         let mut command = Command::new("sh");
@@ -288,13 +219,8 @@ fn run_script(
     #[cfg(not(windows))]
     let mut command = Command::new(path);
 
-    command
-        .args(args)
-        .current_dir(repo.work_tree())
-        .envs(environment.iter().map(|(key, value)| (key, value)));
-    command
-        .output()
-        .map_err(|error| format!("could not execute {}: {error}", path.display()))
+    command.args(args).current_dir(repo.work_tree()).envs(environment.iter().map(|(key, value)| (key, value)));
+    command.output().map_err(|error| format!("could not execute {}: {error}", path.display()))
 }
 
 fn hook_environment(context: &HookContext, exit_code: Option<i32>) -> Vec<(String, String)> {
@@ -325,7 +251,7 @@ fn exit_code(output: &Output) -> i32 {
 }
 
 #[cfg(unix)]
-fn is_executable(metadata: &std::fs::Metadata) -> bool {
+fn is_executable(metadata: &fs::Metadata) -> bool {
     use std::os::unix::fs::PermissionsExt;
 
     metadata.permissions().mode() & 0o111 != 0

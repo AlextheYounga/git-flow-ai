@@ -10,22 +10,13 @@ fn updates_a_named_topic_branch_from_its_parent() {
     let directory = repository();
     initialize(directory.path());
     start_topic(directory.path(), "feature", "named");
-    commit_file(
-        directory.path(),
-        "develop",
-        "parent.txt",
-        "from develop\n",
-        "parent update",
-    );
+    commit_file(directory.path(), "develop", "parent.txt", "from develop\n", "parent update");
 
     let updated = git_flow(directory.path(), &["update", "feature/named"]);
     assert_success(&updated, "update");
     assert!(branch_exists(directory.path(), "feature/named"));
     assert_eq!(
-        String::from_utf8_lossy(
-            &git(directory.path(), &["rev-parse", "--abbrev-ref", "HEAD"]).stdout
-        )
-        .trim(),
+        String::from_utf8_lossy(&git(directory.path(), &["rev-parse", "--abbrev-ref", "HEAD"]).stdout).trim(),
         "feature/named"
     );
     git(directory.path(), &["checkout", "feature/named"]);
@@ -39,20 +30,8 @@ fn reports_a_merge_conflict_during_update() {
     let directory = repository();
     initialize(directory.path());
     start_topic(directory.path(), "feature", "conflict");
-    commit_file(
-        directory.path(),
-        "feature/conflict",
-        "conflict.txt",
-        "topic edit\n",
-        "topic edit",
-    );
-    commit_file(
-        directory.path(),
-        "develop",
-        "conflict.txt",
-        "parent edit\n",
-        "parent edit",
-    );
+    commit_file(directory.path(), "feature/conflict", "conflict.txt", "topic edit\n", "topic edit");
+    commit_file(directory.path(), "develop", "conflict.txt", "parent edit\n", "parent edit");
     git(directory.path(), &["checkout", "feature/conflict"]);
 
     let updated = git_flow(directory.path(), &["feature", "update", "conflict"]);
@@ -67,17 +46,10 @@ fn rejects_a_nonexistent_branch() {
     let directory = repository();
     initialize(directory.path());
 
-    for arguments in [
-        &["update", "feature/non-existent"][..],
-        &["rebase", "non-existent-branch"][..],
-    ] {
+    for arguments in [&["update", "feature/non-existent"][..], &["rebase", "non-existent-branch"][..]] {
         let updated = git_flow(directory.path(), arguments);
         assert_eq!(updated.status.code(), Some(5));
-        assert!(
-            output_text(&updated).contains("does not exist"),
-            "unexpected branch error: {}",
-            output_text(&updated)
-        );
+        assert!(output_text(&updated).contains("does not exist"), "unexpected branch error: {}", output_text(&updated));
     }
     assert!(!branch_exists(directory.path(), "feature/non-existent"));
 }
@@ -89,13 +61,7 @@ fn updates_the_current_topic_branch() {
     let directory = repository();
     initialize(directory.path());
     start_topic(directory.path(), "feature", "current");
-    commit_file(
-        directory.path(),
-        "develop",
-        "parent.txt",
-        "parent update\n",
-        "parent update",
-    );
+    commit_file(directory.path(), "develop", "parent.txt", "parent update\n", "parent update");
     git(directory.path(), &["checkout", "feature/current"]);
 
     let updated = git_flow(directory.path(), &["feature", "update"]);
@@ -110,13 +76,7 @@ fn update_shorthand_updates_the_current_topic_branch() {
     let directory = repository();
     initialize(directory.path());
     start_topic(directory.path(), "feature", "shorthand-update");
-    commit_file(
-        directory.path(),
-        "develop",
-        "shorthand-parent.txt",
-        "parent update\n",
-        "parent update",
-    );
+    commit_file(directory.path(), "develop", "shorthand-parent.txt", "parent update\n", "parent update");
     git(directory.path(), &["checkout", "feature/shorthand-update"]);
 
     let updated = git_flow(directory.path(), &["update"]);
@@ -133,14 +93,8 @@ fn update_shorthand_updates_the_current_topic_branch() {
 fn update_shorthand_stops_on_ambiguous_topic_prefix() {
     let directory = repository();
     initialize(directory.path());
-    git(
-        directory.path(),
-        &["config", "gitflow.branch.feature.prefix", "feat/"],
-    );
-    git(
-        directory.path(),
-        &["config", "gitflow.branch.hotfix.prefix", "feat/"],
-    );
+    git(directory.path(), &["config", "gitflow.branch.feature.prefix", "feat/"]);
+    git(directory.path(), &["config", "gitflow.branch.hotfix.prefix", "feat/"]);
     git(directory.path(), &["checkout", "-b", "feat/ambiguous"]);
 
     let updated = git_flow_with_input(directory.path(), &["update"], "n\n");
@@ -157,14 +111,8 @@ fn update_shorthand_stops_on_ambiguous_topic_prefix() {
 fn rebase_shorthand_stops_on_ambiguous_topic_prefix() {
     let directory = repository();
     initialize(directory.path());
-    git(
-        directory.path(),
-        &["config", "gitflow.branch.feature.prefix", "feat/"],
-    );
-    git(
-        directory.path(),
-        &["config", "gitflow.branch.hotfix.prefix", "feat/"],
-    );
+    git(directory.path(), &["config", "gitflow.branch.feature.prefix", "feat/"]);
+    git(directory.path(), &["config", "gitflow.branch.hotfix.prefix", "feat/"]);
     git(directory.path(), &["checkout", "-b", "feat/ambiguous"]);
 
     let updated = git_flow_with_input(directory.path(), &["rebase"], "n\n");
@@ -181,23 +129,14 @@ fn rebase_shorthand_stops_on_ambiguous_topic_prefix() {
 fn updates_a_base_branch_from_its_parent() {
     let directory = repository();
     initialize(directory.path());
-    commit_file(
-        directory.path(),
-        "main",
-        "main-change.txt",
-        "main change\n",
-        "main change",
-    );
+    commit_file(directory.path(), "main", "main-change.txt", "main change\n", "main change");
     git(directory.path(), &["checkout", "develop"]);
 
     let updated = git_flow(directory.path(), &["update", "develop"]);
     assert_success(&updated, "base update");
     assert!(directory.path().join("main-change.txt").is_file());
     assert_eq!(
-        String::from_utf8_lossy(
-            &git(directory.path(), &["rev-parse", "--abbrev-ref", "HEAD"]).stdout
-        )
-        .trim(),
+        String::from_utf8_lossy(&git(directory.path(), &["rev-parse", "--abbrev-ref", "HEAD"]).stdout).trim(),
         "develop"
     );
 }
@@ -209,27 +148,12 @@ fn rebase_flag_updates_a_topic_branch() {
     let directory = repository();
     initialize(directory.path());
     start_topic(directory.path(), "feature", "rebase");
-    commit_file(
-        directory.path(),
-        "develop",
-        "parent.txt",
-        "parent update\n",
-        "parent update",
-    );
-    commit_file(
-        directory.path(),
-        "feature/rebase",
-        "topic.txt",
-        "topic work\n",
-        "topic work",
-    );
+    commit_file(directory.path(), "develop", "parent.txt", "parent update\n", "parent update");
+    commit_file(directory.path(), "feature/rebase", "topic.txt", "topic work\n", "topic work");
 
     let updated = git_flow(directory.path(), &["update", "--rebase", "feature/rebase"]);
     assert_success(&updated, "rebase update");
-    assert_eq!(
-        branch_tip(directory.path(), "feature/rebase^"),
-        branch_tip(directory.path(), "develop")
-    );
+    assert_eq!(branch_tip(directory.path(), "feature/rebase^"), branch_tip(directory.path(), "develop"));
 }
 
 // A CLI rebase override wins even when the topic type explicitly configures
@@ -238,39 +162,14 @@ fn rebase_flag_updates_a_topic_branch() {
 fn rebase_flag_overrides_merge_configuration() {
     let directory = repository();
     initialize(directory.path());
-    git(
-        directory.path(),
-        &[
-            "config",
-            "gitflow.branch.feature.downstreamStrategy",
-            "merge",
-        ],
-    );
+    git(directory.path(), &["config", "gitflow.branch.feature.downstreamStrategy", "merge"]);
     start_topic(directory.path(), "feature", "override");
-    commit_file(
-        directory.path(),
-        "develop",
-        "parent.txt",
-        "parent update\n",
-        "parent update",
-    );
-    commit_file(
-        directory.path(),
-        "feature/override",
-        "topic.txt",
-        "topic work\n",
-        "topic work",
-    );
+    commit_file(directory.path(), "develop", "parent.txt", "parent update\n", "parent update");
+    commit_file(directory.path(), "feature/override", "topic.txt", "topic work\n", "topic work");
 
-    let updated = git_flow(
-        directory.path(),
-        &["update", "--rebase", "feature/override"],
-    );
+    let updated = git_flow(directory.path(), &["update", "--rebase", "feature/override"]);
     assert_success(&updated, "rebase update");
-    assert_eq!(
-        branch_tip(directory.path(), "feature/override^"),
-        branch_tip(directory.path(), "develop")
-    );
+    assert_eq!(branch_tip(directory.path(), "feature/override^"), branch_tip(directory.path(), "develop"));
 }
 
 // Both rebase shorthands update the current topic without requiring a branch
@@ -280,20 +179,8 @@ fn rebase_forms_update_the_current_topic_branch() {
     let directory = repository();
     initialize(directory.path());
     start_topic(directory.path(), "feature", "current-rebase");
-    commit_file(
-        directory.path(),
-        "develop",
-        "parent.txt",
-        "parent update\n",
-        "parent update",
-    );
-    commit_file(
-        directory.path(),
-        "feature/current-rebase",
-        "topic.txt",
-        "topic work\n",
-        "topic work",
-    );
+    commit_file(directory.path(), "develop", "parent.txt", "parent update\n", "parent update");
+    commit_file(directory.path(), "feature/current-rebase", "topic.txt", "topic work\n", "topic work");
 
     let updated = git_flow(directory.path(), &["update", "--rebase"]);
     assert_success(&updated, "update --rebase");
@@ -311,20 +198,8 @@ fn rebase_flag_updates_a_release_branch() {
     let directory = repository();
     initialize(directory.path());
     start_topic(directory.path(), "release", "1.0.0");
-    commit_file(
-        directory.path(),
-        "main",
-        "parent.txt",
-        "main update\n",
-        "main update",
-    );
-    commit_file(
-        directory.path(),
-        "release/1.0.0",
-        "release.txt",
-        "release work\n",
-        "release work",
-    );
+    commit_file(directory.path(), "main", "parent.txt", "main update\n", "main update");
+    commit_file(directory.path(), "release/1.0.0", "release.txt", "release work\n", "release work");
 
     let updated = git_flow(directory.path(), &["update", "--rebase", "release/1.0.0"]);
     assert_success(&updated, "release rebase");
@@ -339,20 +214,8 @@ fn rebase_flag_updates_a_hotfix_branch() {
     let directory = repository();
     initialize(directory.path());
     start_topic(directory.path(), "hotfix", "urgent");
-    commit_file(
-        directory.path(),
-        "main",
-        "parent.txt",
-        "main update\n",
-        "main update",
-    );
-    commit_file(
-        directory.path(),
-        "hotfix/urgent",
-        "hotfix.txt",
-        "hotfix work\n",
-        "hotfix work",
-    );
+    commit_file(directory.path(), "main", "parent.txt", "main update\n", "main update");
+    commit_file(directory.path(), "hotfix/urgent", "hotfix.txt", "hotfix work\n", "hotfix work");
 
     let updated = git_flow(directory.path(), &["update", "--rebase", "hotfix/urgent"]);
     assert_success(&updated, "hotfix rebase");
@@ -379,20 +242,8 @@ fn rejects_an_unconfigured_existing_branch() {
 fn rebase_flag_updates_a_base_branch() {
     let directory = repository();
     initialize(directory.path());
-    commit_file(
-        directory.path(),
-        "main",
-        "main-change.txt",
-        "main change\n",
-        "main change",
-    );
-    commit_file(
-        directory.path(),
-        "develop",
-        "develop-change.txt",
-        "develop change\n",
-        "develop change",
-    );
+    commit_file(directory.path(), "main", "main-change.txt", "main change\n", "main change");
+    commit_file(directory.path(), "develop", "develop-change.txt", "develop change\n", "develop change");
 
     let updated = git_flow(directory.path(), &["update", "--rebase", "develop"]);
     assert_success(&updated, "base rebase");
@@ -410,24 +261,9 @@ fn uses_configured_parent_instead_of_the_recorded_start_point() {
     let directory = repository();
     initialize(directory.path());
     start_topic(directory.path(), "feature", "parent-change");
-    git(
-        directory.path(),
-        &["config", "gitflow.branch.feature.parent", "main"],
-    );
-    commit_file(
-        directory.path(),
-        "develop",
-        "develop-change.txt",
-        "develop content\n",
-        "develop change",
-    );
-    commit_file(
-        directory.path(),
-        "main",
-        "main-change.txt",
-        "main content\n",
-        "main change",
-    );
+    git(directory.path(), &["config", "gitflow.branch.feature.parent", "main"]);
+    commit_file(directory.path(), "develop", "develop-change.txt", "develop content\n", "develop change");
+    commit_file(directory.path(), "main", "main-change.txt", "main content\n", "main change");
 
     let updated = git_flow(directory.path(), &["update", "feature/parent-change"]);
     assert_success(&updated, "update");

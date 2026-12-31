@@ -1,7 +1,5 @@
 use super::{
-    integrate_support::{
-        assert_success, commit_on, is_ancestor, merge_count, output_text, parent_count, setup,
-    },
+    integrate_support::{assert_success, commit_on, is_ancestor, merge_count, output_text, parent_count, setup},
     support::{git, git_flow},
 };
 
@@ -10,20 +8,8 @@ use super::{
 #[test]
 fn squash_override_creates_one_non_merge_commit() {
     let directory = setup();
-    let first = commit_on(
-        directory.path(),
-        "develop",
-        "a.txt",
-        "a",
-        "first source change",
-    );
-    let second = commit_on(
-        directory.path(),
-        "develop",
-        "b.txt",
-        "b",
-        "second source change",
-    );
+    let first = commit_on(directory.path(), "develop", "a.txt", "a", "first source change");
+    let second = commit_on(directory.path(), "develop", "b.txt", "b", "second source change");
     let merges_before = merge_count(directory.path(), "main");
 
     let integrated = git_flow(directory.path(), &["integrate", "develop", "--squash"]);
@@ -41,20 +27,8 @@ fn squash_override_creates_one_non_merge_commit() {
 #[test]
 fn rebase_override_rewrites_source_history() {
     let directory = setup();
-    let parent_change = commit_on(
-        directory.path(),
-        "main",
-        "parent.txt",
-        "parent\n",
-        "parent change",
-    );
-    let original_source = commit_on(
-        directory.path(),
-        "develop",
-        "source.txt",
-        "source\n",
-        "source change",
-    );
+    let parent_change = commit_on(directory.path(), "main", "parent.txt", "parent\n", "parent change");
+    let original_source = commit_on(directory.path(), "develop", "source.txt", "source\n", "source change");
     let merges_before = merge_count(directory.path(), "main");
 
     let integrated = git_flow(directory.path(), &["integrate", "develop", "--rebase"]);
@@ -71,28 +45,9 @@ fn rebase_override_rewrites_source_history() {
 #[test]
 fn honors_configured_upstream_squash_strategy() {
     let directory = setup();
-    git(
-        directory.path(),
-        &[
-            "config",
-            "gitflow.branch.develop.upstreamStrategy",
-            "squash",
-        ],
-    );
-    let first = commit_on(
-        directory.path(),
-        "develop",
-        "a.txt",
-        "a",
-        "first source change",
-    );
-    let second = commit_on(
-        directory.path(),
-        "develop",
-        "b.txt",
-        "b",
-        "second source change",
-    );
+    git(directory.path(), &["config", "gitflow.branch.develop.upstreamStrategy", "squash"]);
+    let first = commit_on(directory.path(), "develop", "a.txt", "a", "first source change");
+    let second = commit_on(directory.path(), "develop", "b.txt", "b", "second source change");
     let merges_before = merge_count(directory.path(), "main");
 
     let integrated = git_flow(directory.path(), &["integrate", "develop"]);
@@ -108,24 +63,9 @@ fn honors_configured_upstream_squash_strategy() {
 #[test]
 fn command_config_overrides_upstream_strategy() {
     let directory = setup();
-    git(
-        directory.path(),
-        &["config", "gitflow.develop.integrate.squash", "true"],
-    );
-    let first = commit_on(
-        directory.path(),
-        "develop",
-        "a.txt",
-        "a",
-        "first source change",
-    );
-    let second = commit_on(
-        directory.path(),
-        "develop",
-        "b.txt",
-        "b",
-        "second source change",
-    );
+    git(directory.path(), &["config", "gitflow.develop.integrate.squash", "true"]);
+    let first = commit_on(directory.path(), "develop", "a.txt", "a", "first source change");
+    let second = commit_on(directory.path(), "develop", "b.txt", "b", "second source change");
     let merges_before = merge_count(directory.path(), "main");
 
     let integrated = git_flow(directory.path(), &["integrate", "develop"]);
@@ -141,24 +81,9 @@ fn command_config_overrides_upstream_strategy() {
 #[test]
 fn no_squash_overrides_command_config() {
     let directory = setup();
-    git(
-        directory.path(),
-        &["config", "gitflow.develop.integrate.squash", "true"],
-    );
-    let first = commit_on(
-        directory.path(),
-        "develop",
-        "a.txt",
-        "a",
-        "first source change",
-    );
-    let second = commit_on(
-        directory.path(),
-        "develop",
-        "b.txt",
-        "b",
-        "second source change",
-    );
+    git(directory.path(), &["config", "gitflow.develop.integrate.squash", "true"]);
+    let first = commit_on(directory.path(), "develop", "a.txt", "a", "first source change");
+    let second = commit_on(directory.path(), "develop", "b.txt", "b", "second source change");
 
     let integrated = git_flow(directory.path(), &["integrate", "develop", "--no-squash"]);
     assert_success(&integrated, "no-squash integrate");
@@ -170,13 +95,7 @@ fn no_squash_overrides_command_config() {
 #[test]
 fn no_ff_forces_merge_commit() {
     let directory = setup();
-    commit_on(
-        directory.path(),
-        "develop",
-        "source.txt",
-        "source\n",
-        "source change",
-    );
+    commit_on(directory.path(), "develop", "source.txt", "source\n", "source change");
 
     let integrated = git_flow(directory.path(), &["integrate", "develop", "--no-ff"]);
     assert_success(&integrated, "no-ff integrate");
@@ -188,24 +107,12 @@ fn no_ff_forces_merge_commit() {
 #[test]
 fn ff_overrides_configured_no_ff() {
     let directory = setup();
-    git(
-        directory.path(),
-        &["config", "gitflow.develop.integrate.no-ff", "true"],
-    );
-    let source_tip = commit_on(
-        directory.path(),
-        "develop",
-        "source.txt",
-        "source\n",
-        "source change",
-    );
+    git(directory.path(), &["config", "gitflow.develop.integrate.no-ff", "true"]);
+    let source_tip = commit_on(directory.path(), "develop", "source.txt", "source\n", "source change");
 
     let integrated = git_flow(directory.path(), &["integrate", "develop", "--ff"]);
     assert_success(&integrated, "ff integrate");
-    assert_eq!(
-        super::integrate_support::branch_tip(directory.path(), "main"),
-        source_tip
-    );
+    assert_eq!(super::integrate_support::branch_tip(directory.path(), "main"), source_tip);
     assert_eq!(parent_count(directory.path(), "main"), 1);
 }
 
@@ -224,24 +131,9 @@ fn rejects_ff_only_flag() {
 #[test]
 fn ignores_ff_only_config_key() {
     let directory = setup();
-    git(
-        directory.path(),
-        &["config", "gitflow.develop.integrate.ff-only", "true"],
-    );
-    commit_on(
-        directory.path(),
-        "develop",
-        "source.txt",
-        "source\n",
-        "source change",
-    );
-    commit_on(
-        directory.path(),
-        "main",
-        "parent.txt",
-        "parent\n",
-        "parent change",
-    );
+    git(directory.path(), &["config", "gitflow.develop.integrate.ff-only", "true"]);
+    commit_on(directory.path(), "develop", "source.txt", "source\n", "source change");
+    commit_on(directory.path(), "main", "parent.txt", "parent\n", "parent change");
 
     let integrated = git_flow(directory.path(), &["integrate", "develop"]);
     assert_success(&integrated, "integrate with inert ff-only config");

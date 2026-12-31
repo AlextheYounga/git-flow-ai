@@ -1,3 +1,5 @@
+use std::env;
+use std::path;
 use std::path::Path;
 
 use crate::{
@@ -17,9 +19,8 @@ pub(super) fn redirect_preferring_parent_worktree(
     branch: &str,
     parent: &str,
 ) -> Result<(Repo, bool), FlowError> {
-    let Some(topic_worktree) = repo
-        .worktree_for_branch(branch)
-        .map_err(|error| FlowError::git("look up worktree for branch", error))?
+    let Some(topic_worktree) =
+        repo.worktree_for_branch(branch).map_err(|error| FlowError::git("look up worktree for branch", error))?
     else {
         return Ok((repo.clone(), false));
     };
@@ -27,36 +28,26 @@ pub(super) fn redirect_preferring_parent_worktree(
         return Ok((repo.clone(), false));
     }
 
-    let mut target = repo
-        .main_work_tree()
-        .map_err(|error| FlowError::git("resolve the main worktree", error))?;
-    if let Some(parent_worktree) = repo
-        .worktree_for_branch(parent)
-        .map_err(|error| FlowError::git("look up parent worktree", error))?
+    let mut target = repo.main_work_tree().map_err(|error| FlowError::git("resolve the main worktree", error))?;
+    if let Some(parent_worktree) =
+        repo.worktree_for_branch(parent).map_err(|error| FlowError::git("look up parent worktree", error))?
         && !parent_worktree.main
     {
         target = parent_worktree.path;
     }
-    let redirected =
-        Repo::open(&target).map_err(|error| FlowError::git("open operation worktree", error))?;
+    let redirected = Repo::open(&target).map_err(|error| FlowError::git("open operation worktree", error))?;
     Ok((redirected, true))
 }
 
 pub(super) fn topic_has_separate_worktree(repo: &Repo, branch: &str) -> Result<bool, FlowError> {
-    let entry = repo
-        .worktree_for_branch(branch)
-        .map_err(|error| FlowError::git("look up worktree for branch", error))?;
+    let entry =
+        repo.worktree_for_branch(branch).map_err(|error| FlowError::git("look up worktree for branch", error))?;
     Ok(entry.is_some_and(|entry| !entry.main && !git::same_path(repo.work_tree(), &entry.path)))
 }
 
-pub(super) fn preflight(
-    repo: &Repo,
-    branch: &str,
-    options: WorktreeCleanupOptions,
-) -> Result<(), FlowError> {
-    let Some(entry) = repo
-        .worktree_for_branch(branch)
-        .map_err(|error| FlowError::git("look up worktree for branch", error))?
+pub(super) fn preflight(repo: &Repo, branch: &str, options: WorktreeCleanupOptions) -> Result<(), FlowError> {
+    let Some(entry) =
+        repo.worktree_for_branch(branch).map_err(|error| FlowError::git("look up worktree for branch", error))?
     else {
         return Ok(());
     };
@@ -81,9 +72,8 @@ pub(super) fn preflight(
     if !managed || options.keep || options.force {
         return Ok(());
     }
-    let changes = repo
-        .worktree_change_count(&entry.path)
-        .map_err(|error| FlowError::git("check worktree for changes", error))?;
+    let changes =
+        repo.worktree_change_count(&entry.path).map_err(|error| FlowError::git("check worktree for changes", error))?;
     if changes > 0 {
         return Err(FlowError::WorktreeDirty {
             branch: branch.to_owned(),
@@ -100,9 +90,8 @@ pub(super) fn free(
     options: WorktreeCleanupOptions,
     preferred_destination: Option<&Path>,
 ) -> Result<Repo, FlowError> {
-    let Some(entry) = repo
-        .worktree_for_branch(branch)
-        .map_err(|error| FlowError::git("look up worktree for branch", error))?
+    let Some(entry) =
+        repo.worktree_for_branch(branch).map_err(|error| FlowError::git("look up worktree for branch", error))?
     else {
         return Ok(repo.clone());
     };
@@ -115,28 +104,20 @@ pub(super) fn free(
         .iter()
         .any(|candidate| candidate == branch);
     if !managed || options.keep {
-        repo.detach_worktree(&entry.path)
-            .map_err(|error| FlowError::git("detach worktree", error))?;
+        repo.detach_worktree(&entry.path).map_err(|error| FlowError::git("detach worktree", error))?;
         if let Err(error) = worktree::clear_marker(repo, branch) {
             eprintln!("Warning: failed to clear worktree provenance for '{branch}': {error}");
         }
-        println!(
-            "Detached worktree for branch '{branch}' at {} (kept)",
-            entry.path.display()
-        );
+        println!("Detached worktree for branch '{branch}' at {} (kept)", entry.path.display());
         return Ok(repo.clone());
     }
 
-    let main = repo
-        .main_work_tree()
-        .map_err(|error| FlowError::git("resolve the main worktree", error))?;
+    let main = repo.main_work_tree().map_err(|error| FlowError::git("resolve the main worktree", error))?;
     let destination = match preferred_destination {
         Some(path) => path.to_owned(),
         None => main.clone(),
     };
-    let stranded = std::env::current_dir()
-        .ok()
-        .is_some_and(|current| git::is_within(&current, &entry.path));
+    let stranded = env::current_dir().ok().is_some_and(|current| git::is_within(&current, &entry.path));
     let destination_file = stranded.then(navigate::destination_file).flatten();
     let operation_repo = if git::same_path(repo.work_tree(), &entry.path) {
         Repo::open(&main).map_err(|error| FlowError::git("open the main worktree", error))?
@@ -155,17 +136,11 @@ pub(super) fn free(
     {
         eprintln!("Warning: {error}");
     }
-    println!(
-        "Removed worktree for branch '{branch}' at {}",
-        entry.path.display()
-    );
+    println!("Removed worktree for branch '{branch}' at {}", entry.path.display());
     Ok(operation_repo)
 }
 
-pub(super) fn parent_worktree_path(
-    repo: &Repo,
-    branch: &str,
-) -> Result<Option<std::path::PathBuf>, FlowError> {
+pub(super) fn parent_worktree_path(repo: &Repo, branch: &str) -> Result<Option<path::PathBuf>, FlowError> {
     repo.worktree_for_branch(branch)
         .map_err(|error| FlowError::git("look up parent worktree", error))
         .map(|entry| entry.map(|entry| entry.path))

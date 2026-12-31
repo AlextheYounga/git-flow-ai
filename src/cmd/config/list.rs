@@ -1,4 +1,5 @@
 use clap::Command;
+use std::env;
 
 use crate::{
     config::{self, BranchConfig},
@@ -7,29 +8,24 @@ use crate::{
 };
 
 pub(super) fn command() -> Command {
-    Command::new("list")
-        .about("List current git-flow configuration")
-        .long_about(
-            "List the current git-flow configuration showing all base branches and topic branch types.\n\n\
+    Command::new("list").about("List current git-flow configuration").long_about(
+        "List the current git-flow configuration showing all base branches and topic branch types.\n\n\
              Shows the branch hierarchy, merge strategies, and other settings.",
-        )
+    )
 }
 
 pub(super) fn run() -> Result<(), FlowError> {
-    let directory = std::env::current_dir()
-        .map_err(|error| FlowError::git("determine current directory", error.to_string()))?;
+    let directory =
+        env::current_dir().map_err(|error| FlowError::git("determine current directory", error.to_string()))?;
     Repo::open(&directory).map_err(|error| FlowError::git("open repository", error))?;
 
-    if !config::is_initialized(&directory)
-        .map_err(|error| FlowError::git("check if git-flow is initialized", error))?
-    {
+    if !config::is_initialized(&directory).map_err(|error| FlowError::git("check if git-flow is initialized", error))? {
         println!("Git-flow is not initialized in this repository.");
         println!("Run 'git-flow init' to set up git-flow configuration.");
         return Ok(());
     }
 
-    let config = config::load_config(&directory)
-        .map_err(|error| FlowError::git("load configuration", error))?;
+    let config = config::load_config(&directory).map_err(|error| FlowError::git("load configuration", error))?;
     if config.branches.is_empty() {
         println!("No git-flow configuration found.");
         return Ok(());
@@ -64,10 +60,7 @@ pub(super) fn run() -> Result<(), FlowError> {
     for name in base_branches {
         let branch = &config.branches[name];
         println!("  {name} → {}", branch.parent);
-        println!(
-            "    Upstream: {}, Downstream: {}",
-            branch.upstream_strategy, branch.downstream_strategy
-        );
+        println!("    Upstream: {}, Downstream: {}", branch.upstream_strategy, branch.downstream_strategy);
         if branch.auto_update {
             println!("    Auto-update: enabled");
         }
@@ -111,10 +104,7 @@ fn print_topic_type(name: &str, branch: &BranchConfig) {
     };
     println!("  Start point: {starting_point}");
     println!("  Prefix: {}", branch.prefix);
-    println!(
-        "  Upstream: {}, Downstream: {}",
-        branch.upstream_strategy, branch.downstream_strategy
-    );
+    println!("  Upstream: {}, Downstream: {}", branch.upstream_strategy, branch.downstream_strategy);
     if branch.tag {
         println!("  Creates tags: yes");
         if !branch.tag_prefix.is_empty() {

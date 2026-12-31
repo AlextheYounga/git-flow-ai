@@ -47,9 +47,7 @@ pub(super) fn command() -> Command {
             Arg::new("update-command")
                 .long("update-command")
                 .value_name("PATH")
-                .help(
-                    "Run an additional project-specific updater with the version as its argument",
-                ),
+                .help("Run an additional project-specific updater with the version as its argument"),
         )
         .arg(
             Arg::new("fetch")

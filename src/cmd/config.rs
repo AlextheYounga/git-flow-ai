@@ -39,14 +39,10 @@ pub fn run(matches: &ArgMatches) -> Result<(), FlowError> {
         Some(("sync", _)) => sync::run(),
         None => {
             let mut command = command();
-            command
-                .print_help()
-                .map_err(|error| FlowError::git("print config help", error.to_string()))?;
+            command.print_help().map_err(|error| FlowError::git("print config help", error.to_string()))?;
             println!();
             Ok(())
         }
-        Some((name, _)) => Err(FlowError::InvalidInput(format!(
-            "unregistered config command: {name}"
-        ))),
+        Some((name, _)) => Err(FlowError::InvalidInput(format!("unregistered config command: {name}"))),
     }
 }

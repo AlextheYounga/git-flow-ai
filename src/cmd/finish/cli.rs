@@ -11,12 +11,7 @@ pub(super) fn shorthand_command() -> Command {
 fn build_command(about: String, include_name: bool) -> Command {
     let command = Command::new("finish").about(about);
     let command = if include_name {
-        command.arg(
-            Arg::new("name")
-                .index(1)
-                .value_name("NAME")
-                .help("Branch name (defaults to the current branch)"),
-        )
+        command.arg(Arg::new("name").index(1).value_name("NAME").help("Branch name (defaults to the current branch)"))
     } else {
         command
     };
@@ -29,13 +24,7 @@ fn build_command(about: String, include_name: bool) -> Command {
                 .action(ArgAction::SetTrue)
                 .help("Continue after resolving finish conflicts"),
         )
-        .arg(
-            Arg::new("abort")
-                .short('a')
-                .long("abort")
-                .action(ArgAction::SetTrue)
-                .help("Abort the in-progress finish"),
-        )
+        .arg(Arg::new("abort").short('a').long("abort").action(ArgAction::SetTrue).help("Abort the in-progress finish"))
         .arg(
             Arg::new("force")
                 .short('f')
@@ -43,32 +32,10 @@ fn build_command(about: String, include_name: bool) -> Command {
                 .action(ArgAction::SetTrue)
                 .help("Allow finishing a non-standard branch name"),
         )
-        .arg(
-            Arg::new("tag")
-                .long("tag")
-                .action(ArgAction::SetTrue)
-                .help("Create a tag for the finished branch"),
-        )
-        .arg(
-            Arg::new("notag")
-                .short('n')
-                .long("notag")
-                .action(ArgAction::SetTrue)
-                .help("Do not create a tag"),
-        )
-        .arg(
-            Arg::new("sign")
-                .short('s')
-                .long("sign")
-                .action(ArgAction::SetTrue)
-                .help("Sign the tag cryptographically"),
-        )
-        .arg(
-            Arg::new("no-sign")
-                .long("no-sign")
-                .action(ArgAction::SetTrue)
-                .help("Do not sign the tag"),
-        )
+        .arg(Arg::new("tag").long("tag").action(ArgAction::SetTrue).help("Create a tag for the finished branch"))
+        .arg(Arg::new("notag").short('n').long("notag").action(ArgAction::SetTrue).help("Do not create a tag"))
+        .arg(Arg::new("sign").short('s').long("sign").action(ArgAction::SetTrue).help("Sign the tag cryptographically"))
+        .arg(Arg::new("no-sign").long("no-sign").action(ArgAction::SetTrue).help("Do not sign the tag"))
         .arg(
             Arg::new("signing-key")
                 .short('u')
@@ -77,11 +44,7 @@ fn build_command(about: String, include_name: bool) -> Command {
                 .help("Use this GPG key to sign the tag"),
         )
         .arg(
-            Arg::new("message")
-                .short('m')
-                .long("message")
-                .value_name("MESSAGE")
-                .help("Use this annotated-tag message"),
+            Arg::new("message").short('m').long("message").value_name("MESSAGE").help("Use this annotated-tag message"),
         )
         .arg(
             Arg::new("message-file")
@@ -103,12 +66,7 @@ fn build_command(about: String, include_name: bool) -> Command {
                 .action(ArgAction::SetTrue)
                 .help("Keep the local and remote branch after finishing"),
         )
-        .arg(
-            Arg::new("no-keep")
-                .long("no-keep")
-                .action(ArgAction::SetTrue)
-                .help("Delete the branch after finishing"),
-        )
+        .arg(Arg::new("no-keep").long("no-keep").action(ArgAction::SetTrue).help("Delete the branch after finishing"))
         .arg(
             Arg::new("keep-remote")
                 .long("keepremote")
@@ -178,18 +136,8 @@ fn build_command(about: String, include_name: bool) -> Command {
                 .action(ArgAction::SetTrue)
                 .help("Create a merge commit even when a fast-forward is possible"),
         )
-        .arg(
-            Arg::new("ff")
-                .long("ff")
-                .action(ArgAction::SetTrue)
-                .help("Allow a fast-forward merge when possible"),
-        )
-        .arg(
-            Arg::new("ff-only")
-                .long("ff-only")
-                .action(ArgAction::SetTrue)
-                .help("Require integration to fast-forward"),
-        )
+        .arg(Arg::new("ff").long("ff").action(ArgAction::SetTrue).help("Allow a fast-forward merge when possible"))
+        .arg(Arg::new("ff-only").long("ff-only").action(ArgAction::SetTrue).help("Require integration to fast-forward"))
         .arg(
             Arg::new("squash")
                 .short('S')
@@ -197,12 +145,7 @@ fn build_command(about: String, include_name: bool) -> Command {
                 .action(ArgAction::SetTrue)
                 .help("Squash all topic commits into one commit"),
         )
-        .arg(
-            Arg::new("no-squash")
-                .long("no-squash")
-                .action(ArgAction::SetTrue)
-                .help("Keep topic commits separate"),
-        )
+        .arg(Arg::new("no-squash").long("no-squash").action(ArgAction::SetTrue).help("Keep topic commits separate"))
         .arg(
             Arg::new("squash-message")
                 .long("squash-message")
@@ -222,18 +165,8 @@ fn build_command(about: String, include_name: bool) -> Command {
                 .value_name("MESSAGE")
                 .help("Use this message for auto-updated child branches"),
         )
-        .arg(
-            Arg::new("fetch")
-                .long("fetch")
-                .action(ArgAction::SetTrue)
-                .help("Fetch from the remote before finishing"),
-        )
-        .arg(
-            Arg::new("no-fetch")
-                .long("no-fetch")
-                .action(ArgAction::SetTrue)
-                .help("Do not fetch before finishing"),
-        )
+        .arg(Arg::new("fetch").long("fetch").action(ArgAction::SetTrue).help("Fetch from the remote before finishing"))
+        .arg(Arg::new("no-fetch").long("no-fetch").action(ArgAction::SetTrue).help("Do not fetch before finishing"))
         .arg(
             Arg::new("push")
                 .long("push")
@@ -242,10 +175,7 @@ fn build_command(about: String, include_name: bool) -> Command {
                 .help("Push the parent and updated child branches after finishing"),
         )
         .arg(
-            Arg::new("no-push")
-                .long("no-push")
-                .action(ArgAction::SetTrue)
-                .help("Do not push branches after finishing"),
+            Arg::new("no-push").long("no-push").action(ArgAction::SetTrue).help("Do not push branches after finishing"),
         )
         .arg(
             Arg::new("pushtag")

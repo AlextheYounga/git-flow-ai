@@ -1,18 +1,14 @@
 use super::support::{
-    branch_exists, config_env, config_value, run_git, run_git_flow, run_git_flow_with_input_env,
-    seed_global_identity,
+    branch_exists, config_env, config_value, run_git, run_git_flow, run_git_flow_with_input_env, seed_global_identity,
 };
+use std::fs;
 
 fn committed_repository() -> tempfile::TempDir {
     let directory = tempfile::tempdir().expect("create repository directory");
     run_git(directory.path(), &["init", "--initial-branch=main"]);
     run_git(directory.path(), &["config", "user.name", "Test User"]);
-    run_git(
-        directory.path(),
-        &["config", "user.email", "test@example.com"],
-    );
-    std::fs::write(directory.path().join("README.md"), "# Test repository")
-        .expect("write initial file");
+    run_git(directory.path(), &["config", "user.email", "test@example.com"]);
+    fs::write(directory.path().join("README.md"), "# Test repository").expect("write initial file");
     run_git(directory.path(), &["add", "README.md"]);
     run_git(directory.path(), &["commit", "-m", "Initial commit"]);
     directory
@@ -27,33 +23,14 @@ fn interactive_answers_configure_names_and_create_base_branches() {
     let input = "custom-main\ncustom-dev\nf/\nb/\nrf/\nr/\nh/\ns/\n\n";
 
     let output = run_git_flow_with_input_env(directory.path(), &["init"], input, &[]);
-    assert!(
-        output.status.success(),
-        "interactive init failed: {}",
-        String::from_utf8_lossy(&output.stderr)
-    );
+    assert!(output.status.success(), "interactive init failed: {}", String::from_utf8_lossy(&output.stderr));
     let stdout = String::from_utf8_lossy(&output.stdout);
     assert!(stdout.contains("Branch name for production releases"));
-    assert_eq!(
-        config_value(directory.path(), "gitflow.branch.custom-main.type"),
-        "base"
-    );
-    assert_eq!(
-        config_value(directory.path(), "gitflow.branch.custom-dev.parent"),
-        "custom-main"
-    );
-    assert_eq!(
-        config_value(directory.path(), "gitflow.branch.feature.prefix"),
-        "f/"
-    );
-    assert_eq!(
-        config_value(directory.path(), "gitflow.branch.fix.prefix"),
-        "b/"
-    );
-    assert_eq!(
-        config_value(directory.path(), "gitflow.branch.refactor.prefix"),
-        "rf/"
-    );
+    assert_eq!(config_value(directory.path(), "gitflow.branch.custom-main.type"), "base");
+    assert_eq!(config_value(directory.path(), "gitflow.branch.custom-dev.parent"), "custom-main");
+    assert_eq!(config_value(directory.path(), "gitflow.branch.feature.prefix"), "f/");
+    assert_eq!(config_value(directory.path(), "gitflow.branch.fix.prefix"), "b/");
+    assert_eq!(config_value(directory.path(), "gitflow.branch.refactor.prefix"), "rf/");
     assert!(branch_exists(directory.path(), "custom-main"));
     assert!(branch_exists(directory.path(), "custom-dev"));
 }
@@ -63,21 +40,10 @@ fn interactive_answers_configure_names_and_create_base_branches() {
 #[test]
 fn interactive_empty_tag_prefix_stays_empty() {
     let directory = committed_repository();
-    let output =
-        run_git_flow_with_input_env(directory.path(), &["init"], "\n\n\n\n\n\n\n\n\n", &[]);
-    assert!(
-        output.status.success(),
-        "interactive init failed: {}",
-        String::from_utf8_lossy(&output.stderr)
-    );
-    assert_eq!(
-        config_value(directory.path(), "gitflow.branch.release.tagprefix"),
-        ""
-    );
-    assert_eq!(
-        config_value(directory.path(), "gitflow.branch.hotfix.tagprefix"),
-        ""
-    );
+    let output = run_git_flow_with_input_env(directory.path(), &["init"], "\n\n\n\n\n\n\n\n\n", &[]);
+    assert!(output.status.success(), "interactive init failed: {}", String::from_utf8_lossy(&output.stderr));
+    assert_eq!(config_value(directory.path(), "gitflow.branch.release.tagprefix"), "");
+    assert_eq!(config_value(directory.path(), "gitflow.branch.hotfix.tagprefix"), "");
 }
 
 // An explicit interactive tag prefix applies to both tagged branch types,
@@ -85,21 +51,10 @@ fn interactive_empty_tag_prefix_stays_empty() {
 #[test]
 fn interactive_tag_prefix_applies_to_release_and_hotfix() {
     let directory = committed_repository();
-    let output =
-        run_git_flow_with_input_env(directory.path(), &["init"], "\n\n\n\n\n\n\n\nv\n", &[]);
-    assert!(
-        output.status.success(),
-        "interactive init failed: {}",
-        String::from_utf8_lossy(&output.stderr)
-    );
-    assert_eq!(
-        config_value(directory.path(), "gitflow.branch.release.tagprefix"),
-        "v"
-    );
-    assert_eq!(
-        config_value(directory.path(), "gitflow.branch.hotfix.tagprefix"),
-        "v"
-    );
+    let output = run_git_flow_with_input_env(directory.path(), &["init"], "\n\n\n\n\n\n\n\nv\n", &[]);
+    assert!(output.status.success(), "interactive init failed: {}", String::from_utf8_lossy(&output.stderr));
+    assert_eq!(config_value(directory.path(), "gitflow.branch.release.tagprefix"), "v");
+    assert_eq!(config_value(directory.path(), "gitflow.branch.hotfix.tagprefix"), "v");
 }
 
 // Reconfiguration without command-line options asks for confirmation. A yes
@@ -111,13 +66,8 @@ fn confirms_interactive_reconfiguration() {
     let initial = run_git_flow(directory.path(), &["init", "--defaults"]);
     assert!(initial.status.success());
 
-    let output =
-        run_git_flow_with_input_env(directory.path(), &["init"], "y\n\n\n\n\n\n\n\n\n\n", &[]);
-    assert!(
-        output.status.success(),
-        "reconfiguration failed: {}",
-        String::from_utf8_lossy(&output.stderr)
-    );
+    let output = run_git_flow_with_input_env(directory.path(), &["init"], "y\n\n\n\n\n\n\n\n\n\n", &[]);
+    assert!(output.status.success(), "reconfiguration failed: {}", String::from_utf8_lossy(&output.stderr));
     let stdout = String::from_utf8_lossy(&output.stdout);
     assert!(stdout.contains("already configured"));
     assert!(stdout.contains("Do you want to reconfigure?"));
@@ -135,16 +85,9 @@ fn declining_interactive_reconfiguration_preserves_existing_config() {
     let initial_prefix = config_value(directory.path(), "gitflow.branch.feature.prefix");
 
     let output = run_git_flow_with_input_env(directory.path(), &["init"], "n\n", &[]);
-    assert!(
-        output.status.success(),
-        "cancellation failed: {}",
-        String::from_utf8_lossy(&output.stderr)
-    );
+    assert!(output.status.success(), "cancellation failed: {}", String::from_utf8_lossy(&output.stderr));
     assert!(String::from_utf8_lossy(&output.stdout).contains("Reconfiguration cancelled."));
-    assert_eq!(
-        config_value(directory.path(), "gitflow.branch.feature.prefix"),
-        initial_prefix
-    );
+    assert_eq!(config_value(directory.path(), "gitflow.branch.feature.prefix"), initial_prefix);
 }
 
 // Outside a repository the creation prompt is only enabled for interactive
@@ -167,12 +110,7 @@ fn declining_repository_creation_leaves_directory_untouched() {
     assert!(stdout.contains("Create one? [y/N]"));
     assert!(stderr.contains("no git repository. Run 'git init' first, or re-run with --init"));
     assert!(!stdout.contains("Branch name for production releases"));
-    assert_eq!(
-        std::fs::read_dir(directory.path())
-            .expect("read invocation directory")
-            .count(),
-        0
-    );
+    assert_eq!(fs::read_dir(directory.path()).expect("read invocation directory").count(), 0);
 }
 
 // The creation prompt's default is no: a bare Enter must have the same
@@ -205,8 +143,7 @@ fn accepting_repository_creation_uses_later_interactive_answers() {
     let config = config_env(&global_file);
     let mut env = super::support::borrowed_env(&config);
     env.push(("GIT_FLOW_ASSUME_INTERACTIVE", "1"));
-    let input =
-        "y\ncustom-main\ncustom-dev\nfeature/\nfix/\nrefactor/\nrelease/\nhotfix/\nsupport/\n\n";
+    let input = "y\ncustom-main\ncustom-dev\nfeature/\nfix/\nrefactor/\nrelease/\nhotfix/\nsupport/\n\n";
 
     let output = run_git_flow_with_input_env(directory.path(), &["init"], input, &env);
     assert!(
@@ -220,8 +157,5 @@ fn accepting_repository_creation_uses_later_interactive_answers() {
     assert!(branch_exists(directory.path(), "custom-main"));
     assert!(branch_exists(directory.path(), "custom-dev"));
     assert!(!branch_exists(directory.path(), "main"));
-    assert_eq!(
-        config_value(directory.path(), "gitflow.branch.custom-main.type"),
-        "base"
-    );
+    assert_eq!(config_value(directory.path(), "gitflow.branch.custom-main.type"), "base");
 }

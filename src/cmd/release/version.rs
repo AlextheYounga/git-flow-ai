@@ -15,16 +15,13 @@ pub fn infer(
     repo: &Repo,
     files: &[PathBuf],
     excluded: &HashSet<PathBuf>,
-    selection: VersionSelection,
+    selection: &VersionSelection,
 ) -> Result<String, FlowError> {
     let root = repo.work_tree();
     let mut current: Option<(Version, &Path)> = None;
     let mut unavailable: Option<(&Path, &str)> = None;
     for path in files.iter().filter(|path| !excluded.contains(*path)) {
-        let name = path
-            .file_name()
-            .and_then(|name| name.to_str())
-            .unwrap_or("");
+        let name = path.file_name().and_then(|name| name.to_str()).unwrap_or("");
         if !matches!(name, "Cargo.toml" | "package.json" | "pyproject.toml") {
             continue;
         }
@@ -34,10 +31,7 @@ pub fn infer(
             .file_type()
             .is_symlink()
         {
-            return Err(FlowError::InvalidInput(format!(
-                "refusing to read symlink: {}",
-                path.display()
-            )));
+            return Err(FlowError::InvalidInput(format!("refusing to read symlink: {}", path.display())));
         }
         let text = fs::read_to_string(&absolute)
             .map_err(|error| FlowError::InvalidInput(format!("{}: {error}", path.display())))?;
@@ -54,75 +48,57 @@ pub fn infer(
                         "--format-version",
                         "1",
                         "--manifest-path",
-                        absolute.to_str().ok_or_else(|| {
-                            FlowError::InvalidInput("non-UTF-8 Cargo manifest path".to_owned())
-                        })?,
+                        absolute
+                            .to_str()
+                            .ok_or_else(|| FlowError::InvalidInput("non-UTF-8 Cargo manifest path".to_owned()))?,
                     ],
                 )?;
-                let metadata: Value = serde_json::from_str(&metadata).map_err(|error| {
-                    FlowError::InvalidInput(format!("invalid cargo metadata: {error}"))
-                })?;
+                let metadata: Value = serde_json::from_str(&metadata)
+                    .map_err(|error| FlowError::InvalidInput(format!("invalid cargo metadata: {error}")))?;
                 let packages = metadata["packages"]
                     .as_array()
                     .ok_or_else(|| FlowError::InvalidInput("missing Cargo packages".to_owned()))?;
                 for package in packages {
-                    if package["manifest_path"]
-                        .as_str()
-                        .is_some_and(|candidate| Path::new(candidate) == absolute)
-                    {
+                    if package["manifest_path"].as_str().is_some_and(|candidate| Path::new(candidate) == absolute) {
                         versions.push(
                             package["version"]
                                 .as_str()
-                                .ok_or_else(|| {
-                                    FlowError::InvalidInput(
-                                        "missing Cargo package version".to_owned(),
-                                    )
-                                })?
+                                .ok_or_else(|| FlowError::InvalidInput("missing Cargo package version".to_owned()))?
                                 .to_owned(),
                         );
                     }
                 }
             }
             "package.json" => {
-                let json: Value = serde_json::from_str(&text).map_err(|error| {
-                    FlowError::InvalidInput(format!("{}: {error}", path.display()))
-                })?;
+                let json: Value = serde_json::from_str(&text)
+                    .map_err(|error| FlowError::InvalidInput(format!("{}: {error}", path.display())))?;
                 if let Some(version) = json.get("version") {
                     versions.push(
                         version
                             .as_str()
                             .ok_or_else(|| {
-                                FlowError::InvalidInput(format!(
-                                    "{}: version must be a string",
-                                    path.display()
-                                ))
+                                FlowError::InvalidInput(format!("{}: version must be a string", path.display()))
                             })?
                             .to_owned(),
                     );
                 }
             }
             "pyproject.toml" => {
-                let doc = text.parse::<DocumentMut>().map_err(|error| {
-                    FlowError::InvalidInput(format!("{}: {error}", path.display()))
-                })?;
+                let doc = text
+                    .parse::<DocumentMut>()
+                    .map_err(|error| FlowError::InvalidInput(format!("{}: {error}", path.display())))?;
                 let project = doc.get("project");
                 if project
                     .and_then(|project| project.get("dynamic"))
                     .and_then(|dynamic| dynamic.as_array())
-                    .is_some_and(|dynamic| {
-                        dynamic
-                            .iter()
-                            .any(|value| value.as_str() == Some("version"))
-                    })
+                    .is_some_and(|dynamic| dynamic.iter().any(|value| value.as_str() == Some("version")))
                 {
                     unavailable = Some((path, "dynamic version"));
                     continue;
                 }
                 let project_version = project.and_then(|project| project.get("version"));
-                let poetry_version = doc
-                    .get("tool")
-                    .and_then(|tool| tool.get("poetry"))
-                    .and_then(|poetry| poetry.get("version"));
+                let poetry_version =
+                    doc.get("tool").and_then(|tool| tool.get("poetry")).and_then(|poetry| poetry.get("version"));
                 if project.and_then(|project| project.get("name")).is_some()
                     && project_version.is_none()
                     && poetry_version.is_none()
@@ -134,10 +110,7 @@ pub fn infer(
                     versions.push(
                         item.as_str()
                             .ok_or_else(|| {
-                                FlowError::InvalidInput(format!(
-                                    "{}: version must be a string",
-                                    path.display()
-                                ))
+                                FlowError::InvalidInput(format!("{}: version must be a string", path.display()))
                             })?
                             .to_owned(),
                     );
@@ -147,10 +120,7 @@ pub fn infer(
         }
         for raw in versions {
             let parsed = Version::parse(&raw).map_err(|error| {
-                FlowError::InvalidInput(format!(
-                    "{}: cannot infer version from {raw:?}: {error}",
-                    path.display()
-                ))
+                FlowError::InvalidInput(format!("{}: cannot infer version from {raw:?}: {error}", path.display()))
             })?;
             if !parsed.pre.is_empty() || !parsed.build.is_empty() {
                 return Err(FlowError::InvalidInput(format!(
@@ -180,14 +150,10 @@ pub fn infer(
     let mut version = match current {
         Some((version, _)) => version,
         None => {
-            let context = unavailable
-                .map(|(path, reason)| format!("{}: {reason}; ", path.display()))
-                .unwrap_or_default();
+            let context = unavailable.map_or_default(|(path, reason)| format!("{}: {reason}; ", path.display()));
             super::history::current_version(repo)
                 .map_err(|error| {
-                    FlowError::InvalidInput(format!(
-                        "{context}cannot infer a version from Git history: {error}"
-                    ))
+                    FlowError::InvalidInput(format!("{context}cannot infer a version from Git history: {error}"))
                 })?
                 .ok_or_else(|| {
                     FlowError::InvalidInput(format!(

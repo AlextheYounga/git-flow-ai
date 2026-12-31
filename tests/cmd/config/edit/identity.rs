@@ -12,16 +12,8 @@ fn edits_base_and_topic_definitions_using_canonical_names() {
     let base = run_git_flow(directory.path(), &["config", "add", "base", "V9_Release"]);
     assert!(base.status.success());
 
-    let base_edit = run_git_flow(
-        directory.path(),
-        &[
-            "config",
-            "edit",
-            "base",
-            "v9_release",
-            "--upstream-strategy=rebase",
-        ],
-    );
+    let base_edit =
+        run_git_flow(directory.path(), &["config", "edit", "base", "v9_release", "--upstream-strategy=rebase"]);
     assert!(
         base_edit.status.success(),
         "case-insensitive base edit failed: {}",
@@ -29,56 +21,22 @@ fn edits_base_and_topic_definitions_using_canonical_names() {
     );
     assert_eq!(
         String::from_utf8_lossy(
-            &run_git(
-                directory.path(),
-                &[
-                    "config",
-                    "--local",
-                    "--get",
-                    "gitflow.branch.V9_Release.upstreamStrategy"
-                ]
-            )
-            .stdout
+            &run_git(directory.path(), &["config", "--local", "--get", "gitflow.branch.V9_Release.upstreamStrategy"])
+                .stdout
         )
         .trim(),
         "rebase"
     );
     assert!(
-        !git_output(
-            directory.path(),
-            &[
-                "config",
-                "--local",
-                "--get-regexp",
-                "^gitflow\\.branch\\.v9_release\\."
-            ]
-        )
-        .status
-        .success()
+        !git_output(directory.path(), &["config", "--local", "--get-regexp", "^gitflow\\.branch\\.v9_release\\."])
+            .status
+            .success()
     );
 
-    let topic = run_git_flow(
-        directory.path(),
-        &[
-            "config",
-            "add",
-            "topic",
-            "QA_Feature",
-            "develop",
-            "--prefix=qa/",
-        ],
-    );
+    let topic = run_git_flow(directory.path(), &["config", "add", "topic", "QA_Feature", "develop", "--prefix=qa/"]);
     assert!(topic.status.success());
-    let topic_edit = run_git_flow(
-        directory.path(),
-        &[
-            "config",
-            "edit",
-            "topic",
-            "qa_feature",
-            "--upstream-strategy=rebase",
-        ],
-    );
+    let topic_edit =
+        run_git_flow(directory.path(), &["config", "edit", "topic", "qa_feature", "--upstream-strategy=rebase"]);
     assert!(
         topic_edit.status.success(),
         "case-insensitive topic edit failed: {}",
@@ -86,57 +44,24 @@ fn edits_base_and_topic_definitions_using_canonical_names() {
     );
     assert_eq!(
         String::from_utf8_lossy(
-            &run_git(
-                directory.path(),
-                &[
-                    "config",
-                    "--local",
-                    "--get",
-                    "gitflow.branch.QA_Feature.upstreamStrategy"
-                ]
-            )
-            .stdout
+            &run_git(directory.path(), &["config", "--local", "--get", "gitflow.branch.QA_Feature.upstreamStrategy"])
+                .stdout
         )
         .trim(),
         "rebase"
     );
     assert!(
-        !git_output(
-            directory.path(),
-            &[
-                "config",
-                "--local",
-                "--get-regexp",
-                "^gitflow\\.branch\\.qa_feature\\."
-            ]
-        )
-        .status
-        .success()
+        !git_output(directory.path(), &["config", "--local", "--get-regexp", "^gitflow\\.branch\\.qa_feature\\."])
+            .status
+            .success()
     );
 
-    let starting_point = run_git_flow(
-        directory.path(),
-        &[
-            "config",
-            "edit",
-            "topic",
-            "QA_Feature",
-            "--starting-point=v9_release",
-        ],
-    );
+    let starting_point =
+        run_git_flow(directory.path(), &["config", "edit", "topic", "QA_Feature", "--starting-point=v9_release"]);
     assert!(starting_point.status.success());
     assert_eq!(
         String::from_utf8_lossy(
-            &run_git(
-                directory.path(),
-                &[
-                    "config",
-                    "--local",
-                    "--get",
-                    "gitflow.branch.QA_Feature.startPoint"
-                ]
-            )
-            .stdout
+            &run_git(directory.path(), &["config", "--local", "--get", "gitflow.branch.QA_Feature.startPoint"]).stdout
         )
         .trim(),
         "V9_Release"

@@ -1,3 +1,4 @@
+use std::process;
 use std::{
     collections::BTreeMap,
     process::Command,
@@ -14,11 +15,7 @@ const ANCHOR_SUBJECT_PREFIX: &str = "docs(git): note anchor for branch ";
 static NEXT_TEMP_REF: AtomicU64 = AtomicU64::new(0);
 
 impl Repo {
-    pub(crate) fn has_note_anchor_candidate(
-        &self,
-        branch: &str,
-        parent: &str,
-    ) -> Result<bool, String> {
+    pub(crate) fn has_note_anchor_candidate(&self, branch: &str, parent: &str) -> Result<bool, String> {
         Ok(!self.note_anchor_candidates(branch, parent)?.is_empty())
     }
 
@@ -30,17 +27,11 @@ impl Repo {
 
         let branch_notes = self.note_objects(BRANCH_NOTES_REF)?;
         for (commit, subject) in candidates {
-            let mut name = subject
-                .strip_prefix(ANCHOR_SUBJECT_PREFIX)
-                .unwrap_or_default()
-                .to_owned();
+            let mut name = subject.strip_prefix(ANCHOR_SUBJECT_PREFIX).unwrap_or_default().to_owned();
             if let Some(note_object) = branch_notes.get(&commit) {
                 let output = self.output(["cat-file", "blob", note_object])?;
                 if !output.status.success() {
-                    return Err(format!(
-                        "read branch note identity: {}",
-                        output_detail(&output)
-                    ));
+                    return Err(format!("read branch note identity: {}", output_detail(&output)));
                 }
                 name = String::from_utf8_lossy(&output.stdout).trim().to_owned();
             }
@@ -51,12 +42,7 @@ impl Repo {
         Ok(String::new())
     }
 
-    pub(crate) fn rebased_note_anchor(
-        &self,
-        branch: &str,
-        parent: &str,
-        old_anchor: &str,
-    ) -> Result<String, String> {
+    pub(crate) fn rebased_note_anchor(&self, branch: &str, parent: &str, old_anchor: &str) -> Result<String, String> {
         let output = self.output(["show", "-s", "--format=%s", old_anchor])?;
         if !output.status.success() {
             return Err(format!("read note anchor: {}", output_detail(&output)));
@@ -72,12 +58,9 @@ impl Repo {
             .current_branch()?
             .ok_or_else(|| format!("cannot recreate note anchor: {branch} is not checked out"))?;
         if current != branch {
-            return Err(format!(
-                "cannot recreate note anchor: {branch} is not checked out"
-            ));
+            return Err(format!("cannot recreate note anchor: {branch} is not checked out"));
         }
-        self.create_note_anchor(branch, None)
-            .map_err(|error| format!("recreate dropped note anchor: {error}"))?;
+        self.create_note_anchor(branch, None).map_err(|error| format!("recreate dropped note anchor: {error}"))?;
         self.commit_id("HEAD")
     }
 
@@ -85,22 +68,12 @@ impl Repo {
         if anchor.is_empty() {
             return Ok(());
         }
-        let output = self.output([
-            "notes",
-            &format!("--ref={BRANCH_NOTES_REF}"),
-            "add",
-            "-f",
-            "-m",
-            new_branch,
-            anchor,
-        ])?;
+        let output =
+            self.output(["notes", &format!("--ref={BRANCH_NOTES_REF}"), "add", "-f", "-m", new_branch, anchor])?;
         if output.status.success() {
             Ok(())
         } else {
-            Err(format!(
-                "record renamed note anchor: {}",
-                output_detail(&output)
-            ))
+            Err(format!("record renamed note anchor: {}", output_detail(&output)))
         }
     }
 
@@ -108,10 +81,7 @@ impl Repo {
         let revision = format!("{reference}^{{commit}}");
         let output = self.output(["rev-parse", "--verify", &revision])?;
         if !output.status.success() {
-            return Err(format!(
-                "resolve commit {reference}: {}",
-                output_detail(&output)
-            ));
+            return Err(format!("resolve commit {reference}: {}", output_detail(&output)));
         }
         Ok(String::from_utf8_lossy(&output.stdout).trim().to_owned())
     }
@@ -153,18 +123,10 @@ impl Repo {
         let mut args = vec!["push".to_owned(), "--".to_owned(), remote.to_owned()];
         args.extend(refspecs);
         let output = self.output(args)?;
-        if output.status.success() {
-            Ok(())
-        } else {
-            Err(format!("push notes: {}", output_detail(&output)))
-        }
+        if output.status.success() { Ok(()) } else { Err(format!("push notes: {}", output_detail(&output))) }
     }
 
-    fn note_anchor_candidates(
-        &self,
-        branch: &str,
-        parent: &str,
-    ) -> Result<Vec<(String, String)>, String> {
+    fn note_anchor_candidates(&self, branch: &str, parent: &str) -> Result<Vec<(String, String)>, String> {
         let branch_ref = format!("refs/heads/{branch}");
         let mut args = vec!["log".to_owned(), "--format=%H%x00%s".to_owned(), branch_ref];
         if !parent.is_empty() && self.branch_exists(parent)? {
@@ -180,9 +142,7 @@ impl Repo {
             .lines()
             .filter_map(|line| {
                 let (commit, subject) = line.split_once('\0')?;
-                subject
-                    .starts_with(ANCHOR_SUBJECT_PREFIX)
-                    .then(|| (commit.to_owned(), subject.to_owned()))
+                subject.starts_with(ANCHOR_SUBJECT_PREFIX).then(|| (commit.to_owned(), subject.to_owned()))
             })
             .collect())
     }
@@ -190,10 +150,7 @@ impl Repo {
     fn note_objects(&self, notes_ref: &str) -> Result<BTreeMap<String, String>, String> {
         let output = self.output(["notes", &format!("--ref={notes_ref}"), "list"])?;
         if !output.status.success() {
-            return Err(format!(
-                "list notes in {notes_ref}: {}",
-                output_detail(&output)
-            ));
+            return Err(format!("list notes in {notes_ref}: {}", output_detail(&output)));
         }
 
         Ok(String::from_utf8_lossy(&output.stdout)
@@ -207,12 +164,7 @@ impl Repo {
             .collect())
     }
 
-    fn copy_note_ref(
-        &self,
-        notes_ref: &str,
-        source: &str,
-        destination: &str,
-    ) -> Result<(), String> {
+    fn copy_note_ref(&self, notes_ref: &str, source: &str, destination: &str) -> Result<(), String> {
         if source.is_empty() || source == destination {
             return Ok(());
         }
@@ -225,25 +177,14 @@ impl Repo {
             if existing_note == source_note {
                 return Ok(());
             }
-            return Err(format!(
-                "cannot copy note from {source} to {target}: destination has a different note"
-            ));
+            return Err(format!("cannot copy note from {source} to {target}: destination has a different note"));
         }
 
-        let output = self.output([
-            "notes",
-            &format!("--ref={notes_ref}"),
-            "copy",
-            source,
-            &target,
-        ])?;
+        let output = self.output(["notes", &format!("--ref={notes_ref}"), "copy", source, &target])?;
         if output.status.success() {
             Ok(())
         } else {
-            Err(format!(
-                "copy note from {source} to {destination}: {}",
-                output_detail(&output)
-            ))
+            Err(format!("copy note from {source} to {destination}: {}", output_detail(&output)))
         }
     }
 
@@ -262,15 +203,9 @@ impl Repo {
             .duration_since(UNIX_EPOCH)
             .map_err(|error| format!("allocate notes fetch ref: {error}"))?
             .as_nanos();
-        let temporary_ref = format!(
-            "refs/notes/gitflow-sync/{}-{timestamp}-{ref_id}",
-            std::process::id()
-        );
+        let temporary_ref = format!("refs/notes/gitflow-sync/{}-{timestamp}-{ref_id}", process::id());
         let cleanup_ref = |reference: &str| {
-            let _ = Command::new("git")
-                .args(["update-ref", "-d", reference])
-                .current_dir(self.work_tree())
-                .output();
+            let _ = Command::new("git").args(["update-ref", "-d", reference]).current_dir(self.work_tree()).output();
         };
 
         let refspec = format!("+{notes_ref}:{temporary_ref}");
@@ -279,14 +214,7 @@ impl Repo {
             cleanup_ref(&temporary_ref);
             return Err(format!("fetch notes: {}", output_detail(&output)));
         }
-        let output = self.output([
-            "notes",
-            &format!("--ref={notes_ref}"),
-            "merge",
-            "-s",
-            "manual",
-            &temporary_ref,
-        ])?;
+        let output = self.output(["notes", &format!("--ref={notes_ref}"), "merge", "-s", "manual", &temporary_ref])?;
         cleanup_ref(&temporary_ref);
         if output.status.success() {
             Ok(())

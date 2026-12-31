@@ -8,39 +8,17 @@ fn starts_feature_branch_from_configured_start_point() {
     let directory = repository();
     initialize(directory.path());
 
-    let start = git_flow(
-        directory.path(),
-        &["feature", "start", "my-feature", "--no-fetch", "--no-note"],
-    );
-    assert!(
-        start.status.success(),
-        "feature start failed: {}",
-        String::from_utf8_lossy(&start.stderr)
-    );
-    assert!(
-        String::from_utf8_lossy(&start.stdout)
-            .contains("Created branch 'feature/my-feature' from 'develop'")
-    );
+    let start = git_flow(directory.path(), &["feature", "start", "my-feature", "--no-fetch", "--no-note"]);
+    assert!(start.status.success(), "feature start failed: {}", String::from_utf8_lossy(&start.stderr));
+    assert!(String::from_utf8_lossy(&start.stdout).contains("Created branch 'feature/my-feature' from 'develop'"));
     assert!(branch_exists(directory.path(), "feature/my-feature"));
     assert_eq!(
         String::from_utf8_lossy(&git(directory.path(), &["rev-parse", "develop"]).stdout).trim(),
-        String::from_utf8_lossy(
-            &git(directory.path(), &["rev-parse", "feature/my-feature"]).stdout
-        )
-        .trim()
+        String::from_utf8_lossy(&git(directory.path(), &["rev-parse", "feature/my-feature"]).stdout).trim()
     );
     assert_eq!(
         String::from_utf8_lossy(
-            &git(
-                directory.path(),
-                &[
-                    "config",
-                    "--local",
-                    "--get",
-                    "gitflow.branch.feature/my-feature.base"
-                ]
-            )
-            .stdout
+            &git(directory.path(), &["config", "--local", "--get", "gitflow.branch.feature/my-feature.base"]).stdout
         )
         .trim(),
         "develop"
@@ -54,30 +32,17 @@ fn uses_each_topic_types_configured_start_point() {
     let directory = repository();
     initialize(directory.path());
 
-    for (branch_type, name, expected_branch, expected_base) in [
-        ("release", "1.0.0", "release/1.0.0", "develop"),
-        ("hotfix", "1.0.1", "hotfix/1.0.1", "main"),
-    ] {
-        let start = git_flow(
-            directory.path(),
-            &[branch_type, "start", name, "--no-fetch"],
-        );
-        assert!(
-            start.status.success(),
-            "{branch_type} start failed: {}",
-            String::from_utf8_lossy(&start.stderr)
-        );
+    for (branch_type, name, expected_branch, expected_base) in
+        [("release", "1.0.0", "release/1.0.0", "develop"), ("hotfix", "1.0.1", "hotfix/1.0.1", "main")]
+    {
+        let start = git_flow(directory.path(), &[branch_type, "start", name, "--no-fetch"]);
+        assert!(start.status.success(), "{branch_type} start failed: {}", String::from_utf8_lossy(&start.stderr));
         assert!(branch_exists(directory.path(), expected_branch));
         assert_eq!(
             String::from_utf8_lossy(
                 &git(
                     directory.path(),
-                    &[
-                        "config",
-                        "--local",
-                        "--get",
-                        &format!("gitflow.branch.{expected_branch}.base")
-                    ]
+                    &["config", "--local", "--get", &format!("gitflow.branch.{expected_branch}.base")]
                 )
                 .stdout
             )
@@ -93,28 +58,16 @@ fn uses_each_topic_types_configured_start_point() {
 fn rejects_an_existing_topic_branch() {
     let directory = repository();
     initialize(directory.path());
-    let first = git_flow(
-        directory.path(),
-        &["feature", "start", "same-name", "--no-fetch"],
-    );
+    let first = git_flow(directory.path(), &["feature", "start", "same-name", "--no-fetch"]);
     assert!(first.status.success());
     let original =
-        String::from_utf8_lossy(&git(directory.path(), &["rev-parse", "feature/same-name"]).stdout)
-            .trim()
-            .to_owned();
+        String::from_utf8_lossy(&git(directory.path(), &["rev-parse", "feature/same-name"]).stdout).trim().to_owned();
 
-    let duplicate = git_flow(
-        directory.path(),
-        &["feature", "start", "same-name", "--no-fetch"],
-    );
+    let duplicate = git_flow(directory.path(), &["feature", "start", "same-name", "--no-fetch"]);
     assert_eq!(duplicate.status.code(), Some(4));
-    assert!(
-        String::from_utf8_lossy(&duplicate.stderr)
-            .contains("Error: branch 'feature/same-name' already exists")
-    );
+    assert!(String::from_utf8_lossy(&duplicate.stderr).contains("Error: branch 'feature/same-name' already exists"));
     assert_eq!(
-        String::from_utf8_lossy(&git(directory.path(), &["rev-parse", "feature/same-name"]).stdout)
-            .trim(),
+        String::from_utf8_lossy(&git(directory.path(), &["rev-parse", "feature/same-name"]).stdout).trim(),
         original
     );
 }
@@ -128,15 +81,9 @@ fn rejects_a_missing_start_point_without_creating_the_topic_branch() {
     git(directory.path(), &["checkout", "main"]);
     git(directory.path(), &["branch", "-D", "develop"]);
 
-    let start = git_flow(
-        directory.path(),
-        &["feature", "start", "no-base", "--no-fetch"],
-    );
+    let start = git_flow(directory.path(), &["feature", "start", "no-base", "--no-fetch"]);
     assert_eq!(start.status.code(), Some(5));
-    assert!(
-        String::from_utf8_lossy(&start.stderr)
-            .contains("Error: start point branch 'develop' does not exist")
-    );
+    assert!(String::from_utf8_lossy(&start.stderr).contains("Error: start point branch 'develop' does not exist"));
     assert!(!branch_exists(directory.path(), "feature/no-base"));
 }
 
@@ -159,10 +106,7 @@ fn rejects_an_empty_branch_name() {
 fn requires_git_flow_initialization() {
     let directory = repository();
 
-    let start = git_flow(
-        directory.path(),
-        &["feature", "start", "not-initialized", "--no-fetch"],
-    );
+    let start = git_flow(directory.path(), &["feature", "start", "not-initialized", "--no-fetch"]);
     assert_eq!(start.status.code(), Some(1));
     assert!(String::from_utf8_lossy(&start.stderr).contains("git flow is not initialized"));
     assert!(!branch_exists(directory.path(), "feature/not-initialized"));
@@ -178,9 +122,7 @@ fn skips_default_fetch_silently_when_no_remote_is_configured() {
     let start = git_flow(directory.path(), &["feature", "start", "without-remote"]);
     assert!(start.status.success());
     assert!(!String::from_utf8_lossy(&start.stdout).contains("Fetching from"));
-    assert!(
-        !String::from_utf8_lossy(&start.stderr).contains("does not appear to be a git repository")
-    );
+    assert!(!String::from_utf8_lossy(&start.stderr).contains("does not appear to be a git repository"));
     assert!(branch_exists(directory.path(), "feature/without-remote"));
 }
 
@@ -194,25 +136,13 @@ fn fetch_false_configuration_skips_an_existing_remote() {
     git(remote.path(), &["init", "--bare", "--initial-branch=main"]);
     let remote_path = remote.path().to_str().expect("UTF-8 temporary path");
     git(directory.path(), &["remote", "add", "origin", remote_path]);
-    git(
-        directory.path(),
-        &["push", "-u", "origin", "main", "develop"],
-    );
-    git(
-        directory.path(),
-        &["config", "gitflow.feature.start.fetch", "false"],
-    );
+    git(directory.path(), &["push", "-u", "origin", "main", "develop"]);
+    git(directory.path(), &["config", "gitflow.feature.start.fetch", "false"]);
 
-    let start = git_flow(
-        directory.path(),
-        &["feature", "start", "configured-no-fetch"],
-    );
+    let start = git_flow(directory.path(), &["feature", "start", "configured-no-fetch"]);
     assert!(start.status.success());
     assert!(!String::from_utf8_lossy(&start.stdout).contains("Fetching from"));
-    assert!(branch_exists(
-        directory.path(),
-        "feature/configured-no-fetch"
-    ));
+    assert!(branch_exists(directory.path(), "feature/configured-no-fetch"));
 }
 
 // The command-line fetch flag has highest precedence: it must perform a
@@ -225,19 +155,10 @@ fn fetch_flag_overrides_false_configuration() {
     git(remote.path(), &["init", "--bare", "--initial-branch=main"]);
     let remote_path = remote.path().to_str().expect("UTF-8 temporary path");
     git(directory.path(), &["remote", "add", "origin", remote_path]);
-    git(
-        directory.path(),
-        &["push", "-u", "origin", "main", "develop"],
-    );
-    git(
-        directory.path(),
-        &["config", "gitflow.feature.start.fetch", "false"],
-    );
+    git(directory.path(), &["push", "-u", "origin", "main", "develop"]);
+    git(directory.path(), &["config", "gitflow.feature.start.fetch", "false"]);
 
-    let start = git_flow(
-        directory.path(),
-        &["feature", "start", "forced-fetch", "--fetch"],
-    );
+    let start = git_flow(directory.path(), &["feature", "start", "forced-fetch", "--fetch"]);
     assert!(start.status.success());
     assert!(String::from_utf8_lossy(&start.stdout).contains("Fetching from origin..."));
     assert!(String::from_utf8_lossy(&start.stderr).is_empty());
@@ -250,23 +171,11 @@ fn fetch_flag_overrides_false_configuration() {
 fn warns_but_creates_the_branch_when_fetch_fails() {
     let directory = repository();
     initialize(directory.path());
-    git(
-        directory.path(),
-        &["remote", "add", "origin", "missing-remote-repository"],
-    );
+    git(directory.path(), &["remote", "add", "origin", "missing-remote-repository"]);
 
-    let start = git_flow(
-        directory.path(),
-        &["feature", "start", "unreachable-remote"],
-    );
+    let start = git_flow(directory.path(), &["feature", "start", "unreachable-remote"]);
     assert!(start.status.success());
     assert!(String::from_utf8_lossy(&start.stdout).contains("Fetching from origin..."));
-    assert!(
-        String::from_utf8_lossy(&start.stderr)
-            .contains("Warning: failed to fetch from remote 'origin'")
-    );
-    assert!(branch_exists(
-        directory.path(),
-        "feature/unreachable-remote"
-    ));
+    assert!(String::from_utf8_lossy(&start.stderr).contains("Warning: failed to fetch from remote 'origin'"));
+    assert!(branch_exists(directory.path(), "feature/unreachable-remote"));
 }

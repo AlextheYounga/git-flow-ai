@@ -1,3 +1,4 @@
+use std::fs;
 use std::{
     collections::{HashMap, HashSet},
     path::{Path, PathBuf},
@@ -43,9 +44,7 @@ pub fn prepare(
     version: &str,
     recognized: &mut HashSet<PathBuf>,
 ) -> Result<Vec<Workspace>, FlowError> {
-    let manifests = files
-        .iter()
-        .filter(|path| path.file_name().is_some_and(|name| name == "Cargo.toml"));
+    let manifests = files.iter().filter(|path| path.file_name().is_some_and(|name| name == "Cargo.toml"));
     let mut workspaces: HashMap<PathBuf, Workspace> = HashMap::new();
     for path in manifests {
         if recognized.contains(path) {
@@ -62,17 +61,16 @@ pub fn prepare(
                 "--format-version",
                 "1",
                 "--manifest-path",
-                absolute.to_str().ok_or_else(|| {
-                    FlowError::InvalidInput("non-UTF-8 Cargo manifest path".to_owned())
-                })?,
+                absolute.to_str().ok_or_else(|| FlowError::InvalidInput("non-UTF-8 Cargo manifest path".to_owned()))?,
             ],
         )?;
         let metadata: Value = serde_json::from_str(&metadata)
             .map_err(|error| FlowError::InvalidInput(format!("invalid cargo metadata: {error}")))?;
-        let workspace_root =
-            PathBuf::from(metadata["workspace_root"].as_str().ok_or_else(|| {
-                FlowError::InvalidInput("missing Cargo workspace root".to_owned())
-            })?);
+        let workspace_root = PathBuf::from(
+            metadata["workspace_root"]
+                .as_str()
+                .ok_or_else(|| FlowError::InvalidInput("missing Cargo workspace root".to_owned()))?,
+        );
         if !workspace_root.starts_with(root) {
             return Err(FlowError::InvalidInput(format!(
                 "Cargo workspace is outside the repository: {}",
@@ -95,14 +93,14 @@ pub fn prepare(
                 continue;
             }
             member_count += 1;
-            let manifest = Path::new(package["manifest_path"].as_str().ok_or_else(|| {
-                FlowError::InvalidInput("missing Cargo manifest path".to_owned())
-            })?);
+            let manifest = Path::new(
+                package["manifest_path"]
+                    .as_str()
+                    .ok_or_else(|| FlowError::InvalidInput("missing Cargo manifest path".to_owned()))?,
+            );
             let relative = manifest
                 .strip_prefix(root)
-                .map_err(|_| {
-                    FlowError::InvalidInput("Cargo package is outside the repository".to_owned())
-                })?
+                .map_err(|_| FlowError::InvalidInput("Cargo package is outside the repository".to_owned()))?
                 .to_path_buf();
             if !files.contains(&relative) {
                 return Err(FlowError::InvalidInput(format!(
@@ -112,12 +110,11 @@ pub fn prepare(
             }
             recognized.insert(relative.clone());
             if excluded.contains(&relative) {
-                let text = std::fs::read_to_string(manifest).map_err(|error| {
-                    FlowError::InvalidInput(format!("{}: {error}", manifest.display()))
-                })?;
-                let doc = text.parse::<toml_edit::DocumentMut>().map_err(|error| {
-                    FlowError::InvalidInput(format!("{}: {error}", manifest.display()))
-                })?;
+                let text = fs::read_to_string(manifest)
+                    .map_err(|error| FlowError::InvalidInput(format!("{}: {error}", manifest.display())))?;
+                let doc = text
+                    .parse::<toml_edit::DocumentMut>()
+                    .map_err(|error| FlowError::InvalidInput(format!("{}: {error}", manifest.display())))?;
                 if doc
                     .get("package")
                     .and_then(|package| package.get("version"))
@@ -133,9 +130,7 @@ pub fn prepare(
                 names.push(
                     package["name"]
                         .as_str()
-                        .ok_or_else(|| {
-                            FlowError::InvalidInput("missing Cargo package name".to_owned())
-                        })?
+                        .ok_or_else(|| FlowError::InvalidInput("missing Cargo package name".to_owned()))?
                         .to_owned(),
                 );
             }
@@ -143,10 +138,7 @@ pub fn prepare(
         if names.len() == member_count {
             continue;
         }
-        let workspace = Workspace {
-            manifest: workspace_root.join("Cargo.toml"),
-            excluded_names: names,
-        };
+        let workspace = Workspace { manifest: workspace_root.join("Cargo.toml"), excluded_names: names };
         output(root, "cargo", workspace.args(version, true))?;
         workspaces.insert(workspace_root, workspace);
     }

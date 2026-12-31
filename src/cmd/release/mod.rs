@@ -1,3 +1,4 @@
+use std::env;
 mod cargo;
 mod cli;
 mod history;
@@ -33,23 +34,18 @@ pub(super) fn command() -> ClapCommand {
 }
 
 pub(super) fn run(matches: &ArgMatches) -> Result<(), FlowError> {
-    let directory = std::env::current_dir()
-        .map_err(|error| FlowError::git("determine current directory", error.to_string()))?;
+    let directory =
+        env::current_dir().map_err(|error| FlowError::git("determine current directory", error.to_string()))?;
     let repo = Repo::open(&directory).map_err(|error| FlowError::git("open repository", error))?;
-    if !config::is_initialized(&directory)
-        .map_err(|error| FlowError::git("check if git-flow is initialized", error))?
-    {
+    if !config::is_initialized(&directory).map_err(|error| FlowError::git("check if git-flow is initialized", error))? {
         return Err(FlowError::NotInitialized);
     }
-    let config = config::load_config(&directory)
-        .map_err(|error| FlowError::git("load configuration", error))?;
+    let config = config::load_config(&directory).map_err(|error| FlowError::git("load configuration", error))?;
     let branch_config = config
         .branches
         .get("release")
         .filter(|branch| branch.branch_type == "topic")
-        .ok_or_else(|| {
-            FlowError::InvalidInput("release topic type is not configured".to_owned())
-        })?;
+        .ok_or_else(|| FlowError::InvalidInput("release topic type is not configured".to_owned()))?;
 
     let start_point = if branch_config.start_point.is_empty() {
         branch_config.parent.as_str()
@@ -69,65 +65,34 @@ pub(super) fn run(matches: &ArgMatches) -> Result<(), FlowError> {
 
     let selection = version_selection(matches)?;
     if let VersionSelection::Explicit(version) = &selection {
-        semver::Version::parse(version).map_err(|error| {
-            FlowError::InvalidInput(format!("invalid release version: {error}"))
-        })?;
+        semver::Version::parse(version)
+            .map_err(|error| FlowError::InvalidInput(format!("invalid release version: {error}")))?;
     }
-    if !repo
-        .status_porcelain()
-        .map_err(|error| FlowError::git("check working tree status", error))?
-        .is_empty()
-    {
-        return Err(FlowError::InvalidInput(
-            "the working tree must be clean before starting a release".to_owned(),
-        ));
+    if !repo.status_porcelain().map_err(|error| FlowError::git("check working tree status", error))?.is_empty() {
+        return Err(FlowError::InvalidInput("the working tree must be clean before starting a release".to_owned()));
     }
-    let original_head = repo
-        .head_commit()
-        .map_err(|error| FlowError::git("resolve current commit", error))?;
-    let files = repo
-        .tracked_files()
-        .map_err(|error| FlowError::git("list tracked files", error))?;
-    let exclusions: Vec<PathBuf> = matches
-        .get_many::<String>("exclude")
-        .into_iter()
-        .flatten()
-        .map(PathBuf::from)
-        .collect();
+    let original_head = repo.head_commit().map_err(|error| FlowError::git("resolve current commit", error))?;
+    let files = repo.tracked_files().map_err(|error| FlowError::git("list tracked files", error))?;
+    let exclusions: Vec<PathBuf> =
+        matches.get_many::<String>("exclude").into_iter().flatten().map(PathBuf::from).collect();
     let excluded = resolve_exclusions(&files, &exclusions)?;
     let version = match selection {
         VersionSelection::Explicit(version) => version,
-        selection => version::infer(&repo, &files, &excluded, selection)?,
+        selection => version::infer(&repo, &files, &excluded, &selection)?,
     };
 
     ensure_branch_available(&repo, branch_config, &version)?;
     ensure_tag_available(&repo, branch_config, &version)?;
 
-    let updater = matches
-        .get_one::<String>("update-command")
-        .filter(|path| !path.is_empty())
-        .map(PathBuf::from);
+    let updater = matches.get_one::<String>("update-command").filter(|path| !path.is_empty()).map(PathBuf::from);
     if let Some(path) = &updater
         && !repo.work_tree().join(path).is_file()
     {
-        return Err(FlowError::InvalidInput(format!(
-            "update command not found: {}",
-            path.display()
-        )));
+        return Err(FlowError::InvalidInput(format!("update command not found: {}", path.display())));
     }
 
-    let plan = manifests::Plan::prepare(
-        repo.work_tree(),
-        &files,
-        &excluded,
-        &version,
-        updater.is_some(),
-    )?;
-    if !repo
-        .status_porcelain()
-        .map_err(|error| FlowError::git("check working tree status", error))?
-        .is_empty()
-    {
+    let plan = manifests::Plan::prepare(repo.work_tree(), &files, &excluded, &version, updater.is_some())?;
+    if !repo.status_porcelain().map_err(|error| FlowError::git("check working tree status", error))?.is_empty() {
         return Err(FlowError::InvalidInput(
             "preflight changed the working tree; inspect it before retrying".to_owned(),
         ));
@@ -149,9 +114,7 @@ pub(super) fn run(matches: &ArgMatches) -> Result<(), FlowError> {
         },
     )
     .map_err(|error| {
-        FlowError::External(format!(
-            "{error}\nRelease start may have changed Git state; inspect it before retrying."
-        ))
+        FlowError::External(format!("{error}\nRelease start may have changed Git state; inspect it before retrying."))
     })?;
 
     ship_started_release(
@@ -172,7 +135,7 @@ pub(super) fn run(matches: &ArgMatches) -> Result<(), FlowError> {
     })
 }
 
-#[allow(clippy::too_many_arguments)]
+#[expect(clippy::too_many_arguments)]
 fn ship_started_release(
     repo: &Repo,
     branch_config: &BranchConfig,
@@ -184,23 +147,15 @@ fn ship_started_release(
     fetch: bool,
     push: bool,
 ) -> Result<(), FlowError> {
-    if repo
-        .head_commit()
-        .map_err(|error| FlowError::git("resolve current commit", error))?
-        != original_head
-    {
+    if repo.head_commit().map_err(|error| FlowError::git("resolve current commit", error))? != original_head {
         return Err(FlowError::InvalidInput(
-            "release was started from a different commit than the checked-out version; no version updates were applied".to_owned(),
+            "release was started from a different commit than the checked-out version; no version updates were applied"
+                .to_owned(),
         ));
     }
-    if !repo
-        .status_porcelain()
-        .map_err(|error| FlowError::git("check working tree status", error))?
-        .is_empty()
-    {
+    if !repo.status_porcelain().map_err(|error| FlowError::git("check working tree status", error))?.is_empty() {
         return Err(FlowError::InvalidInput(
-            "working tree changed while starting the release; no version updates were applied"
-                .to_owned(),
+            "working tree changed while starting the release; no version updates were applied".to_owned(),
         ));
     }
     if started.short_name != version {
@@ -209,21 +164,12 @@ fn ship_started_release(
 
     plan.apply_versions(repo.work_tree(), version)?;
     if let Some(path) = updater {
-        run_command(
-            repo.work_tree(),
-            repo.work_tree().join(path),
-            [OsStr::new(version)],
-        )?;
+        run_command(repo.work_tree(), repo.work_tree().join(path), [OsStr::new(version)])?;
     }
     plan.update_locks(repo.work_tree())?;
 
-    if !repo
-        .status_porcelain()
-        .map_err(|error| FlowError::git("check working tree status", error))?
-        .is_empty()
-    {
-        repo.add_all()
-            .map_err(|error| FlowError::git("stage release changes", error))?;
+    if !repo.status_porcelain().map_err(|error| FlowError::git("check working tree status", error))?.is_empty() {
+        repo.add_all().map_err(|error| FlowError::git("stage release changes", error))?;
         repo.commit_with_message(&format!("build: bump version to {version}"))
             .map_err(|error| FlowError::git("commit release version", error))?;
     }
@@ -246,22 +192,14 @@ fn version_selection(matches: &ArgMatches) -> Result<VersionSelection, FlowError
         (None, true, false, false) => Ok(VersionSelection::Patch),
         (None, false, true, false) => Ok(VersionSelection::Minor),
         (None, false, false, true) => Ok(VersionSelection::Major),
-        _ => Err(FlowError::InvalidInput(
-            "choose exactly one release version or version flag".to_owned(),
-        )),
+        _ => Err(FlowError::InvalidInput("choose exactly one release version or version flag".to_owned())),
     }
 }
 
-fn resolve_exclusions(
-    files: &[PathBuf],
-    exclusions: &[PathBuf],
-) -> Result<HashSet<PathBuf>, FlowError> {
+fn resolve_exclusions(files: &[PathBuf], exclusions: &[PathBuf]) -> Result<HashSet<PathBuf>, FlowError> {
     let mut excluded = HashSet::new();
     for path in exclusions {
-        if path.as_os_str().is_empty()
-            || path
-                .components()
-                .any(|component| !matches!(component, Component::Normal(_)))
+        if path.as_os_str().is_empty() || path.components().any(|component| !matches!(component, Component::Normal(_)))
         {
             return Err(FlowError::InvalidInput(format!(
                 "exclude must be a repository-relative file path: {}",
@@ -269,70 +207,40 @@ fn resolve_exclusions(
             )));
         }
         if !files.contains(path) {
-            return Err(FlowError::InvalidInput(format!(
-                "excluded file is not tracked: {}",
-                path.display()
-            )));
+            return Err(FlowError::InvalidInput(format!("excluded file is not tracked: {}", path.display())));
         }
         excluded.insert(path.clone());
     }
     Ok(excluded)
 }
 
-fn ensure_branch_available(
-    repo: &Repo,
-    branch_config: &BranchConfig,
-    version: &str,
-) -> Result<(), FlowError> {
+fn ensure_branch_available(repo: &Repo, branch_config: &BranchConfig, version: &str) -> Result<(), FlowError> {
     let branch = format!("{}{version}", branch_config.prefix);
-    if repo
-        .branch_exists(&branch)
-        .map_err(|error| FlowError::git("check release branch", error))?
-    {
+    if repo.branch_exists(&branch).map_err(|error| FlowError::git("check release branch", error))? {
         return Err(FlowError::BranchExists(branch));
     }
     Ok(())
 }
 
-fn ensure_tag_available(
-    repo: &Repo,
-    branch_config: &BranchConfig,
-    version: &str,
-) -> Result<(), FlowError> {
+fn ensure_tag_available(repo: &Repo, branch_config: &BranchConfig, version: &str) -> Result<(), FlowError> {
     if !branch_config.tag {
         return Ok(());
     }
     let tag = format!("{}{version}", branch_config.tag_prefix);
-    if repo
-        .tag_exists(&tag)
-        .map_err(|error| FlowError::git("check release tag", error))?
-    {
-        return Err(FlowError::InvalidInput(format!(
-            "tag '{tag}' already exists; choose a different release version"
-        )));
+    if repo.tag_exists(&tag).map_err(|error| FlowError::git("check release tag", error))? {
+        return Err(FlowError::InvalidInput(format!("tag '{tag}' already exists; choose a different release version")));
     }
     Ok(())
 }
 
-pub(super) fn output<I, S>(
-    root: &Path,
-    program: impl AsRef<OsStr>,
-    args: I,
-) -> Result<String, FlowError>
+pub(super) fn output<I, S>(root: &Path, program: impl AsRef<OsStr>, args: I) -> Result<String, FlowError>
 where
     I: IntoIterator<Item = S>,
     S: AsRef<OsStr>,
 {
-    let result = Command::new(&program)
-        .args(args)
-        .current_dir(root)
-        .output()
-        .map_err(|error| {
-            FlowError::External(format!(
-                "could not run {}: {error}",
-                program.as_ref().to_string_lossy()
-            ))
-        })?;
+    let result = Command::new(&program).args(args).current_dir(root).output().map_err(|error| {
+        FlowError::External(format!("could not run {}: {error}", program.as_ref().to_string_lossy()))
+    })?;
     if !result.status.success() {
         return Err(FlowError::External(format!(
             "{} failed: {}",
@@ -340,38 +248,20 @@ where
             String::from_utf8_lossy(&result.stderr).trim()
         )));
     }
-    String::from_utf8(result.stdout).map_err(|_| {
-        FlowError::External(format!(
-            "{} returned non-UTF-8 output",
-            program.as_ref().to_string_lossy()
-        ))
-    })
+    String::from_utf8(result.stdout)
+        .map_err(|_| FlowError::External(format!("{} returned non-UTF-8 output", program.as_ref().to_string_lossy())))
 }
 
-pub(super) fn run_command<I, S>(
-    root: &Path,
-    program: impl AsRef<OsStr>,
-    args: I,
-) -> Result<(), FlowError>
+pub(super) fn run_command<I, S>(root: &Path, program: impl AsRef<OsStr>, args: I) -> Result<(), FlowError>
 where
     I: IntoIterator<Item = S>,
     S: AsRef<OsStr>,
 {
-    let status = Command::new(&program)
-        .args(args)
-        .current_dir(root)
-        .status()
-        .map_err(|error| {
-            FlowError::External(format!(
-                "could not run {}: {error}",
-                program.as_ref().to_string_lossy()
-            ))
-        })?;
+    let status = Command::new(&program).args(args).current_dir(root).status().map_err(|error| {
+        FlowError::External(format!("could not run {}: {error}", program.as_ref().to_string_lossy()))
+    })?;
     if !status.success() {
-        return Err(FlowError::External(format!(
-            "{} failed with {status}",
-            program.as_ref().to_string_lossy()
-        )));
+        return Err(FlowError::External(format!("{} failed with {status}", program.as_ref().to_string_lossy())));
     }
     Ok(())
 }

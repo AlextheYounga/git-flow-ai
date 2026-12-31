@@ -8,17 +8,13 @@ use crate::{errors::FlowError, git::Repo};
 // identifies the release at its commit more directly than its commit subject.
 pub fn current_version(repo: &Repo) -> Result<Option<Version>, FlowError> {
     let mut tags: HashMap<String, Vec<Version>> = HashMap::new();
-    for (commit, name) in repo
-        .merged_tags()
-        .map_err(|error| FlowError::git("inspect release tags", error))?
-    {
+    for (commit, name) in repo.merged_tags().map_err(|error| FlowError::git("inspect release tags", error))? {
         if let Some(version) = stable_version(&name) {
             tags.entry(commit).or_default().push(version);
         }
     }
-    for (commit, subject) in repo
-        .log_commit_subjects()
-        .map_err(|error| FlowError::git("inspect release history", error))?
+    for (commit, subject) in
+        repo.log_commit_subjects().map_err(|error| FlowError::git("inspect release history", error))?
     {
         if let Some(version) = tags.get(&commit).and_then(|versions| versions.iter().max()) {
             return Ok(Some(version.clone()));

@@ -6,7 +6,7 @@ use clap::{ArgMatches, CommandFactory, FromArgMatches, Parser};
 use crate::recall::model::ContextKind;
 use crate::recall::path::Locality;
 use crate::recall::render::OutputFormat;
-use crate::recall::{recall, render};
+use crate::recall::{engine, render};
 
 const ABOUT: &str = "Find relevant project reasoning in Git history and notes";
 const LONG_ABOUT: &str = "Find relevant project reasoning in Git commit messages and \
@@ -64,9 +64,7 @@ pub(crate) struct Cli {
 }
 
 fn parse_limit(value: &str) -> Result<usize, String> {
-    let count = value
-        .parse::<usize>()
-        .map_err(|error| format!("expected a positive count: {error}"))?;
+    let count = value.parse::<usize>().map_err(|error| format!("expected a positive count: {error}"))?;
     if count == 0 {
         return Err("count must be greater than zero".to_owned());
     }
@@ -81,15 +79,12 @@ fn parse_scope(value: &str) -> Result<String, String> {
 }
 
 pub(crate) fn command() -> clap::Command {
-    Cli::command()
-        .name("recall")
-        .about(ABOUT)
-        .long_about(LONG_ABOUT)
+    Cli::command().name("recall").about(ABOUT).long_about(LONG_ABOUT)
 }
 
 pub(crate) fn run(matches: &ArgMatches) -> Result<()> {
     let cli = Cli::from_arg_matches(matches)?;
-    let result = recall::run(&cli)?;
+    let result = engine::run(&cli)?;
     print!("{}", render::render(result, cli.format, cli.max_bytes)?);
     Ok(())
 }

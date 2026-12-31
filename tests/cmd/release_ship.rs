@@ -6,13 +6,10 @@ use super::{
     support::{branch_exists, git, git_flow, initialize, repository, repository_with_remote},
 };
 
-const PACKAGE_JSON: &str =
-    "{\n  \"name\": \"example\",\n  \"version\": \"0.1.0\",\n  \"private\": true\n}\n";
+const PACKAGE_JSON: &str = "{\n  \"name\": \"example\",\n  \"version\": \"0.1.0\",\n  \"private\": true\n}\n";
 
 fn current_branch(directory: &Path) -> String {
-    String::from_utf8_lossy(&git(directory, &["branch", "--show-current"]).stdout)
-        .trim()
-        .to_owned()
+    String::from_utf8_lossy(&git(directory, &["branch", "--show-current"]).stdout).trim().to_owned()
 }
 
 fn git_show(directory: &Path, spec: &str) -> String {
@@ -56,12 +53,8 @@ fn ships_patch_release_end_to_end() {
 
     assert!(!branch_exists(directory.path(), "release/0.1.1"));
     assert_eq!(current_branch(directory.path()), "develop");
-    assert_eq!(
-        branch_tip(directory.path(), "main"),
-        branch_tip(directory.path(), "develop")
-    );
-    let expected =
-        "{\n  \"name\": \"example\",\n  \"version\": \"0.1.1\",\n  \"private\": true\n}\n";
+    assert_eq!(branch_tip(directory.path(), "main"), branch_tip(directory.path(), "develop"));
+    let expected = "{\n  \"name\": \"example\",\n  \"version\": \"0.1.1\",\n  \"private\": true\n}\n";
     assert_eq!(git_show(directory.path(), "main:package.json"), expected);
     assert_eq!(git_show(directory.path(), "develop:package.json"), expected);
     assert!(tag_exists(directory.path(), "0.1.1"));
@@ -82,18 +75,11 @@ fn ships_explicit_version_without_manifest_changes() {
     git(directory.path(), &["checkout", "develop"]);
 
     let shipped = git_flow(directory.path(), &["release", "ship", "1.2.3"]);
-    assert!(
-        shipped.status.success(),
-        "release ship failed: {}",
-        output_text(&shipped)
-    );
+    assert!(shipped.status.success(), "release ship failed: {}", output_text(&shipped));
 
     assert!(!branch_exists(directory.path(), "release/1.2.3"));
     assert_eq!(current_branch(directory.path()), "develop");
-    assert_eq!(
-        branch_tip(directory.path(), "main"),
-        branch_tip(directory.path(), "develop")
-    );
+    assert_eq!(branch_tip(directory.path(), "main"), branch_tip(directory.path(), "develop"));
     assert!(tag_exists(directory.path(), "1.2.3"));
     assert!(tag_is_annotated(directory.path(), "1.2.3"));
     assert!(!tag_message(directory.path(), "1.2.3").is_empty());
@@ -112,11 +98,7 @@ fn infers_bump_version_from_release_tag_history() {
     git(directory.path(), &["tag", "v1.4.2"]);
 
     let shipped = git_flow(directory.path(), &["release", "ship", "--minor"]);
-    assert!(
-        shipped.status.success(),
-        "release ship failed: {}",
-        output_text(&shipped)
-    );
+    assert!(shipped.status.success(), "release ship failed: {}", output_text(&shipped));
 
     assert!(!branch_exists(directory.path(), "release/1.5.0"));
     assert_eq!(current_branch(directory.path()), "develop");
@@ -135,18 +117,11 @@ fn requires_exactly_one_version_choice() {
         vec!["release", "ship", "1.0.0", "--patch"],
     ] {
         let shipped = git_flow(directory.path(), &args);
-        assert!(
-            !shipped.status.success(),
-            "expected failure for {args:?}: {}",
-            output_text(&shipped)
-        );
+        assert!(!shipped.status.success(), "expected failure for {args:?}: {}", output_text(&shipped));
         assert_eq!(current_branch(directory.path()), "develop");
         assert!(!branch_exists(directory.path(), "release/0.1.1"));
         assert!(!tag_exists(directory.path(), "0.1.1"));
-        assert_eq!(
-            fs::read_to_string(directory.path().join("package.json")).unwrap(),
-            PACKAGE_JSON
-        );
+        assert_eq!(fs::read_to_string(directory.path().join("package.json")).unwrap(), PACKAGE_JSON);
     }
 }
 
@@ -161,17 +136,11 @@ fn refuses_dirty_tree_before_mutating() {
     let shipped = git_flow(directory.path(), &["release", "ship", "--patch"]);
     let output = output_text(&shipped);
     assert!(!shipped.status.success());
-    assert!(
-        output.contains("the working tree must be clean before starting a release"),
-        "unexpected error: {output}"
-    );
+    assert!(output.contains("the working tree must be clean before starting a release"), "unexpected error: {output}");
     assert_eq!(current_branch(directory.path()), "develop");
     assert!(!branch_exists(directory.path(), "release/0.1.1"));
     assert!(!tag_exists(directory.path(), "0.1.1"));
-    assert_eq!(
-        fs::read_to_string(directory.path().join("package.json")).unwrap(),
-        PACKAGE_JSON
-    );
+    assert_eq!(fs::read_to_string(directory.path().join("package.json")).unwrap(), PACKAGE_JSON);
 }
 
 // A ship must start from the configured release start point branch. Running it
@@ -212,10 +181,7 @@ fn refuses_existing_release_tag_before_mutating() {
     );
     assert_eq!(current_branch(directory.path()), "develop");
     assert!(!branch_exists(directory.path(), "release/0.1.1"));
-    assert_eq!(
-        fs::read_to_string(directory.path().join("package.json")).unwrap(),
-        PACKAGE_JSON
-    );
+    assert_eq!(fs::read_to_string(directory.path().join("package.json")).unwrap(), PACKAGE_JSON);
 }
 
 // Without the opt-in --push flag, a ship remains local: neither the updated
@@ -225,11 +191,7 @@ fn does_not_push_by_default() {
     let (directory, _remote) = setup_package_repo_with_remote();
 
     let shipped = git_flow(directory.path(), &["release", "ship", "--patch"]);
-    assert!(
-        shipped.status.success(),
-        "release ship failed: {}",
-        output_text(&shipped)
-    );
+    assert!(shipped.status.success(), "release ship failed: {}", output_text(&shipped));
 
     assert!(!branch_matches_remote(directory.path(), "main"));
     assert!(!branch_matches_remote(directory.path(), "develop"));
@@ -245,11 +207,7 @@ fn pushes_branches_and_tag_when_requested() {
     let (directory, _remote) = setup_package_repo_with_remote();
 
     let shipped = git_flow(directory.path(), &["release", "ship", "--patch", "--push"]);
-    assert!(
-        shipped.status.success(),
-        "release ship failed: {}",
-        output_text(&shipped)
-    );
+    assert!(shipped.status.success(), "release ship failed: {}", output_text(&shipped));
 
     assert!(branch_matches_remote(directory.path(), "main"));
     assert!(branch_matches_remote(directory.path(), "develop"));
@@ -268,39 +226,20 @@ fn excludes_manifests_and_runs_update_command() {
     let directory = setup_package_repo();
     let root = directory.path();
     fs::create_dir_all(root.join("nested")).expect("create nested directory");
-    fs::write(
-        root.join("nested/package.json"),
-        "{\n  \"name\": \"nested\",\n  \"version\": \"9.9.9\"\n}\n",
-    )
-    .expect("write nested manifest");
+    fs::write(root.join("nested/package.json"), "{\n  \"name\": \"nested\",\n  \"version\": \"9.9.9\"\n}\n")
+        .expect("write nested manifest");
     fs::create_dir_all(root.join("scripts")).expect("create scripts directory");
     let updater = root.join("scripts/update-version");
     fs::write(&updater, "#!/bin/sh\nprintf '%s' \"$1\" > CUSTOM_VERSION\n").expect("write updater");
-    fs::set_permissions(&updater, fs::Permissions::from_mode(0o755))
-        .expect("make updater executable");
+    fs::set_permissions(&updater, fs::Permissions::from_mode(0o755)).expect("make updater executable");
     git(root, &["add", "."]);
-    git(
-        root,
-        &["commit", "-m", "chore: add nested package and updater"],
-    );
+    git(root, &["commit", "-m", "chore: add nested package and updater"]);
 
     let shipped = git_flow(
         root,
-        &[
-            "release",
-            "ship",
-            "2.0.0",
-            "--exclude",
-            "nested/package.json",
-            "--update-command",
-            "scripts/update-version",
-        ],
+        &["release", "ship", "2.0.0", "--exclude", "nested/package.json", "--update-command", "scripts/update-version"],
     );
-    assert!(
-        shipped.status.success(),
-        "release ship failed: {}",
-        output_text(&shipped)
-    );
+    assert!(shipped.status.success(), "release ship failed: {}", output_text(&shipped));
 
     assert!(git_show(root, "main:package.json").contains("\"version\": \"2.0.0\""));
     assert!(git_show(root, "main:nested/package.json").contains("\"version\": \"9.9.9\""));

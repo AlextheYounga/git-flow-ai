@@ -1,4 +1,5 @@
 use clap::{Arg, ArgMatches, Command};
+use std::collections;
 
 use crate::{
     config::{self, BranchConfig, Config},
@@ -7,8 +8,8 @@ use crate::{
 };
 
 use super::common::{
-    bool_arg, load_config_for_edit, persist_config, shared_arg, shared_config_path, strategy_arg,
-    validate_branch_name, validate_strategy,
+    bool_arg, load_config_for_edit, persist_config, shared_arg, shared_config_path, strategy_arg, validate_branch_name,
+    validate_strategy,
 };
 
 pub(super) fn command() -> Command {
@@ -30,11 +31,7 @@ pub(super) fn command() -> Command {
                 .arg(Arg::new("name").required(true))
                 .arg(Arg::new("parent").required(true))
                 .arg(Arg::new("prefix").long("prefix").value_name("PREFIX"))
-                .arg(
-                    Arg::new("starting-point")
-                        .long("starting-point")
-                        .value_name("BRANCH"),
-                )
+                .arg(Arg::new("starting-point").long("starting-point").value_name("BRANCH"))
                 .arg(strategy_arg("upstream-strategy"))
                 .arg(strategy_arg("downstream-strategy"))
                 .arg(bool_arg("tag", "Create tags on finish"))
@@ -48,33 +45,20 @@ pub(super) fn run(matches: &ArgMatches) -> Result<(), FlowError> {
         Some(("topic", arguments)) => add_topic(arguments),
         None => {
             let mut command = command();
-            command
-                .print_help()
-                .map_err(|error| FlowError::git("print config add help", error.to_string()))?;
+            command.print_help().map_err(|error| FlowError::git("print config add help", error.to_string()))?;
             println!();
             Ok(())
         }
-        Some((name, _)) => Err(FlowError::InvalidInput(format!(
-            "unregistered config add type: {name}"
-        ))),
+        Some((name, _)) => Err(FlowError::InvalidInput(format!("unregistered config add type: {name}"))),
     }
 }
 
 fn add_base(matches: &ArgMatches) -> Result<(), FlowError> {
     let name = positional(matches, "name");
-    let parent = matches
-        .get_one::<String>("parent")
-        .map_or("", String::as_str);
-    let upstream = matches
-        .get_one::<String>("upstream-strategy")
-        .map_or("", String::as_str);
-    let downstream = matches
-        .get_one::<String>("downstream-strategy")
-        .map_or("", String::as_str);
-    let auto_update = matches
-        .get_one::<bool>("auto-update")
-        .copied()
-        .unwrap_or(false);
+    let parent = matches.get_one::<String>("parent").map_or("", String::as_str);
+    let upstream = matches.get_one::<String>("upstream-strategy").map_or("", String::as_str);
+    let downstream = matches.get_one::<String>("downstream-strategy").map_or("", String::as_str);
+    let auto_update = matches.get_one::<bool>("auto-update").copied().unwrap_or(false);
     let shared = matches.get_flag("shared");
     let (directory, repo, mut config) = load_config_for_edit(shared)?;
 
@@ -85,10 +69,7 @@ fn add_base(matches: &ArgMatches) -> Result<(), FlowError> {
     let parent = if parent.is_empty() {
         String::new()
     } else {
-        config
-            .resolve_branch_name(parent)
-            .ok_or_else(|| FlowError::BranchNotFound(parent.to_owned()))?
-            .to_owned()
+        config.resolve_branch_name(parent).ok_or_else(|| FlowError::BranchNotFound(parent.to_owned()))?.to_owned()
     };
     if has_cycle(&config, name, &parent) {
         return Err(FlowError::CircularDependency(name.to_owned()));
@@ -109,13 +90,9 @@ fn add_base(matches: &ArgMatches) -> Result<(), FlowError> {
             ..BranchConfig::default()
         },
     );
-    persist_config(&directory, &repo, &config, shared)
-        .map_err(|error| FlowError::git("save configuration", error))?;
+    persist_config(&directory, &repo, &config, shared).map_err(|error| FlowError::git("save configuration", error))?;
 
-    if !repo
-        .branch_exists(name)
-        .map_err(|error| FlowError::git("check whether branch exists", error))?
-    {
+    if !repo.branch_exists(name).map_err(|error| FlowError::git("check whether branch exists", error))? {
         if let Err(error) = repo.create_branch(name, &parent) {
             let section = format!("gitflow.branch.{name}");
             let rollback = if shared {
@@ -142,18 +119,10 @@ fn add_base(matches: &ArgMatches) -> Result<(), FlowError> {
 fn add_topic(matches: &ArgMatches) -> Result<(), FlowError> {
     let name = positional(matches, "name");
     let parent_name = positional(matches, "parent");
-    let prefix = matches
-        .get_one::<String>("prefix")
-        .map_or("", String::as_str);
-    let starting_point = matches
-        .get_one::<String>("starting-point")
-        .map_or("", String::as_str);
-    let upstream = matches
-        .get_one::<String>("upstream-strategy")
-        .map_or("", String::as_str);
-    let downstream = matches
-        .get_one::<String>("downstream-strategy")
-        .map_or("", String::as_str);
+    let prefix = matches.get_one::<String>("prefix").map_or("", String::as_str);
+    let starting_point = matches.get_one::<String>("starting-point").map_or("", String::as_str);
+    let upstream = matches.get_one::<String>("upstream-strategy").map_or("", String::as_str);
+    let downstream = matches.get_one::<String>("downstream-strategy").map_or("", String::as_str);
     let tag = matches.get_one::<bool>("tag").copied().unwrap_or(false);
     let shared = matches.get_flag("shared");
     let (directory, repo, mut config) = load_config_for_edit(shared)?;
@@ -174,11 +143,7 @@ fn add_topic(matches: &ArgMatches) -> Result<(), FlowError> {
             .ok_or_else(|| FlowError::BranchNotFound(starting_point.to_owned()))?
             .to_owned()
     };
-    let prefix = if prefix.is_empty() {
-        format!("{name}/")
-    } else {
-        prefix.to_owned()
-    };
+    let prefix = if prefix.is_empty() { format!("{name}/") } else { prefix.to_owned() };
     let upstream = default_strategy(upstream);
     let downstream = default_strategy(downstream);
     validate_strategy(upstream)?;
@@ -197,8 +162,7 @@ fn add_topic(matches: &ArgMatches) -> Result<(), FlowError> {
             ..BranchConfig::default()
         },
     );
-    persist_config(&directory, &repo, &config, shared)
-        .map_err(|error| FlowError::git("save configuration", error))?;
+    persist_config(&directory, &repo, &config, shared).map_err(|error| FlowError::git("save configuration", error))?;
     println!("✓ Added topic branch type: {name}");
     Ok(())
 }
@@ -208,15 +172,11 @@ fn positional<'a>(matches: &'a ArgMatches, name: &str) -> &'a str {
 }
 
 fn default_strategy(strategy: &str) -> &str {
-    if strategy.is_empty() {
-        "merge"
-    } else {
-        strategy
-    }
+    if strategy.is_empty() { "merge" } else { strategy }
 }
 
 fn has_cycle(config: &Config, name: &str, parent: &str) -> bool {
-    let mut visited = std::collections::BTreeSet::new();
+    let mut visited = collections::BTreeSet::new();
     let mut current = parent;
     while !current.is_empty() {
         if current == name || !visited.insert(current.to_owned()) {

@@ -1,4 +1,5 @@
 use clap::{Arg, ArgMatches, Command};
+use std::env;
 
 use crate::{
     config,
@@ -18,13 +19,7 @@ pub(super) fn shorthand_command() -> Command {
 fn build_command(about: String, include_old_name: bool) -> Command {
     let command = Command::new("rename").about(about);
     let command = if include_old_name {
-        command.arg(
-            Arg::new("old-name")
-                .index(1)
-                .required(true)
-                .value_name("OLD_NAME")
-                .help("Current branch name"),
-        )
+        command.arg(Arg::new("old-name").index(1).required(true).value_name("OLD_NAME").help("Current branch name"))
     } else {
         command
     };
@@ -46,17 +41,14 @@ pub(super) fn run_shorthand(matches: &ArgMatches) -> Result<(), FlowError> {
 }
 
 fn run_with_branch_type(branch_type: Option<&str>, matches: &ArgMatches) -> Result<(), FlowError> {
-    let directory = std::env::current_dir()
-        .map_err(|error| FlowError::git("determine current directory", error.to_string()))?;
+    let directory =
+        env::current_dir().map_err(|error| FlowError::git("determine current directory", error.to_string()))?;
     let repo = Repo::open(&directory).map_err(|error| FlowError::git("open repository", error))?;
-    if !config::is_initialized(&directory)
-        .map_err(|error| FlowError::git("check if git-flow is initialized", error))?
-    {
+    if !config::is_initialized(&directory).map_err(|error| FlowError::git("check if git-flow is initialized", error))? {
         return Err(FlowError::NotInitialized);
     }
 
-    let config = config::load_config(&directory)
-        .map_err(|error| FlowError::git("load configuration", error))?;
+    let config = config::load_config(&directory).map_err(|error| FlowError::git("load configuration", error))?;
     let is_shorthand = branch_type.is_none();
     let branch_type = match branch_type {
         Some(branch_type) => branch_type.to_owned(),
@@ -79,46 +71,30 @@ fn run_with_branch_type(branch_type: Option<&str>, matches: &ArgMatches) -> Resu
     };
     let old_name = match current_branch.as_deref() {
         Some(branch) => branch.strip_prefix(&branch_config.prefix).ok_or_else(|| {
-            FlowError::InvalidInput(format!(
-                "current branch '{branch}' is not a {branch_type} branch"
-            ))
+            FlowError::InvalidInput(format!("current branch '{branch}' is not a {branch_type} branch"))
         })?,
         None => matches
             .get_one::<String>("old-name")
-            .expect("required by the typed command"),
+            .ok_or_else(|| FlowError::InvalidCommandArgument("required old-name argument".to_owned()))?,
     };
     let new_name = matches
         .get_one::<String>("new-name")
-        .expect("required by the command");
+        .ok_or_else(|| FlowError::InvalidCommandArgument("required new-name argument".to_owned()))?;
     let old_branch = format!("{}{old_name}", branch_config.prefix);
     let new_branch = format!("{}{new_name}", branch_config.prefix);
 
-    if !repo
-        .branch_exists(&old_branch)
-        .map_err(|error| FlowError::git("check source branch", error))?
-    {
+    if !repo.branch_exists(&old_branch).map_err(|error| FlowError::git("check source branch", error))? {
         return Err(FlowError::BranchNotFound(old_branch));
     }
-    if repo
-        .branch_exists(&new_branch)
-        .map_err(|error| FlowError::git("check destination branch", error))?
-    {
-        return Err(FlowError::git(
-            "rename branch",
-            format!("branch '{new_branch}' already exists"),
-        ));
+    if repo.branch_exists(&new_branch).map_err(|error| FlowError::git("check destination branch", error))? {
+        return Err(FlowError::git("rename branch", format!("branch '{new_branch}' already exists")));
     }
 
     let note_anchor = repo
         .note_anchor(&old_branch, &branch_config.parent)
         .map_err(|error| FlowError::git("find branch note anchor", error))?;
     repo.rename_branch(&old_branch, &new_branch)
-        .map_err(|error| {
-            FlowError::git(
-                format!("rename branch '{old_branch}' to '{new_branch}'"),
-                error,
-            )
-        })?;
+        .map_err(|error| FlowError::git(format!("rename branch '{old_branch}' to '{new_branch}'"), error))?;
     let old_marker = worktree::marker_key(&old_branch);
     let new_marker = worktree::marker_key(&new_branch);
     if let Err(error) = git::move_config_local(&directory, &old_marker, &new_marker) {

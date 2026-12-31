@@ -1,3 +1,4 @@
+use std::ffi;
 use std::{ffi::OsString, path::Path, process::Command};
 
 use super::{Repo, output_detail};
@@ -43,16 +44,9 @@ impl Repo {
         self.run_success("commit squash merge", ["commit", "-m", message])
     }
 
-    pub fn squash_merge_allow_empty_with_message(
-        &self,
-        branch: &str,
-        message: &str,
-    ) -> Result<(), String> {
+    pub fn squash_merge_allow_empty_with_message(&self, branch: &str, message: &str) -> Result<(), String> {
         self.run_success("squash merge", ["merge", "--squash", branch])?;
-        self.run_success(
-            "commit squash merge",
-            ["commit", "--allow-empty", "-m", message],
-        )
+        self.run_success("commit squash merge", ["commit", "--allow-empty", "-m", message])
     }
 
     pub fn rebase_with_options(&self, parent: &str, preserve_merges: bool) -> Result<(), String> {
@@ -68,10 +62,7 @@ impl Repo {
         if output.status.success() {
             Ok(())
         } else {
-            Err(format!(
-                "fetch from remote '{remote}': {}",
-                output_detail(&output)
-            ))
+            Err(format!("fetch from remote '{remote}': {}", output_detail(&output)))
         }
     }
 
@@ -109,11 +100,7 @@ impl Repo {
         }
 
         let output = self.output(args)?;
-        if output.status.success() {
-            Ok(())
-        } else {
-            Err(output_detail(&output))
-        }
+        if output.status.success() { Ok(()) } else { Err(output_detail(&output)) }
     }
 
     pub fn has_unmerged_paths(&self) -> Result<bool, String> {
@@ -137,9 +124,7 @@ impl Repo {
     }
 
     pub fn has_git_operation_in_progress(&self) -> bool {
-        self.is_merge_in_progress()
-            || self.is_rebase_in_progress()
-            || self.is_squash_merge_in_progress()
+        self.is_merge_in_progress() || self.is_rebase_in_progress() || self.is_squash_merge_in_progress()
     }
 
     pub fn commit_merge(&self) -> Result<(), String> {
@@ -161,11 +146,7 @@ impl Repo {
             .current_dir(&self.work_tree)
             .output()
             .map_err(|error| format!("could not run git: {error}"))?;
-        if output.status.success() {
-            Ok(())
-        } else {
-            Err(format!("continue rebase: {}", output_detail(&output)))
-        }
+        if output.status.success() { Ok(()) } else { Err(format!("continue rebase: {}", output_detail(&output))) }
     }
 
     pub fn abort_merge(&self) -> Result<(), String> {
@@ -183,13 +164,9 @@ impl Repo {
     fn run_success<I, S>(&self, operation: &str, args: I) -> Result<(), String>
     where
         I: IntoIterator<Item = S>,
-        S: AsRef<std::ffi::OsStr>,
+        S: AsRef<ffi::OsStr>,
     {
         let output = self.output(args)?;
-        if output.status.success() {
-            Ok(())
-        } else {
-            Err(format!("{operation}: {}", output_detail(&output)))
-        }
+        if output.status.success() { Ok(()) } else { Err(format!("{operation}: {}", output_detail(&output))) }
     }
 }

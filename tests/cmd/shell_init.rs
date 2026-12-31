@@ -1,3 +1,8 @@
+use std::env;
+use std::fs;
+use std::io::Write;
+use std::iter;
+use std::path;
 use std::process::{Command, Stdio};
 
 use super::support::{git_flow, repository};
@@ -17,10 +22,7 @@ fn prints_navigation_wrappers_for_supported_shells() {
         assert!(generated.stderr.is_empty());
         let script = String::from_utf8_lossy(&generated.stdout);
         for required in ["GIT_FLOW_CD_FILE=", "mktemp", "rm -f"] {
-            assert!(
-                script.contains(required),
-                "{shell} wrapper is missing {required:?}"
-            );
+            assert!(script.contains(required), "{shell} wrapper is missing {required:?}");
         }
         assert!(
             !script.contains("export GIT_FLOW_CD_FILE"),
@@ -57,28 +59,15 @@ fn bash_script_parses_and_sources_in_posix_mode() {
         .stderr(Stdio::piped())
         .spawn()
         .expect("start bash syntax check");
-    std::io::Write::write_all(
-        syntax.stdin.as_mut().expect("open bash stdin"),
-        &generated.stdout,
-    )
-    .expect("send generated script to bash");
+    Write::write_all(syntax.stdin.as_mut().expect("open bash stdin"), &generated.stdout)
+        .expect("send generated script to bash");
     drop(syntax.stdin.take());
-    let syntax = syntax
-        .wait_with_output()
-        .expect("wait for bash syntax check");
-    assert!(
-        syntax.status.success(),
-        "bash rejected generated script: {}",
-        String::from_utf8_lossy(&syntax.stderr)
-    );
+    let syntax = syntax.wait_with_output().expect("wait for bash syntax check");
+    assert!(syntax.status.success(), "bash rejected generated script: {}", String::from_utf8_lossy(&syntax.stderr));
 
     let script = String::from_utf8_lossy(&generated.stdout);
     let sourced = Command::new("bash")
-        .args([
-            "--posix",
-            "-c",
-            &format!("{script}\nprintf 'SOURCED\\n'; type -t git"),
-        ])
+        .args(["--posix", "-c", &format!("{script}\nprintf 'SOURCED\\n'; type -t git")])
         .output()
         .expect("source generated script in POSIX mode");
     assert!(
@@ -103,21 +92,14 @@ fn bash_wrapper_navigates_without_leaking_a_destination_to_later_commands() {
     super::support::git(directory.path(), &["branch", "feature/example", "develop"]);
     super::support::git(
         directory.path(),
-        &[
-            "worktree",
-            "add",
-            destination.to_str().expect("UTF-8 worktree path"),
-            "feature/example",
-        ],
+        &["worktree", "add", destination.to_str().expect("UTF-8 worktree path"), "feature/example"],
     );
     let generated = git_flow(directory.path(), &["shell-init", "bash"]);
     assert!(generated.status.success());
-    let binary_directory = std::path::Path::new(env!("CARGO_BIN_EXE_git-flow"))
-        .parent()
-        .expect("git-flow binary directory");
-    let path = std::env::join_paths(std::iter::once(binary_directory.to_owned()).chain(
-        std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default()),
-    ))
+    let binary_directory = path::Path::new(env!("CARGO_BIN_EXE_git-flow")).parent().expect("git-flow binary directory");
+    let path = env::join_paths(
+        iter::once(binary_directory.to_owned()).chain(env::split_paths(&env::var_os("PATH").unwrap_or_default())),
+    )
     .expect("join executable search paths");
     let temp_directory = tempfile::tempdir().expect("create wrapper temp directory");
     let script = format!(
@@ -140,19 +122,11 @@ fn bash_wrapper_navigates_without_leaking_a_destination_to_later_commands() {
     );
     let stdout = String::from_utf8_lossy(&wrapped.stdout);
     let lines = stdout.lines().collect::<Vec<_>>();
-    assert_eq!(
-        lines.last().copied(),
-        Some(destination.to_str().expect("UTF-8 worktree path"))
-    );
+    assert_eq!(lines.last().copied(), Some(destination.to_str().expect("UTF-8 worktree path")));
     assert!(stdout.contains("Worktree for branch 'feature/example'"));
     assert!(stdout.contains("Feature branches:"));
     assert!(!stdout.contains("Tip:"));
-    assert_eq!(
-        std::fs::read_dir(temp_directory.path())
-            .expect("read wrapper temp directory")
-            .count(),
-        0
-    );
+    assert_eq!(fs::read_dir(temp_directory.path()).expect("read wrapper temp directory").count(), 0);
 }
 
 // An unsupported shell is rejected rather than silently printing an empty
@@ -163,8 +137,7 @@ fn rejects_an_unsupported_shell() {
     let generated = git_flow(directory.path(), &["shell-init", "tcsh"]);
     assert_eq!(generated.status.code(), Some(1));
     assert!(
-        String::from_utf8_lossy(&generated.stderr)
-            .contains("invalid argument \"tcsh\" for \"git-flow shell-init\"")
+        String::from_utf8_lossy(&generated.stderr).contains("invalid argument \"tcsh\" for \"git-flow shell-init\"")
     );
     assert!(generated.stdout.is_empty());
 }

@@ -1,35 +1,26 @@
-use super::support::{
-    branch_exists, config_value, git, git_flow, initialize, repository, repository_with_remote,
-};
+use super::support::{branch_exists, config_value, git, git_flow, initialize, repository, repository_with_remote};
+use std::fs;
+use std::path;
 
-fn start_feature(directory: &std::path::Path, name: &str) {
-    let start = git_flow(
-        directory,
-        &["feature", "start", name, "--no-fetch", "--no-note"],
-    );
-    assert!(
-        start.status.success(),
-        "feature start failed: {}",
-        String::from_utf8_lossy(&start.stderr)
-    );
+fn start_feature(directory: &path::Path, name: &str) {
+    let start = git_flow(directory, &["feature", "start", name, "--no-fetch", "--no-note"]);
+    assert!(start.status.success(), "feature start failed: {}", String::from_utf8_lossy(&start.stderr));
 }
 
-fn create_unmerged_commit(directory: &std::path::Path) {
-    std::fs::write(directory.join("unmerged.txt"), "feature change").expect("write feature change");
+fn create_unmerged_commit(directory: &path::Path) {
+    fs::write(directory.join("unmerged.txt"), "feature change").expect("write feature change");
     git(directory, &["add", "unmerged.txt"]);
     git(directory, &["commit", "-m", "Add unmerged feature change"]);
 }
 
-fn publish_feature(directory: &std::path::Path, name: &str) {
+fn publish_feature(directory: &path::Path, name: &str) {
     let branch = format!("feature/{name}");
     git(directory, &["push", "-u", "origin", &branch]);
 }
 
-fn remote_branch_exists(directory: &std::path::Path, remote: &str, branch: &str) -> bool {
+fn remote_branch_exists(directory: &path::Path, remote: &str, branch: &str) -> bool {
     let reference = format!("refs/heads/{branch}");
-    !git(directory, &["ls-remote", "--heads", remote, &reference])
-        .stdout
-        .is_empty()
+    !git(directory, &["ls-remote", "--heads", remote, &reference]).stdout.is_empty()
 }
 
 // Git's mergedness rule protects unmerged work by default; an explicit force
@@ -58,17 +49,11 @@ fn switches_to_the_parent_when_deleting_the_current_branch() {
     initialize(directory.path());
     start_feature(directory.path(), "current");
 
-    let deleted = git_flow(
-        directory.path(),
-        &["feature", "delete", "--force", "current"],
-    );
+    let deleted = git_flow(directory.path(), &["feature", "delete", "--force", "current"]);
     assert!(deleted.status.success());
     assert!(!branch_exists(directory.path(), "feature/current"));
     assert_eq!(
-        String::from_utf8_lossy(
-            &git(directory.path(), &["rev-parse", "--abbrev-ref", "HEAD"]).stdout
-        )
-        .trim(),
+        String::from_utf8_lossy(&git(directory.path(), &["rev-parse", "--abbrev-ref", "HEAD"]).stdout).trim(),
         "develop"
     );
 }
@@ -83,8 +68,7 @@ fn reports_a_missing_topic_branch() {
     let deleted = git_flow(directory.path(), &["feature", "delete", "nonexistent"]);
     assert_eq!(deleted.status.code(), Some(5));
     assert!(
-        String::from_utf8_lossy(&deleted.stderr)
-            .contains("start point branch 'feature/nonexistent' does not exist")
+        String::from_utf8_lossy(&deleted.stderr).contains("start point branch 'feature/nonexistent' does not exist")
     );
     assert!(!branch_exists(directory.path(), "feature/nonexistent"));
 }
@@ -97,10 +81,7 @@ fn removes_the_recorded_base_after_deleting_a_branch() {
     initialize(directory.path());
     start_feature(directory.path(), "with-base");
     let key = "gitflow.branch.feature/with-base.base";
-    assert_eq!(
-        config_value(directory.path(), key).as_deref(),
-        Some("develop")
-    );
+    assert_eq!(config_value(directory.path(), key).as_deref(), Some("develop"));
     git(directory.path(), &["checkout", "develop"]);
 
     let deleted = git_flow(directory.path(), &["feature", "delete", "with-base"]);
@@ -115,22 +96,11 @@ fn cleans_up_a_missing_base_key_without_warning() {
     let directory = repository();
     initialize(directory.path());
     start_feature(directory.path(), "missing-base");
-    git(
-        directory.path(),
-        &[
-            "config",
-            "--local",
-            "--unset",
-            "gitflow.branch.feature/missing-base.base",
-        ],
-    );
+    git(directory.path(), &["config", "--local", "--unset", "gitflow.branch.feature/missing-base.base"]);
 
     let deleted = git_flow(directory.path(), &["feature", "delete", "missing-base"]);
     assert!(deleted.status.success());
-    assert!(
-        !String::from_utf8_lossy(&deleted.stderr)
-            .contains("Warning: Failed to clean up base config")
-    );
+    assert!(!String::from_utf8_lossy(&deleted.stderr).contains("Warning: Failed to clean up base config"));
     assert!(!branch_exists(directory.path(), "feature/missing-base"));
 }
 
@@ -142,22 +112,14 @@ fn warns_when_base_cleanup_encounters_multiple_values() {
     initialize(directory.path());
     start_feature(directory.path(), "multi-base");
     let key = "gitflow.branch.feature/multi-base.base";
-    git(
-        directory.path(),
-        &["config", "--local", "--add", key, "other-base"],
-    );
+    git(directory.path(), &["config", "--local", "--add", key, "other-base"]);
 
     let deleted = git_flow(directory.path(), &["feature", "delete", "multi-base"]);
     assert!(deleted.status.success());
-    assert!(
-        String::from_utf8_lossy(&deleted.stderr)
-            .contains("Warning: Failed to clean up base config")
-    );
+    assert!(String::from_utf8_lossy(&deleted.stderr).contains("Warning: Failed to clean up base config"));
     assert!(!branch_exists(directory.path(), "feature/multi-base"));
     assert_eq!(
-        String::from_utf8_lossy(
-            &git(directory.path(), &["config", "--local", "--get-all", key]).stdout
-        ),
+        String::from_utf8_lossy(&git(directory.path(), &["config", "--local", "--get-all", key]).stdout),
         "develop\nother-base\n"
     );
 }
@@ -170,17 +132,10 @@ fn deletes_the_remote_branch_when_requested() {
     start_feature(directory.path(), "remote");
     publish_feature(directory.path(), "remote");
 
-    let deleted = git_flow(
-        directory.path(),
-        &["feature", "delete", "remote", "--remote"],
-    );
+    let deleted = git_flow(directory.path(), &["feature", "delete", "remote", "--remote"]);
     assert!(deleted.status.success());
     assert!(!branch_exists(directory.path(), "feature/remote"));
-    assert!(!remote_branch_exists(
-        directory.path(),
-        "origin",
-        "feature/remote"
-    ));
+    assert!(!remote_branch_exists(directory.path(), "origin", "feature/remote"));
 }
 
 // The deleteRemote config key selects the remote cleanup default, while an
@@ -188,37 +143,20 @@ fn deletes_the_remote_branch_when_requested() {
 #[test]
 fn honors_remote_deletion_configuration_and_cli_override() {
     let (enabled, _enabled_remote) = repository_with_remote("origin");
-    git(
-        enabled.path(),
-        &["config", "gitflow.branch.feature.deleteRemote", "true"],
-    );
+    git(enabled.path(), &["config", "gitflow.branch.feature.deleteRemote", "true"]);
     start_feature(enabled.path(), "configured");
     publish_feature(enabled.path(), "configured");
     let deleted = git_flow(enabled.path(), &["feature", "delete", "configured"]);
     assert!(deleted.status.success());
-    assert!(!remote_branch_exists(
-        enabled.path(),
-        "origin",
-        "feature/configured"
-    ));
+    assert!(!remote_branch_exists(enabled.path(), "origin", "feature/configured"));
 
     let (overridden, _overridden_remote) = repository_with_remote("origin");
-    git(
-        overridden.path(),
-        &["config", "gitflow.branch.feature.deleteRemote", "true"],
-    );
+    git(overridden.path(), &["config", "gitflow.branch.feature.deleteRemote", "true"]);
     start_feature(overridden.path(), "keep-remote");
     publish_feature(overridden.path(), "keep-remote");
-    let deleted = git_flow(
-        overridden.path(),
-        &["feature", "delete", "keep-remote", "--no-remote"],
-    );
+    let deleted = git_flow(overridden.path(), &["feature", "delete", "keep-remote", "--no-remote"]);
     assert!(deleted.status.success());
-    assert!(remote_branch_exists(
-        overridden.path(),
-        "origin",
-        "feature/keep-remote"
-    ));
+    assert!(remote_branch_exists(overridden.path(), "origin", "feature/keep-remote"));
 }
 
 // Without a flag or config override, delete is local-only and leaves the
@@ -232,11 +170,7 @@ fn keeps_the_remote_branch_by_default() {
     let deleted = git_flow(directory.path(), &["feature", "delete", "local-only"]);
     assert!(deleted.status.success());
     assert!(!branch_exists(directory.path(), "feature/local-only"));
-    assert!(remote_branch_exists(
-        directory.path(),
-        "origin",
-        "feature/local-only"
-    ));
+    assert!(remote_branch_exists(directory.path(), "origin", "feature/local-only"));
 }
 
 // A nonstandard configured remote must receive branch deletion just like
@@ -246,21 +180,11 @@ fn deletes_from_the_configured_custom_remote() {
     let (directory, _remote) = repository_with_remote("upstream");
     git(directory.path(), &["config", "gitflow.origin", "upstream"]);
     start_feature(directory.path(), "custom-remote");
-    git(
-        directory.path(),
-        &["push", "-u", "upstream", "feature/custom-remote"],
-    );
+    git(directory.path(), &["push", "-u", "upstream", "feature/custom-remote"]);
 
-    let deleted = git_flow(
-        directory.path(),
-        &["feature", "delete", "custom-remote", "--remote"],
-    );
+    let deleted = git_flow(directory.path(), &["feature", "delete", "custom-remote", "--remote"]);
     assert!(deleted.status.success());
-    assert!(!remote_branch_exists(
-        directory.path(),
-        "upstream",
-        "feature/custom-remote"
-    ));
+    assert!(!remote_branch_exists(directory.path(), "upstream", "feature/custom-remote"));
 }
 
 // A requested remote deletion validates the configured remote before
@@ -271,10 +195,7 @@ fn refuses_remote_deletion_without_a_configured_remote() {
     initialize(directory.path());
     start_feature(directory.path(), "no-remote");
 
-    let deleted = git_flow(
-        directory.path(),
-        &["feature", "delete", "no-remote", "--remote"],
-    );
+    let deleted = git_flow(directory.path(), &["feature", "delete", "no-remote", "--remote"]);
     assert_eq!(deleted.status.code(), Some(3));
     assert!(
         String::from_utf8_lossy(&deleted.stderr)
@@ -289,17 +210,11 @@ fn refuses_remote_deletion_without_a_configured_remote() {
 fn no_force_overrides_the_configured_force_default() {
     let directory = repository();
     initialize(directory.path());
-    git(
-        directory.path(),
-        &["config", "gitflow.feature.delete.force", "true"],
-    );
+    git(directory.path(), &["config", "gitflow.feature.delete.force", "true"]);
     start_feature(directory.path(), "protected");
     create_unmerged_commit(directory.path());
 
-    let deleted = git_flow(
-        directory.path(),
-        &["feature", "delete", "protected", "--no-force"],
-    );
+    let deleted = git_flow(directory.path(), &["feature", "delete", "protected", "--no-force"]);
     assert!(!deleted.status.success());
     assert!(branch_exists(directory.path(), "feature/protected"));
 }
@@ -310,10 +225,7 @@ fn no_force_overrides_the_configured_force_default() {
 fn uses_the_configured_force_default() {
     let directory = repository();
     initialize(directory.path());
-    git(
-        directory.path(),
-        &["config", "gitflow.feature.delete.force", "true"],
-    );
+    git(directory.path(), &["config", "gitflow.feature.delete.force", "true"]);
     start_feature(directory.path(), "forced");
     create_unmerged_commit(directory.path());
 
@@ -327,17 +239,11 @@ fn uses_the_configured_force_default() {
 #[test]
 fn fetches_when_requested_even_if_configured_off() {
     let (directory, _remote) = repository_with_remote("origin");
-    git(
-        directory.path(),
-        &["config", "gitflow.feature.delete.fetch", "false"],
-    );
+    git(directory.path(), &["config", "gitflow.feature.delete.fetch", "false"]);
     start_feature(directory.path(), "fetch-explicit");
     assert!(!directory.path().join(".git/FETCH_HEAD").exists());
 
-    let deleted = git_flow(
-        directory.path(),
-        &["feature", "delete", "fetch-explicit", "--fetch"],
-    );
+    let deleted = git_flow(directory.path(), &["feature", "delete", "fetch-explicit", "--fetch"]);
     assert!(deleted.status.success());
     assert!(directory.path().join(".git/FETCH_HEAD").exists());
 }
@@ -347,17 +253,11 @@ fn fetches_when_requested_even_if_configured_off() {
 #[test]
 fn skips_fetch_when_explicitly_disabled() {
     let (directory, _remote) = repository_with_remote("origin");
-    git(
-        directory.path(),
-        &["config", "gitflow.feature.delete.fetch", "true"],
-    );
+    git(directory.path(), &["config", "gitflow.feature.delete.fetch", "true"]);
     start_feature(directory.path(), "fetch-disabled");
     assert!(!directory.path().join(".git/FETCH_HEAD").exists());
 
-    let deleted = git_flow(
-        directory.path(),
-        &["feature", "delete", "fetch-disabled", "--no-fetch"],
-    );
+    let deleted = git_flow(directory.path(), &["feature", "delete", "fetch-disabled", "--no-fetch"]);
     assert!(deleted.status.success());
     assert!(!directory.path().join(".git/FETCH_HEAD").exists());
 }

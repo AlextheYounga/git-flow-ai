@@ -1,3 +1,4 @@
+use std::env;
 mod options;
 
 use crate::{
@@ -14,18 +15,8 @@ use self::options::{note_template, resolve_worktree_overrides};
 pub(super) fn command(branch_type: &str) -> Command {
     Command::new("start")
         .about(format!("Start a new {branch_type} branch"))
-        .arg(
-            Arg::new("name")
-                .index(1)
-                .value_name("NAME")
-                .help("Name of the new branch"),
-        )
-        .arg(
-            Arg::new("base")
-                .index(2)
-                .value_name("BASE")
-                .help("Branch, tag, or commit to start from"),
-        )
+        .arg(Arg::new("name").index(1).value_name("NAME").help("Name of the new branch"))
+        .arg(Arg::new("base").index(2).value_name("BASE").help("Branch, tag, or commit to start from"))
         .arg(
             Arg::new("fetch")
                 .long("fetch")
@@ -33,12 +24,7 @@ pub(super) fn command(branch_type: &str) -> Command {
                 .conflicts_with("no-fetch")
                 .help("Fetch from the configured remote before starting"),
         )
-        .arg(
-            Arg::new("no-fetch")
-                .long("no-fetch")
-                .action(ArgAction::SetTrue)
-                .help("Do not fetch before starting"),
-        )
+        .arg(Arg::new("no-fetch").long("no-fetch").action(ArgAction::SetTrue).help("Do not fetch before starting"))
         .arg(
             Arg::new("note")
                 .long("note")
@@ -118,10 +104,7 @@ pub(super) struct StartedBranch {
 pub(super) fn run(branch_type: &str, matches: &ArgMatches) -> Result<(), FlowError> {
     let (worktree, worktree_path) = resolve_worktree_overrides(matches);
     let request = StartRequest {
-        name: matches
-            .get_one::<String>("name")
-            .cloned()
-            .unwrap_or_default(),
+        name: matches.get_one::<String>("name").cloned().unwrap_or_default(),
         base: matches.get_one::<String>("base").cloned(),
         fetch: if matches.get_flag("fetch") {
             Some(true)
@@ -130,11 +113,7 @@ pub(super) fn run(branch_type: &str, matches: &ArgMatches) -> Result<(), FlowErr
         } else {
             None
         },
-        note: if matches.get_flag("no-note") {
-            Some(false)
-        } else {
-            matches.get_one::<bool>("note").copied()
-        },
+        note: if matches.get_flag("no-note") { Some(false) } else { matches.get_one::<bool>("note").copied() },
         worktree,
         worktree_path,
         no_cd: matches.get_flag("no-cd"),
@@ -143,12 +122,9 @@ pub(super) fn run(branch_type: &str, matches: &ArgMatches) -> Result<(), FlowErr
     run_with_request(branch_type, request).map(|_| ())
 }
 
-pub(super) fn run_with_request(
-    branch_type: &str,
-    request: StartRequest,
-) -> Result<StartedBranch, FlowError> {
-    let directory = std::env::current_dir()
-        .map_err(|error| FlowError::git("determine current directory", error.to_string()))?;
+pub(super) fn run_with_request(branch_type: &str, request: StartRequest) -> Result<StartedBranch, FlowError> {
+    let directory =
+        env::current_dir().map_err(|error| FlowError::git("determine current directory", error.to_string()))?;
     let repo = Repo::open(&directory).map_err(|error| FlowError::git("open repository", error))?;
     let initialized = config::is_initialized(&directory)
         .map_err(|error| FlowError::git("check if git-flow is initialized", error))?;
@@ -166,13 +142,10 @@ pub(super) fn run_with_request(
         }
     }
     if name.is_empty() {
-        return Err(FlowError::InvalidInput(
-            "branch name cannot be empty".to_owned(),
-        ));
+        return Err(FlowError::InvalidInput("branch name cannot be empty".to_owned()));
     }
 
-    let config = config::load_config(&directory)
-        .map_err(|error| FlowError::git("load configuration", error))?;
+    let config = config::load_config(&directory).map_err(|error| FlowError::git("load configuration", error))?;
     let branch_config = config
         .branches
         .get(branch_type)
@@ -187,52 +160,29 @@ pub(super) fn run_with_request(
     if let Some(note) = request.note {
         create_note = note;
     }
-    let note_template = if create_note {
-        note_template(&repo)?
-    } else {
-        None
-    };
+    let note_template = if create_note { note_template(&repo)? } else { None };
 
     let full_branch_name = format!("{}{name}", branch_config.prefix);
     let create_worktree = request.worktree.unwrap_or(branch_config.worktree);
     let worktree_path = request.worktree_path;
     if create_worktree {
-        if !repo
-            .has_commits()
-            .map_err(|error| FlowError::git("check for commits", error))?
-        {
+        if !repo.has_commits().map_err(|error| FlowError::git("check for commits", error))? {
             return Err(FlowError::InvalidInput(
                 "cannot create a worktree in a repository with no commits; commit first, then start the branch"
                     .to_owned(),
             ));
         }
-        let target = worktree::resolve_target(
-            &directory,
-            &config,
-            &repo,
-            &full_branch_name,
-            &worktree_path,
-        )
-        .map_err(|error| FlowError::git("compute worktree path", error))?;
-        if worktree::target_is_occupied(&target)
-            .map_err(|error| FlowError::git("inspect target path", error))?
-        {
-            return Err(FlowError::WorktreePathOccupied(
-                target.display().to_string(),
-            ));
+        let target = worktree::resolve_target(&directory, &config, &repo, &full_branch_name, &worktree_path)
+            .map_err(|error| FlowError::git("compute worktree path", error))?;
+        if worktree::target_is_occupied(&target).map_err(|error| FlowError::git("inspect target path", error))? {
+            return Err(FlowError::WorktreePathOccupied(target.display().to_string()));
         }
     }
 
-    let configured_start_point = if branch_config.start_point.is_empty() {
-        &branch_config.parent
-    } else {
-        &branch_config.start_point
-    };
-    let start_point = request
-        .base
-        .as_deref()
-        .filter(|base| !base.is_empty())
-        .map_or(configured_start_point.as_str(), |base| base);
+    let configured_start_point =
+        if branch_config.start_point.is_empty() { &branch_config.parent } else { &branch_config.start_point };
+    let start_point =
+        request.base.as_deref().filter(|base| !base.is_empty()).map_or(configured_start_point.as_str(), |base| base);
 
     let hook_context = HookContext {
         branch_type: branch_type.to_owned(),
@@ -240,18 +190,12 @@ pub(super) fn run_with_request(
         full_branch: full_branch_name.clone(),
         base_branch: start_point.to_owned(),
         origin: config.remote.clone(),
-        version: if branch_config.tag {
-            name.clone()
-        } else {
-            String::new()
-        },
+        version: if branch_config.tag { name.clone() } else { String::new() },
     };
-    hooks::with_hooks(&repo, HookAction::Start, hook_context, || {
+    hooks::with_hooks(&repo, HookAction::Start, &hook_context, || {
         let should_fetch = resolve_fetch(&config, branch_type, request.fetch);
         if should_fetch
-            && repo
-                .remote_exists(&config.remote)
-                .map_err(|error| FlowError::git("check configured remote", error))?
+            && repo.remote_exists(&config.remote).map_err(|error| FlowError::git("check configured remote", error))?
         {
             println!("Fetching from {}...", config.remote);
             if let Err(error) = repo.fetch(&config.remote) {
@@ -259,16 +203,10 @@ pub(super) fn run_with_request(
             }
         }
 
-        if repo
-            .branch_exists(&full_branch_name)
-            .map_err(|error| FlowError::git("check branch", error))?
-        {
+        if repo.branch_exists(&full_branch_name).map_err(|error| FlowError::git("check branch", error))? {
             return Err(FlowError::BranchExists(full_branch_name.clone()));
         }
-        if !repo
-            .ref_exists(start_point)
-            .map_err(|error| FlowError::git("check start point", error))?
-        {
+        if !repo.ref_exists(start_point).map_err(|error| FlowError::git("check start point", error))? {
             return Err(FlowError::BranchNotFound(start_point.to_owned()));
         }
 
@@ -280,31 +218,19 @@ pub(super) fn run_with_request(
                 .map_err(|error| FlowError::git("create branch", error))?;
         }
         let key = git::base_branch_key(&full_branch_name);
-        if let Err(error) = git::write_config(&directory, &key, start_point, &ConfigScope::Default)
-        {
+        if let Err(error) = git::write_config(&directory, &key, start_point, &ConfigScope::Default) {
             eprintln!("Warning: Failed to store base branch: {error}");
         }
         println!("Created branch '{full_branch_name}' from '{start_point}'");
         if create_worktree {
-            let target = worktree::create_at(
-                &directory,
-                &config,
-                &repo,
-                &full_branch_name,
-                &worktree_path,
-                false,
-            )?;
+            let target = worktree::create_at(&directory, &config, &repo, &full_branch_name, &worktree_path, false)?;
             if create_note {
-                let worktree_repo = Repo::open(&target)
-                    .map_err(|error| FlowError::git("open new worktree", error))?;
+                let worktree_repo = Repo::open(&target).map_err(|error| FlowError::git("open new worktree", error))?;
                 worktree_repo
                     .create_note_anchor(&full_branch_name, note_template.as_deref())
                     .map_err(|error| FlowError::git("create note anchor", error))?;
             }
-            println!(
-                "Created worktree for branch '{full_branch_name}' at {}",
-                target.display()
-            );
+            println!("Created worktree for branch '{full_branch_name}' at {}", target.display());
             println!("To switch to it: cd {}", target.display());
             navigate::shell_init_tip(request.quiet);
             if !request.no_cd
@@ -316,10 +242,7 @@ pub(super) fn run_with_request(
             repo.create_note_anchor(&full_branch_name, note_template.as_deref())
                 .map_err(|error| FlowError::git("create note anchor", error))?;
         }
-        Ok(StartedBranch {
-            short_name: name.clone(),
-            full_branch_name: full_branch_name.clone(),
-        })
+        Ok(StartedBranch { short_name: name.clone(), full_branch_name: full_branch_name.clone() })
     })
 }
 
@@ -328,8 +251,5 @@ fn resolve_fetch(config: &Config, branch_type: &str, requested: Option<bool>) ->
         return fetch;
     }
     let key = format!("gitflow.{branch_type}.start.fetch");
-    config
-        .command_config
-        .get(&key)
-        .is_none_or(|value| config::parse_bool(value))
+    config.command_config.get(&key).is_none_or(|value| config::parse_bool(value))
 }

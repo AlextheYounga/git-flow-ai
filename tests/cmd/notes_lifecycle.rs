@@ -1,4 +1,5 @@
 use super::support::{git, git_flow, repository, repository_with_remote};
+use std::fs;
 
 // Rebase replaces commit IDs, so an opted-in topic's note must be copied to
 // the rewritten anchor rather than remaining attached to an unreachable commit.
@@ -6,30 +7,14 @@ use super::support::{git, git_flow, repository, repository_with_remote};
 fn preserves_note_during_rebase_update() {
     let directory = repository();
     super::support::initialize(directory.path());
-    let started = git_flow(
-        directory.path(),
-        &["feature", "start", "example", "--note", "--no-fetch"],
-    );
-    assert!(
-        started.status.success(),
-        "start failed: {}",
-        String::from_utf8_lossy(&started.stderr)
-    );
-    git(
-        directory.path(),
-        &["notes", "add", "-m", "branch context", "HEAD"],
-    );
+    let started = git_flow(directory.path(), &["feature", "start", "example", "--note", "--no-fetch"]);
+    assert!(started.status.success(), "start failed: {}", String::from_utf8_lossy(&started.stderr));
+    git(directory.path(), &["notes", "add", "-m", "branch context", "HEAD"]);
     git(directory.path(), &["checkout", "develop"]);
-    git(
-        directory.path(),
-        &["commit", "--allow-empty", "-m", "advance develop"],
-    );
+    git(directory.path(), &["commit", "--allow-empty", "-m", "advance develop"]);
     git(directory.path(), &["checkout", "feature/example"]);
 
-    let updated = git_flow(
-        directory.path(),
-        &["feature", "update", "example", "--rebase"],
-    );
+    let updated = git_flow(directory.path(), &["feature", "update", "example", "--rebase"]);
     assert!(
         updated.status.success(),
         "update failed: {}{}",
@@ -37,10 +22,7 @@ fn preserves_note_during_rebase_update() {
         String::from_utf8_lossy(&updated.stderr)
     );
     let note = git(directory.path(), &["notes", "show", "feature/example"]);
-    assert_eq!(
-        String::from_utf8_lossy(&note.stdout).trim(),
-        "branch context"
-    );
+    assert_eq!(String::from_utf8_lossy(&note.stdout).trim(), "branch context");
 }
 
 // Finish integrates rewritten or squashed topic history into the parent. Its
@@ -50,34 +32,17 @@ fn preserves_note_across_rebase_and_squash_finish() {
     for strategy in ["rebase", "squash"] {
         let directory = repository();
         super::support::initialize(directory.path());
-        let started = git_flow(
-            directory.path(),
-            &["feature", "start", "example", "--note", "--no-fetch"],
-        );
-        assert!(
-            started.status.success(),
-            "{strategy}: start failed: {}",
-            String::from_utf8_lossy(&started.stderr)
-        );
-        git(
-            directory.path(),
-            &["notes", "add", "-m", "branch context", "HEAD"],
-        );
-        std::fs::write(directory.path().join("feature.txt"), "change\n")
-            .expect("write feature change");
+        let started = git_flow(directory.path(), &["feature", "start", "example", "--note", "--no-fetch"]);
+        assert!(started.status.success(), "{strategy}: start failed: {}", String::from_utf8_lossy(&started.stderr));
+        git(directory.path(), &["notes", "add", "-m", "branch context", "HEAD"]);
+        fs::write(directory.path().join("feature.txt"), "change\n").expect("write feature change");
         git(directory.path(), &["add", "feature.txt"]);
         git(directory.path(), &["commit", "-m", "feature change"]);
         git(directory.path(), &["checkout", "develop"]);
-        git(
-            directory.path(),
-            &["commit", "--allow-empty", "-m", "advance develop"],
-        );
+        git(directory.path(), &["commit", "--allow-empty", "-m", "advance develop"]);
         git(directory.path(), &["checkout", "feature/example"]);
 
-        let finished = git_flow(
-            directory.path(),
-            &["feature", "finish", "example", &format!("--{strategy}")],
-        );
+        let finished = git_flow(directory.path(), &["feature", "finish", "example", &format!("--{strategy}")]);
         assert!(
             finished.status.success(),
             "{strategy}: finish failed: {}{}",
@@ -114,19 +79,9 @@ fn preserves_note_across_rebase_and_squash_finish() {
 #[test]
 fn publishes_and_tracks_branch_note() {
     let (directory, remote) = repository_with_remote("origin");
-    let started = git_flow(
-        directory.path(),
-        &["feature", "start", "example", "--note", "--no-fetch"],
-    );
-    assert!(
-        started.status.success(),
-        "start failed: {}",
-        String::from_utf8_lossy(&started.stderr)
-    );
-    git(
-        directory.path(),
-        &["notes", "add", "-m", "shared context", "HEAD"],
-    );
+    let started = git_flow(directory.path(), &["feature", "start", "example", "--note", "--no-fetch"]);
+    assert!(started.status.success(), "start failed: {}", String::from_utf8_lossy(&started.stderr));
+    git(directory.path(), &["notes", "add", "-m", "shared context", "HEAD"]);
     let published = git_flow(directory.path(), &["feature", "publish", "example"]);
     assert!(
         published.status.success(),
@@ -139,20 +94,12 @@ fn publishes_and_tracks_branch_note() {
     let clone = clone_parent.path().join("clone");
     git(
         directory.path(),
-        &[
-            "clone",
-            remote.path().to_str().expect("UTF-8 remote path"),
-            clone.to_str().expect("UTF-8 clone path"),
-        ],
+        &["clone", remote.path().to_str().expect("UTF-8 remote path"), clone.to_str().expect("UTF-8 clone path")],
     );
     git(&clone, &["config", "user.name", "Test User"]);
     git(&clone, &["config", "user.email", "test@example.com"]);
     let initialized = git_flow(&clone, &["init", "--defaults"]);
-    assert!(
-        initialized.status.success(),
-        "init clone failed: {}",
-        String::from_utf8_lossy(&initialized.stderr)
-    );
+    assert!(initialized.status.success(), "init clone failed: {}", String::from_utf8_lossy(&initialized.stderr));
     let tracked = git_flow(&clone, &["feature", "track", "example"]);
     assert!(
         tracked.status.success(),
@@ -161,10 +108,7 @@ fn publishes_and_tracks_branch_note() {
         String::from_utf8_lossy(&tracked.stderr)
     );
     let note = git(&clone, &["notes", "show", "feature/example"]);
-    assert_eq!(
-        String::from_utf8_lossy(&note.stdout).trim(),
-        "shared context"
-    );
+    assert_eq!(String::from_utf8_lossy(&note.stdout).trim(), "shared context");
 }
 
 // Both update and finish can stop midway through rewriting a branch. Continue
@@ -175,60 +119,33 @@ fn preserves_note_after_conflict_continuation() {
         let directory = repository();
         super::support::initialize(directory.path());
         git(directory.path(), &["checkout", "develop"]);
-        std::fs::write(directory.path().join("conflict.txt"), "base\n")
-            .expect("write base version");
+        fs::write(directory.path().join("conflict.txt"), "base\n").expect("write base version");
         git(directory.path(), &["add", "conflict.txt"]);
         git(directory.path(), &["commit", "-m", "base"]);
-        let started = git_flow(
-            directory.path(),
-            &["feature", "start", "example", "--note", "--no-fetch"],
-        );
-        assert!(
-            started.status.success(),
-            "{operation}: start failed: {}",
-            String::from_utf8_lossy(&started.stderr)
-        );
-        git(
-            directory.path(),
-            &["notes", "add", "-m", "branch context", "HEAD"],
-        );
-        std::fs::write(directory.path().join("conflict.txt"), "feature\n")
-            .expect("write feature version");
+        let started = git_flow(directory.path(), &["feature", "start", "example", "--note", "--no-fetch"]);
+        assert!(started.status.success(), "{operation}: start failed: {}", String::from_utf8_lossy(&started.stderr));
+        git(directory.path(), &["notes", "add", "-m", "branch context", "HEAD"]);
+        fs::write(directory.path().join("conflict.txt"), "feature\n").expect("write feature version");
         git(directory.path(), &["add", "conflict.txt"]);
         git(directory.path(), &["commit", "-m", "feature"]);
         git(directory.path(), &["checkout", "develop"]);
-        std::fs::write(directory.path().join("conflict.txt"), "parent\n")
-            .expect("write parent version");
+        fs::write(directory.path().join("conflict.txt"), "parent\n").expect("write parent version");
         git(directory.path(), &["add", "conflict.txt"]);
         git(directory.path(), &["commit", "-m", "parent"]);
         git(directory.path(), &["checkout", "feature/example"]);
 
-        let strategy = if operation == "update" {
-            "--rebase"
-        } else {
-            "--squash"
-        };
-        let conflict = git_flow(
-            directory.path(),
-            &["feature", operation, "example", strategy],
-        );
-        let conflict_output = format!(
-            "{}{}",
-            String::from_utf8_lossy(&conflict.stdout),
-            String::from_utf8_lossy(&conflict.stderr)
-        );
+        let strategy = if operation == "update" { "--rebase" } else { "--squash" };
+        let conflict = git_flow(directory.path(), &["feature", operation, "example", strategy]);
+        let conflict_output =
+            format!("{}{}", String::from_utf8_lossy(&conflict.stdout), String::from_utf8_lossy(&conflict.stderr));
         assert!(
             !conflict.status.success() && conflict_output.to_ascii_lowercase().contains("conflict"),
             "{operation}: expected a merge conflict, got: {conflict_output}"
         );
 
-        std::fs::write(directory.path().join("conflict.txt"), "resolved\n")
-            .expect("write resolved version");
+        fs::write(directory.path().join("conflict.txt"), "resolved\n").expect("write resolved version");
         git(directory.path(), &["add", "conflict.txt"]);
-        let continued = git_flow(
-            directory.path(),
-            &["feature", operation, "example", "--continue"],
-        );
+        let continued = git_flow(directory.path(), &["feature", operation, "example", "--continue"]);
         assert!(
             continued.status.success(),
             "{operation}: continue failed: {}{}",
@@ -265,19 +182,9 @@ fn preserves_note_after_conflict_continuation() {
 #[test]
 fn renamed_note_survives_publish_track_and_rebase() {
     let (directory, remote) = repository_with_remote("origin");
-    let started = git_flow(
-        directory.path(),
-        &["feature", "start", "old", "--note", "--no-fetch"],
-    );
-    assert!(
-        started.status.success(),
-        "start failed: {}",
-        String::from_utf8_lossy(&started.stderr)
-    );
-    git(
-        directory.path(),
-        &["notes", "add", "-m", "renamed context", "HEAD"],
-    );
+    let started = git_flow(directory.path(), &["feature", "start", "old", "--note", "--no-fetch"]);
+    assert!(started.status.success(), "start failed: {}", String::from_utf8_lossy(&started.stderr));
+    git(directory.path(), &["notes", "add", "-m", "renamed context", "HEAD"]);
     let before = git(directory.path(), &["rev-parse", "HEAD"]);
     let renamed = git_flow(directory.path(), &["feature", "rename", "old", "new"]);
     assert!(
@@ -287,10 +194,7 @@ fn renamed_note_survives_publish_track_and_rebase() {
         String::from_utf8_lossy(&renamed.stderr)
     );
     let after = git(directory.path(), &["rev-parse", "feature/new"]);
-    assert_eq!(
-        before.stdout, after.stdout,
-        "rename must not rewrite history"
-    );
+    assert_eq!(before.stdout, after.stdout, "rename must not rewrite history");
     let published = git_flow(directory.path(), &["feature", "publish", "new"]);
     assert!(
         published.status.success(),
@@ -303,20 +207,12 @@ fn renamed_note_survives_publish_track_and_rebase() {
     let clone = clone_parent.path().join("clone");
     git(
         directory.path(),
-        &[
-            "clone",
-            remote.path().to_str().expect("UTF-8 remote path"),
-            clone.to_str().expect("UTF-8 clone path"),
-        ],
+        &["clone", remote.path().to_str().expect("UTF-8 remote path"), clone.to_str().expect("UTF-8 clone path")],
     );
     git(&clone, &["config", "user.name", "Test User"]);
     git(&clone, &["config", "user.email", "test@example.com"]);
     let initialized = git_flow(&clone, &["init", "--defaults"]);
-    assert!(
-        initialized.status.success(),
-        "init clone failed: {}",
-        String::from_utf8_lossy(&initialized.stderr)
-    );
+    assert!(initialized.status.success(), "init clone failed: {}", String::from_utf8_lossy(&initialized.stderr));
     let tracked = git_flow(&clone, &["feature", "track", "new"]);
     assert!(
         tracked.status.success(),
@@ -325,10 +221,7 @@ fn renamed_note_survives_publish_track_and_rebase() {
         String::from_utf8_lossy(&tracked.stderr)
     );
     git(&clone, &["checkout", "develop"]);
-    git(
-        &clone,
-        &["commit", "--allow-empty", "-m", "advance develop"],
-    );
+    git(&clone, &["commit", "--allow-empty", "-m", "advance develop"]);
     git(&clone, &["checkout", "feature/new"]);
     let updated = git_flow(&clone, &["feature", "update", "new", "--rebase"]);
     assert!(
@@ -338,8 +231,5 @@ fn renamed_note_survives_publish_track_and_rebase() {
         String::from_utf8_lossy(&updated.stderr)
     );
     let note = git(&clone, &["notes", "show", "feature/new"]);
-    assert_eq!(
-        String::from_utf8_lossy(&note.stdout).trim(),
-        "renamed context"
-    );
+    assert_eq!(String::from_utf8_lossy(&note.stdout).trim(), "renamed context");
 }

@@ -93,16 +93,10 @@ impl InitOptions {
     }
 
     pub(super) fn selected_scope(&self, directory: &Path) -> Result<ConfigScope, FlowError> {
-        let selected = [
-            self.local,
-            self.global,
-            self.system,
-            !self.file.is_empty(),
-            self.shared,
-        ]
-        .into_iter()
-        .filter(|value| *value)
-        .count();
+        let selected = [self.local, self.global, self.system, !self.file.is_empty(), self.shared]
+            .into_iter()
+            .filter(|value| *value)
+            .count();
         if selected > 1 {
             return Err(FlowError::InvalidInput(
                 "cannot use multiple scope options together; specify only one of --shared, --local, --global, --system, or --file"
@@ -124,17 +118,10 @@ impl InitOptions {
         }
 
         let path = PathBuf::from(&self.file);
-        let path = if path.is_absolute() {
-            path
-        } else {
-            directory.join(path)
-        };
+        let path = if path.is_absolute() { path } else { directory.join(path) };
         let parent = path.parent().unwrap_or(directory);
         if !parent.is_dir() {
-            return Err(FlowError::External(format!(
-                "config file directory does not exist: {}",
-                parent.display()
-            )));
+            return Err(FlowError::External(format!("config file directory does not exist: {}", parent.display())));
         }
         Ok(ConfigScope::File(path))
     }

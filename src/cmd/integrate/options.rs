@@ -50,26 +50,9 @@ pub(super) fn command() -> Command {
                 .value_name("VERSION")
                 .help("Create an annotated tag with this name on the parent branch"),
         )
-        .arg(
-            Arg::new("notag")
-                .short('n')
-                .long("notag")
-                .action(ArgAction::SetTrue)
-                .help("Do not create a tag"),
-        )
-        .arg(
-            Arg::new("sign")
-                .short('s')
-                .long("sign")
-                .action(ArgAction::SetTrue)
-                .help("Sign the annotated tag"),
-        )
-        .arg(
-            Arg::new("no-sign")
-                .long("no-sign")
-                .action(ArgAction::SetTrue)
-                .help("Do not sign the annotated tag"),
-        )
+        .arg(Arg::new("notag").short('n').long("notag").action(ArgAction::SetTrue).help("Do not create a tag"))
+        .arg(Arg::new("sign").short('s').long("sign").action(ArgAction::SetTrue).help("Sign the annotated tag"))
+        .arg(Arg::new("no-sign").long("no-sign").action(ArgAction::SetTrue).help("Do not sign the annotated tag"))
         .arg(
             Arg::new("signing-key")
                 .short('u')
@@ -78,11 +61,7 @@ pub(super) fn command() -> Command {
                 .help("Use this GPG key to sign the tag"),
         )
         .arg(
-            Arg::new("message")
-                .short('m')
-                .long("message")
-                .value_name("MESSAGE")
-                .help("Use this annotated-tag message"),
+            Arg::new("message").short('m').long("message").value_name("MESSAGE").help("Use this annotated-tag message"),
         )
         .arg(
             Arg::new("message-file")
@@ -122,12 +101,7 @@ pub(super) fn command() -> Command {
                 .action(ArgAction::SetTrue)
                 .help("Create a merge commit even when a fast-forward is possible"),
         )
-        .arg(
-            Arg::new("ff")
-                .long("ff")
-                .action(ArgAction::SetTrue)
-                .help("Allow a fast-forward when possible"),
-        )
+        .arg(Arg::new("ff").long("ff").action(ArgAction::SetTrue).help("Allow a fast-forward when possible"))
         .arg(
             Arg::new("squash")
                 .short('S')
@@ -136,10 +110,7 @@ pub(super) fn command() -> Command {
                 .help("Squash all source commits into one commit"),
         )
         .arg(
-            Arg::new("no-squash")
-                .long("no-squash")
-                .action(ArgAction::SetTrue)
-                .help("Keep the source commits separate"),
+            Arg::new("no-squash").long("no-squash").action(ArgAction::SetTrue).help("Keep the source commits separate"),
         )
         .arg(
             Arg::new("squash-message")
@@ -166,21 +137,11 @@ pub(super) fn command() -> Command {
                 .action(ArgAction::SetTrue)
                 .help("Fetch the source and parent branches before integrating"),
         )
-        .arg(
-            Arg::new("no-fetch")
-                .long("no-fetch")
-                .action(ArgAction::SetTrue)
-                .help("Do not fetch before integrating"),
-        )
+        .arg(Arg::new("no-fetch").long("no-fetch").action(ArgAction::SetTrue).help("Do not fetch before integrating"))
 }
 
 impl IntegrateOptions {
-    pub(super) fn resolve(
-        config: &Config,
-        branch: &str,
-        matches: &ArgMatches,
-        invocation_directory: &Path,
-    ) -> Self {
+    pub(super) fn resolve(config: &Config, branch: &str, matches: &ArgMatches, invocation_directory: &Path) -> Self {
         let key = |name: &str| format!("gitflow.{branch}.integrate.{name}");
         let has_config = |name: &str| config.command_config.get(&key(name));
         let config_bool = |name: &str| has_config(name).is_some_and(|value| parse_bool(value));
@@ -271,10 +232,8 @@ impl IntegrateOptions {
         if matches.get_flag("no-sign") {
             should_sign = false;
         }
-        let signing_key = matches
-            .get_one::<String>("signing-key")
-            .cloned()
-            .unwrap_or_else(|| config_string("signingkey"));
+        let signing_key =
+            matches.get_one::<String>("signing-key").cloned().unwrap_or_else(|| config_string("signingkey"));
 
         let tag_message = matches
             .get_one::<String>("message")
@@ -291,11 +250,7 @@ impl IntegrateOptions {
             })
             .map(|path| {
                 let path = PathBuf::from(path);
-                if path.is_absolute() {
-                    path
-                } else {
-                    invocation_directory.join(path)
-                }
+                if path.is_absolute() { path } else { invocation_directory.join(path) }
             });
 
         let mut should_fetch = has_config("fetch").is_some_and(|value| parse_bool(value));

@@ -8,8 +8,7 @@ impl Repo {
         if !output.status.success() {
             return Err(output_detail(&output));
         }
-        String::from_utf8(output.stdout)
-            .map_err(|_| "git status returned non-UTF-8 output".to_owned())
+        String::from_utf8(output.stdout).map_err(|_| "git status returned non-UTF-8 output".to_owned())
     }
 
     pub fn tracked_files(&self) -> Result<Vec<PathBuf>, String> {
@@ -17,13 +16,9 @@ impl Repo {
         if !output.status.success() {
             return Err(output_detail(&output));
         }
-        let files = String::from_utf8(output.stdout)
-            .map_err(|_| "git ls-files returned non-UTF-8 output".to_owned())?;
-        Ok(files
-            .split('\0')
-            .filter(|path| !path.is_empty())
-            .map(PathBuf::from)
-            .collect())
+        let files =
+            String::from_utf8(output.stdout).map_err(|_| "git ls-files returned non-UTF-8 output".to_owned())?;
+        Ok(files.split('\0').filter(|path| !path.is_empty()).map(PathBuf::from).collect())
     }
 
     pub fn head_commit(&self) -> Result<String, String> {
@@ -36,11 +31,7 @@ impl Repo {
 
     pub fn add_all(&self) -> Result<(), String> {
         let output = self.output(["add", "--all"])?;
-        if output.status.success() {
-            Ok(())
-        } else {
-            Err(output_detail(&output))
-        }
+        if output.status.success() { Ok(()) } else { Err(output_detail(&output)) }
     }
 
     pub fn tag_exists(&self, name: &str) -> Result<bool, String> {
@@ -60,9 +51,7 @@ impl Repo {
         let mut tags = Vec::new();
         for line in String::from_utf8_lossy(&output.stdout).lines() {
             let mut fields = line.split_whitespace();
-            let (Some(object), Some(kind), Some(next)) =
-                (fields.next(), fields.next(), fields.next())
-            else {
+            let (Some(object), Some(kind), Some(next)) = (fields.next(), fields.next(), fields.next()) else {
                 continue;
             };
             let (commit, name) = if kind == "tag" {

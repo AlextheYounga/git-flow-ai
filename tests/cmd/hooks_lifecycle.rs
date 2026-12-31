@@ -4,19 +4,14 @@ use super::{
     integrate_support::{branch_tip, commit_on, output_text, setup},
     support::{git, git_flow, repository_with_remote},
 };
+use std::fs;
 
 // Publish hooks run after branch and remote validation but before fetching or
 // pushing, so a policy rejection cannot create a remote branch.
 #[test]
 fn pre_publish_hook_blocks_remote_branch_creation() {
     let (directory, _remote) = repository_with_remote("origin");
-    create_topic_commit(
-        directory.path(),
-        "feature",
-        "blocked-publish",
-        "publish.txt",
-        "publish content\n",
-    );
+    create_topic_commit(directory.path(), "feature", "blocked-publish", "publish.txt", "publish content\n");
     install_hook(
         directory.path(),
         "pre-flow-feature-publish",
@@ -39,13 +34,7 @@ fn pre_publish_hook_blocks_remote_branch_creation() {
 #[test]
 fn post_publish_hook_receives_branch_context_and_arguments() {
     let (directory, _remote) = repository_with_remote("origin");
-    create_topic_commit(
-        directory.path(),
-        "feature",
-        "published",
-        "publish.txt",
-        "publish content\n",
-    );
+    create_topic_commit(directory.path(), "feature", "published", "publish.txt", "publish content\n");
     let marker = directory.path().join("publish-hook-context.txt");
     install_hook(
         directory.path(),
@@ -61,7 +50,7 @@ fn post_publish_hook_receives_branch_context_and_arguments() {
 
     assert!(published.status.success(), "publish failed: {output}");
     assert!(remote_branch_exists(directory.path(), "feature/published"));
-    let context = std::fs::read_to_string(marker).expect("read publish hook context");
+    let context = fs::read_to_string(marker).expect("read publish hook context");
     for expected in [
         "BRANCH=feature/published",
         "BRANCH_NAME=published",
@@ -74,10 +63,7 @@ fn post_publish_hook_receives_branch_context_and_arguments() {
         "ARG3=feature/published",
         "ARG_COUNT=3",
     ] {
-        assert!(
-            context.contains(expected),
-            "missing {expected:?}: {context}"
-        );
+        assert!(context.contains(expected), "missing {expected:?}: {context}");
     }
 }
 
@@ -86,19 +72,9 @@ fn post_publish_hook_receives_branch_context_and_arguments() {
 #[test]
 fn pre_track_hook_blocks_local_branch_creation() {
     let (directory, _remote) = repository_with_remote("origin");
-    create_topic_commit(
-        directory.path(),
-        "feature",
-        "blocked-track",
-        "track.txt",
-        "track content\n",
-    );
+    create_topic_commit(directory.path(), "feature", "blocked-track", "track.txt", "track content\n");
     let published = git_flow(directory.path(), &["feature", "publish", "blocked-track"]);
-    assert!(
-        published.status.success(),
-        "fixture publish failed: {}",
-        output_text(&published)
-    );
+    assert!(published.status.success(), "fixture publish failed: {}", output_text(&published));
     git(directory.path(), &["checkout", "develop"]);
     git(directory.path(), &["branch", "-D", "feature/blocked-track"]);
     install_hook(
@@ -112,10 +88,7 @@ fn pre_track_hook_blocks_local_branch_creation() {
 
     assert!(!tracked.status.success());
     assert!(output.contains("pre-hook"), "{output}");
-    assert!(!super::support::branch_exists(
-        directory.path(),
-        "feature/blocked-track"
-    ));
+    assert!(!super::support::branch_exists(directory.path(), "feature/blocked-track"));
 }
 
 // Post-track receives the requested short branch name and origin after Git has
@@ -123,19 +96,9 @@ fn pre_track_hook_blocks_local_branch_creation() {
 #[test]
 fn post_track_hook_runs_after_tracking_branch_creation() {
     let (directory, _remote) = repository_with_remote("origin");
-    create_topic_commit(
-        directory.path(),
-        "feature",
-        "tracked",
-        "track.txt",
-        "track content\n",
-    );
+    create_topic_commit(directory.path(), "feature", "tracked", "track.txt", "track content\n");
     let published = git_flow(directory.path(), &["feature", "publish", "tracked"]);
-    assert!(
-        published.status.success(),
-        "fixture publish failed: {}",
-        output_text(&published)
-    );
+    assert!(published.status.success(), "fixture publish failed: {}", output_text(&published));
     git(directory.path(), &["checkout", "develop"]);
     git(directory.path(), &["branch", "-D", "feature/tracked"]);
     let marker = directory.path().join("track-hook-context.txt");
@@ -152,22 +115,10 @@ fn post_track_hook_runs_after_tracking_branch_creation() {
     let output = output_text(&tracked);
 
     assert!(tracked.status.success(), "track failed: {output}");
-    assert!(super::support::branch_exists(
-        directory.path(),
-        "feature/tracked"
-    ));
-    let context = std::fs::read_to_string(marker).expect("read track hook context");
-    for expected in [
-        "BRANCH=feature/tracked",
-        "BRANCH_NAME=tracked",
-        "ORIGIN=origin",
-        "EXIT_CODE=0",
-        "ARG_COUNT=3",
-    ] {
-        assert!(
-            context.contains(expected),
-            "missing {expected:?}: {context}"
-        );
+    assert!(super::support::branch_exists(directory.path(), "feature/tracked"));
+    let context = fs::read_to_string(marker).expect("read track hook context");
+    for expected in ["BRANCH=feature/tracked", "BRANCH_NAME=tracked", "ORIGIN=origin", "EXIT_CODE=0", "ARG_COUNT=3"] {
+        assert!(context.contains(expected), "missing {expected:?}: {context}");
     }
 }
 
@@ -176,15 +127,8 @@ fn post_track_hook_runs_after_tracking_branch_creation() {
 #[test]
 fn pre_delete_hook_blocks_branch_removal() {
     let directory = setup();
-    let started = git_flow(
-        directory.path(),
-        &["feature", "start", "blocked-delete", "--no-fetch"],
-    );
-    assert!(
-        started.status.success(),
-        "fixture start failed: {}",
-        output_text(&started)
-    );
+    let started = git_flow(directory.path(), &["feature", "start", "blocked-delete", "--no-fetch"]);
+    assert!(started.status.success(), "fixture start failed: {}", output_text(&started));
     git(directory.path(), &["checkout", "develop"]);
     install_hook(
         directory.path(),
@@ -192,18 +136,12 @@ fn pre_delete_hook_blocks_branch_removal() {
         "#!/bin/sh\nprintf 'delete policy blocked\\n' >&2\nexit 1\n",
     );
 
-    let deleted = git_flow(
-        directory.path(),
-        &["feature", "delete", "blocked-delete", "--no-fetch"],
-    );
+    let deleted = git_flow(directory.path(), &["feature", "delete", "blocked-delete", "--no-fetch"]);
     let output = output_text(&deleted);
 
     assert!(!deleted.status.success());
     assert!(output.contains("pre-hook"), "{output}");
-    assert!(super::support::branch_exists(
-        directory.path(),
-        "feature/blocked-delete"
-    ));
+    assert!(super::support::branch_exists(directory.path(), "feature/blocked-delete"));
 }
 
 // The delete post-hook runs after local cleanup, reports success, and retains
@@ -211,15 +149,8 @@ fn pre_delete_hook_blocks_branch_removal() {
 #[test]
 fn post_delete_hook_runs_after_branch_removal() {
     let directory = setup();
-    let started = git_flow(
-        directory.path(),
-        &["feature", "start", "deleted", "--no-fetch", "--no-note"],
-    );
-    assert!(
-        started.status.success(),
-        "fixture start failed: {}",
-        output_text(&started)
-    );
+    let started = git_flow(directory.path(), &["feature", "start", "deleted", "--no-fetch", "--no-note"]);
+    assert!(started.status.success(), "fixture start failed: {}", output_text(&started));
     git(directory.path(), &["checkout", "develop"]);
     let marker = directory.path().join("delete-hook-context.txt");
     install_hook(
@@ -231,18 +162,12 @@ fn post_delete_hook_runs_after_branch_removal() {
         ),
     );
 
-    let deleted = git_flow(
-        directory.path(),
-        &["feature", "delete", "deleted", "--no-fetch"],
-    );
+    let deleted = git_flow(directory.path(), &["feature", "delete", "deleted", "--no-fetch"]);
     let output = output_text(&deleted);
 
     assert!(deleted.status.success(), "delete failed: {output}");
-    assert!(!super::support::branch_exists(
-        directory.path(),
-        "feature/deleted"
-    ));
-    let context = std::fs::read_to_string(marker).expect("read delete hook context");
+    assert!(!super::support::branch_exists(directory.path(), "feature/deleted"));
+    let context = fs::read_to_string(marker).expect("read delete hook context");
     for expected in [
         "BRANCH=feature/deleted",
         "BRANCH_NAME=deleted",
@@ -252,10 +177,7 @@ fn post_delete_hook_runs_after_branch_removal() {
         "ARG3=feature/deleted",
         "ARG_COUNT=3",
     ] {
-        assert!(
-            context.contains(expected),
-            "missing {expected:?}: {context}"
-        );
+        assert!(context.contains(expected), "missing {expected:?}: {context}");
     }
 }
 
@@ -265,29 +187,10 @@ fn post_delete_hook_runs_after_branch_removal() {
 fn pre_update_hook_blocks_parent_synchronization() {
     let directory = setup();
     let branch = "feature/update-blocked";
-    let started = git_flow(
-        directory.path(),
-        &["feature", "start", "update-blocked", "--no-fetch"],
-    );
-    assert!(
-        started.status.success(),
-        "fixture start failed: {}",
-        output_text(&started)
-    );
-    commit_on(
-        directory.path(),
-        "feature/update-blocked",
-        "feature.txt",
-        "feature content\n",
-        "Add feature content",
-    );
-    commit_on(
-        directory.path(),
-        "develop",
-        "develop.txt",
-        "develop content\n",
-        "Add develop content",
-    );
+    let started = git_flow(directory.path(), &["feature", "start", "update-blocked", "--no-fetch"]);
+    assert!(started.status.success(), "fixture start failed: {}", output_text(&started));
+    commit_on(directory.path(), "feature/update-blocked", "feature.txt", "feature content\n", "Add feature content");
+    commit_on(directory.path(), "develop", "develop.txt", "develop content\n", "Add develop content");
     git(directory.path(), &["checkout", branch]);
     let topic_tip = branch_tip(directory.path(), branch);
     install_hook(
@@ -302,11 +205,7 @@ fn pre_update_hook_blocks_parent_synchronization() {
     assert!(!updated.status.success());
     assert!(output.contains("pre-hook"), "{output}");
     assert_eq!(branch_tip(directory.path(), branch), topic_tip);
-    assert_eq!(
-        String::from_utf8_lossy(&git(directory.path(), &["branch", "--show-current"]).stdout)
-            .trim(),
-        branch
-    );
+    assert_eq!(String::from_utf8_lossy(&git(directory.path(), &["branch", "--show-current"]).stdout).trim(), branch);
 }
 
 // Top-level update detects the active topic and runs its hook around the real
@@ -315,29 +214,10 @@ fn pre_update_hook_blocks_parent_synchronization() {
 fn shorthand_update_hook_receives_context_after_synchronization() {
     let directory = setup();
     let branch = "feature/update-hook";
-    let started = git_flow(
-        directory.path(),
-        &["feature", "start", "update-hook", "--no-fetch"],
-    );
-    assert!(
-        started.status.success(),
-        "fixture start failed: {}",
-        output_text(&started)
-    );
-    commit_on(
-        directory.path(),
-        branch,
-        "feature.txt",
-        "feature content\n",
-        "Add feature content",
-    );
-    commit_on(
-        directory.path(),
-        "develop",
-        "develop.txt",
-        "develop content\n",
-        "Add develop content",
-    );
+    let started = git_flow(directory.path(), &["feature", "start", "update-hook", "--no-fetch"]);
+    assert!(started.status.success(), "fixture start failed: {}", output_text(&started));
+    commit_on(directory.path(), branch, "feature.txt", "feature content\n", "Add feature content");
+    commit_on(directory.path(), "develop", "develop.txt", "develop content\n", "Add develop content");
     git(directory.path(), &["checkout", branch]);
     let marker = directory.path().join("update-hook-context.txt");
     install_hook(
@@ -353,15 +233,8 @@ fn shorthand_update_hook_receives_context_after_synchronization() {
     let output = output_text(&updated);
 
     assert!(updated.status.success(), "update failed: {output}");
-    assert!(
-        git(
-            directory.path(),
-            &["show", "feature/update-hook:develop.txt"]
-        )
-        .status
-        .success()
-    );
-    let context = std::fs::read_to_string(marker).expect("read update hook context");
+    assert!(git(directory.path(), &["show", "feature/update-hook:develop.txt"]).status.success());
+    let context = fs::read_to_string(marker).expect("read update hook context");
     for expected in [
         "BRANCH=feature/update-hook",
         "BRANCH_NAME=update-hook",
@@ -374,9 +247,6 @@ fn shorthand_update_hook_receives_context_after_synchronization() {
         "ARG4=develop",
         "ARG_COUNT=4",
     ] {
-        assert!(
-            context.contains(expected),
-            "missing {expected:?}: {context}"
-        );
+        assert!(context.contains(expected), "missing {expected:?}: {context}");
     }
 }

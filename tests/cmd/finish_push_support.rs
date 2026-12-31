@@ -8,23 +8,11 @@ use super::{
 pub(super) fn setup_single_track_with_remote() -> (tempfile::TempDir, tempfile::TempDir) {
     let directory = repository();
     let initialized = git_flow(directory.path(), &["init", "--preset=github"]);
-    assert!(
-        initialized.status.success(),
-        "GitHub preset initialization failed: {}",
-        output_text(&initialized)
-    );
+    assert!(initialized.status.success(), "GitHub preset initialization failed: {}", output_text(&initialized));
 
     let remote = tempfile::tempdir().expect("create bare remote directory");
     git(remote.path(), &["init", "--bare", "--initial-branch=main"]);
-    git(
-        directory.path(),
-        &[
-            "remote",
-            "add",
-            "origin",
-            remote.path().to_str().expect("UTF-8 remote path"),
-        ],
-    );
+    git(directory.path(), &["remote", "add", "origin", remote.path().to_str().expect("UTF-8 remote path")]);
     git(directory.path(), &["push", "-u", "origin", "main"]);
     (directory, remote)
 }
@@ -32,37 +20,14 @@ pub(super) fn setup_single_track_with_remote() -> (tempfile::TempDir, tempfile::
 pub(super) fn setup_single_track_without_remote() -> tempfile::TempDir {
     let directory = repository();
     let initialized = git_flow(directory.path(), &["init", "--preset=github"]);
-    assert!(
-        initialized.status.success(),
-        "GitHub preset initialization failed: {}",
-        output_text(&initialized)
-    );
+    assert!(initialized.status.success(), "GitHub preset initialization failed: {}", output_text(&initialized));
     directory
 }
 
-pub(super) fn create_topic_commit(
-    directory: &Path,
-    branch_type: &str,
-    name: &str,
-    file: &str,
-    content: &str,
-) {
-    let started = git_flow(
-        directory,
-        &[branch_type, "start", name, "--no-fetch", "--no-note"],
-    );
-    assert!(
-        started.status.success(),
-        "topic start failed: {}",
-        output_text(&started)
-    );
-    commit_on(
-        directory,
-        &format!("{branch_type}/{name}"),
-        file,
-        content,
-        &format!("Add {file}"),
-    );
+pub(super) fn create_topic_commit(directory: &Path, branch_type: &str, name: &str, file: &str, content: &str) {
+    let started = git_flow(directory, &[branch_type, "start", name, "--no-fetch", "--no-note"]);
+    assert!(started.status.success(), "topic start failed: {}", output_text(&started));
+    commit_on(directory, &format!("{branch_type}/{name}"), file, content, &format!("Add {file}"));
 }
 
 pub(super) fn commits_ahead_of_remote(directory: &Path, branch: &str) -> usize {
@@ -80,26 +45,11 @@ pub(super) fn branch_matches_remote(directory: &Path, branch: &str) -> bool {
 }
 
 pub(super) fn remote_branch_exists(directory: &Path, branch: &str) -> bool {
-    !git(
-        directory,
-        &[
-            "ls-remote",
-            "--heads",
-            "origin",
-            &format!("refs/heads/{branch}"),
-        ],
-    )
-    .stdout
-    .is_empty()
+    !git(directory, &["ls-remote", "--heads", "origin", &format!("refs/heads/{branch}")]).stdout.is_empty()
 }
 
 pub(super) fn remote_tag_exists(directory: &Path, tag: &str) -> bool {
-    !git(
-        directory,
-        &["ls-remote", "--tags", "origin", &format!("refs/tags/{tag}")],
-    )
-    .stdout
-    .is_empty()
+    !git(directory, &["ls-remote", "--tags", "origin", &format!("refs/tags/{tag}")]).stdout.is_empty()
 }
 
 pub(super) fn setup_classic_with_remote() -> (tempfile::TempDir, tempfile::TempDir) {

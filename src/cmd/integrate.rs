@@ -1,3 +1,5 @@
+use std::collections;
+use std::env;
 mod options;
 mod state;
 
@@ -17,17 +19,16 @@ pub(super) fn command() -> Command {
 }
 
 pub(super) fn run(matches: &ArgMatches) -> Result<(), FlowError> {
-    let invocation_directory = std::env::current_dir()
-        .map_err(|error| FlowError::git("determine current directory", error.to_string()))?;
-    let repo = Repo::open(&invocation_directory)
-        .map_err(|error| FlowError::git("open repository", error))?;
+    let invocation_directory =
+        env::current_dir().map_err(|error| FlowError::git("determine current directory", error.to_string()))?;
+    let repo = Repo::open(&invocation_directory).map_err(|error| FlowError::git("open repository", error))?;
     if !config::is_initialized(&invocation_directory)
         .map_err(|error| FlowError::git("check if git-flow is initialized", error))?
     {
         return Err(FlowError::NotInitialized);
     }
-    let config = config::load_config(&invocation_directory)
-        .map_err(|error| FlowError::git("load configuration", error))?;
+    let config =
+        config::load_config(&invocation_directory).map_err(|error| FlowError::git("load configuration", error))?;
 
     let git_operation_in_progress = repo.has_git_operation_in_progress();
     let abort = matches.get_flag("abort");
@@ -38,8 +39,7 @@ pub(super) fn run(matches: &ArgMatches) -> Result<(), FlowError> {
             return Err(FlowError::git("load in-progress merge state", error));
         }
         Err(error) => {
-            merge_state::clear(&repo)
-                .map_err(|error| FlowError::git("clear stale merge state", error))?;
+            merge_state::clear(&repo).map_err(|error| FlowError::git("clear stale merge state", error))?;
             eprintln!("Note: cleared stale merge state from a previous operation: {error}");
             None
         }
@@ -72,29 +72,21 @@ pub(super) fn run(matches: &ArgMatches) -> Result<(), FlowError> {
                     ),
                 ));
             }
-            merge_state::clear(&repo)
-                .map_err(|error| FlowError::git("clear stale merge state", error))?;
+            merge_state::clear(&repo).map_err(|error| FlowError::git("clear stale merge state", error))?;
         } else if git_operation_in_progress {
             return Err(FlowError::git(
                 "run integrate",
-                format!(
-                    "a '{}' operation is already in progress for '{}'",
-                    state.action, state.full_branch_name
-                ),
+                format!("a '{}' operation is already in progress for '{}'", state.action, state.full_branch_name),
             ));
         } else {
-            merge_state::clear(&repo)
-                .map_err(|error| FlowError::git("clear stale merge state", error))?;
+            merge_state::clear(&repo).map_err(|error| FlowError::git("clear stale merge state", error))?;
         }
     } else if git_operation_in_progress {
         let branch = repo
             .current_branch()
             .map_err(|error| FlowError::git("get current branch", error))?
             .unwrap_or_else(|| "detached HEAD".to_owned());
-        return Err(FlowError::git(
-            "run integrate",
-            format!("a Git operation is already in progress for '{branch}'"),
-        ));
+        return Err(FlowError::git("run integrate", format!("a Git operation is already in progress for '{branch}'")));
     }
 
     if abort {
@@ -109,9 +101,10 @@ pub(super) fn run(matches: &ArgMatches) -> Result<(), FlowError> {
         None => current_branch(&repo)?,
     };
     let branch_name = resolve_base_branch_name(&repo, &config, &requested)?;
-    let branch_config = config.branches.get(&branch_name).ok_or_else(|| {
-        FlowError::InvalidInput(format!("unknown configured branch '{branch_name}'"))
-    })?;
+    let branch_config = config
+        .branches
+        .get(&branch_name)
+        .ok_or_else(|| FlowError::InvalidInput(format!("unknown configured branch '{branch_name}'")))?;
     validate_base_branch(&repo, &branch_name, branch_config)?;
 
     let options = IntegrateOptions::resolve(&config, &branch_name, matches, &invocation_directory);
@@ -144,13 +137,9 @@ pub(super) fn run(matches: &ArgMatches) -> Result<(), FlowError> {
         should_tag: options.should_tag,
         tag_name: options.tag_name.clone(),
         tag_message: options.tag_message.clone(),
-        tag_message_file: options
-            .message_file
-            .as_ref()
-            .map(|path| path.to_string_lossy().into_owned())
-            .unwrap_or_default(),
+        tag_message_file: options.message_file.as_ref().map_or_default(|path| path.to_string_lossy().into_owned()),
         should_sign: options.should_sign,
-        signing_key: options.signing_key.clone(),
+        signing_key: options.signing_key,
         ..MergeState::default()
     };
 
@@ -165,28 +154,17 @@ fn current_branch(repo: &Repo) -> Result<String, FlowError> {
         .ok_or_else(|| FlowError::git("get current branch", "no current branch"))
 }
 
-fn resolve_base_branch_name(
-    repo: &Repo,
-    config: &Config,
-    requested: &str,
-) -> Result<String, FlowError> {
+fn resolve_base_branch_name(repo: &Repo, config: &Config, requested: &str) -> Result<String, FlowError> {
     if let Some(canonical) = config.resolve_branch_name(requested) {
         return Ok(canonical.to_owned());
     }
-    if repo
-        .branch_exists(requested)
-        .map_err(|error| FlowError::git("check branch", error))?
-    {
+    if repo.branch_exists(requested).map_err(|error| FlowError::git("check branch", error))? {
         return Err(FlowError::NotBaseBranch(requested.to_owned()));
     }
     Err(FlowError::BranchNotFound(requested.to_owned()))
 }
 
-fn validate_base_branch(
-    repo: &Repo,
-    branch_name: &str,
-    branch: &BranchConfig,
-) -> Result<(), FlowError> {
+fn validate_base_branch(repo: &Repo, branch_name: &str, branch: &BranchConfig) -> Result<(), FlowError> {
     if branch.branch_type != "base" {
         return Err(FlowError::NotBaseBranch(branch_name.to_owned()));
     }
@@ -199,16 +177,10 @@ fn validate_base_branch(
     if branch.upstream_strategy.eq_ignore_ascii_case("none") {
         return Err(FlowError::NoUpstreamStrategy(branch_name.to_owned()));
     }
-    if !repo
-        .branch_exists(branch_name)
-        .map_err(|error| FlowError::git("check source branch", error))?
-    {
+    if !repo.branch_exists(branch_name).map_err(|error| FlowError::git("check source branch", error))? {
         return Err(FlowError::BranchNotFound(branch_name.to_owned()));
     }
-    if !repo
-        .branch_exists(&branch.parent)
-        .map_err(|error| FlowError::git("check parent branch", error))?
-    {
+    if !repo.branch_exists(&branch.parent).map_err(|error| FlowError::git("check parent branch", error))? {
         return Err(FlowError::BranchNotFound(branch.parent.clone()));
     }
     Ok(())
@@ -230,14 +202,8 @@ fn fetch_before_integrate(
     let parent_fetched = match repo.fetch_refspec(&config.remote, &parent_refspec) {
         Ok(()) => true,
         Err(error) => {
-            println!(
-                "Warning: could not fetch parent branch '{}': {error}",
-                branch.parent
-            );
-            println!(
-                "Warning: integrating against the local '{}', which may be behind the remote",
-                branch.parent
-            );
+            println!("Warning: could not fetch parent branch '{}': {error}", branch.parent);
+            println!("Warning: integrating against the local '{}', which may be behind the remote", branch.parent);
             false
         }
     };
@@ -249,12 +215,9 @@ fn fetch_before_integrate(
     }
 }
 
-fn auto_update_children(
-    config: &Config,
-    parent: &str,
-) -> (Vec<String>, std::collections::BTreeMap<String, String>) {
+fn auto_update_children(config: &Config, parent: &str) -> (Vec<String>, collections::BTreeMap<String, String>) {
     let mut children = Vec::new();
-    let mut strategies = std::collections::BTreeMap::new();
+    let mut strategies = collections::BTreeMap::new();
     for (name, branch) in &config.branches {
         if branch.branch_type == "base" && branch.parent == parent && branch.auto_update {
             children.push(name.clone());

@@ -1,3 +1,4 @@
+use crate::recall::model;
 use std::collections::{BTreeMap, BTreeSet};
 
 use anyhow::{Context, Result, bail};
@@ -7,8 +8,8 @@ use ripgrep_api::SearchBuilder;
 use crate::recall::cli::Cli;
 use crate::recall::git::GitRepository;
 use crate::recall::model::{
-    ChangedPath, CommitRecord, Coverage, Evidence, EvidenceSource, Reachability, RecallOutput,
-    evidence_from_text, legacy_scope_matches, subject_scope_matches,
+    ChangedPath, CommitRecord, Coverage, Evidence, EvidenceSource, Reachability, RecallOutput, evidence_from_text,
+    legacy_scope_matches, subject_scope_matches,
 };
 use crate::recall::path::{Locality, PathKind, PathSearch, ResolvedPath, levels_for};
 
@@ -28,28 +29,16 @@ pub(crate) fn run(cli: &Cli) -> Result<RecallOutput> {
         && cli.commit.is_none()
         && cli.search.is_none()
         && cli.kind.is_empty();
-    let changed_paths = if cli.changed || branch_mode {
-        git.changed_paths()?
-    } else {
-        Vec::new()
-    };
+    let changed_paths = if cli.changed || branch_mode { git.changed_paths()? } else { Vec::new() };
 
     let mut refs_searched = Vec::new();
     let (candidates, mode, selection_window, path_searches) = if branch_mode {
         let (candidates, selection_window) = branch_candidates(&git, branch.as_deref(), head)?;
-        refs_searched = branch
-            .as_ref()
-            .map(|branch| vec![format!("refs/heads/{branch}")])
-            .unwrap_or_else(|| vec!["HEAD".to_owned()]);
-        (
-            candidates,
-            "branch".to_owned(),
-            selection_window,
-            Vec::new(),
-        )
+        refs_searched =
+            branch.as_ref().map_or_else(|| vec!["HEAD".to_owned()], |branch| vec![format!("refs/heads/{branch}")]);
+        (candidates, "branch".to_owned(), selection_window, Vec::new())
     } else {
-        let (candidates, path_searches) =
-            query_candidates(cli, &git, &changed_paths, &mut refs_searched)?;
+        let (candidates, path_searches) = query_candidates(cli, &git, &changed_paths, &mut refs_searched)?;
         (candidates, "query".to_owned(), None, path_searches)
     };
 
@@ -58,22 +47,14 @@ pub(crate) fn run(cli: &Cli) -> Result<RecallOutput> {
     let mut records = Vec::new();
     for (oid, reasons) in &candidates {
         let data = git.read_commit(*oid)?;
-        let record = make_record(
-            cli,
-            data,
-            reasons.iter().cloned().collect(),
-            reachability.label(*oid),
-        )?;
+        let record = make_record(cli, data, reasons.iter().cloned().collect(), reachability.label(*oid))?;
         if let Some(record) = record {
             records.push(record);
         }
     }
     sort_records(&mut records, &path_searches, branch_mode);
 
-    let omitted_records = cli
-        .limit
-        .map(|limit| records.len().saturating_sub(limit))
-        .unwrap_or(0);
+    let omitted_records = cli.limit.map_or(0, |limit| records.len().saturating_sub(limit));
     if let Some(limit) = cli.limit {
         records.truncate(limit);
     }
@@ -113,20 +94,13 @@ fn branch_candidates(
     };
     let (history, anchor) = git.branch_history(branch, head)?;
     for oid in history {
-        candidates
-            .entry(oid)
-            .or_default()
-            .insert("branch:recent".to_owned());
+        candidates.entry(oid).or_default().insert("branch:recent".to_owned());
     }
     if let Some(anchor) = anchor {
-        candidates
-            .entry(anchor)
-            .or_default()
-            .insert("branch:anchor".to_owned());
+        candidates.entry(anchor).or_default().insert("branch:anchor".to_owned());
     }
-    let selection_window = anchor
-        .is_none()
-        .then(|| "up to latest 20 first-parent commits; no branch anchor found".to_owned());
+    let selection_window =
+        anchor.is_none().then(|| "up to latest 20 first-parent commits; no branch anchor found".to_owned());
     Ok((candidates, selection_window))
 }
 
@@ -145,27 +119,13 @@ fn query_candidates(
 
     for path in &cli.path {
         let resolved = git.resolve_path(path)?;
-        add_path_levels(
-            &mut candidates,
-            &mut path_searches,
-            git,
-            resolved,
-            cli.locality,
-            "",
-        )?;
+        add_path_levels(&mut candidates, &mut path_searches, git, resolved, cli.locality, "")?;
     }
 
     if cli.changed {
         for path in changed_paths {
             let resolved = git.resolve_repo_path(&path.path)?;
-            add_path_levels(
-                &mut candidates,
-                &mut path_searches,
-                git,
-                resolved,
-                cli.locality,
-                "changed:",
-            )?;
+            add_path_levels(&mut candidates, &mut path_searches, git, resolved, cli.locality, "changed:")?;
         }
     }
 
@@ -178,19 +138,13 @@ fn query_candidates(
             }
             for oid in &all_commits {
                 let data = git.read_commit(*oid)?;
-                if subject_scope_matches(&data.subject, scope)
-                    || legacy_scope_matches(&data.body, scope)
-                {
+                if subject_scope_matches(&data.subject, scope) || legacy_scope_matches(&data.body, scope) {
                     add_candidate(&mut candidates, *oid, format!("scope:{scope}"));
                 }
             }
         }
         if cli.scope.is_empty() {
-            let reason = if cli.search.is_some() {
-                "search:history"
-            } else {
-                "history:all-refs"
-            };
+            let reason = if cli.search.is_some() { "search:history" } else { "history:all-refs" };
             for oid in all_commits {
                 add_candidate(&mut candidates, oid, reason.to_owned());
             }
@@ -215,22 +169,13 @@ fn add_path_levels(
     let levels = levels_for(&resolved, locality);
     for level in &levels {
         let follow = level.kind == PathKind::File;
-        let reason_kind = if level.target {
-            level.kind.as_str()
-        } else {
-            "ancestor-directory"
-        };
+        let reason_kind = if level.target { level.kind.as_str() } else { "ancestor-directory" };
         let reason = format!("{reason_prefix}{reason_kind}:{}", level.path);
         for oid in git.path_history(&level.path, follow)? {
             add_candidate(candidates, oid, reason.clone());
         }
     }
-    path_searches.push(PathSearch {
-        path: resolved.relative,
-        kind: resolved.kind,
-        locality,
-        levels,
-    });
+    path_searches.push(PathSearch { path: resolved.relative, kind: resolved.kind, locality, levels });
     Ok(())
 }
 
@@ -248,17 +193,9 @@ fn sort_records(records: &mut Vec<CommitRecord>, path_searches: &[PathSearch], b
     *records = ranked.into_iter().map(|(_, record)| record).collect();
 }
 
-fn record_priority(
-    record: &CommitRecord,
-    path_searches: &[PathSearch],
-    branch_mode: bool,
-) -> usize {
+fn record_priority(record: &CommitRecord, path_searches: &[PathSearch], branch_mode: bool) -> usize {
     if branch_mode {
-        return if record
-            .matched_by
-            .iter()
-            .any(|reason| reason == "branch:anchor" || reason == "branch:detached-head")
-        {
+        return if record.matched_by.iter().any(|reason| reason == "branch:anchor" || reason == "branch:detached-head") {
             0
         } else {
             1
@@ -268,17 +205,11 @@ fn record_priority(
     let mut priority = 100;
     for reason in &record.matched_by {
         let reason = reason.strip_prefix("changed:").unwrap_or(reason);
-        if reason.starts_with("file:")
-            || reason.starts_with("directory:")
-            || reason.starts_with("commit:")
-        {
+        if reason.starts_with("file:") || reason.starts_with("directory:") || reason.starts_with("commit:") {
             priority = 0;
         } else if let Some(directory) = reason.strip_prefix("ancestor-directory:") {
             for search in path_searches {
-                if let Some(position) = search
-                    .levels
-                    .iter()
-                    .position(|level| !level.target && level.path == directory)
+                if let Some(position) = search.levels.iter().position(|level| !level.target && level.path == directory)
                 {
                     priority = priority.min(position);
                 }
@@ -290,26 +221,18 @@ fn record_priority(
 
 fn make_record(
     cli: &Cli,
-    data: crate::recall::model::CommitData,
+    data: model::CommitData,
     matched_by: Vec<String>,
     reachability: Reachability,
 ) -> Result<Option<CommitRecord>> {
     let mut evidence = if cli.full {
-        vec![Evidence {
-            source: EvidenceSource::Commit,
-            kind: None,
-            text: data.message.clone(),
-        }]
+        vec![Evidence { source: EvidenceSource::Commit, kind: None, text: data.message.clone() }]
     } else {
         evidence_from_text(EvidenceSource::Body, &data.body)
     };
     if let Some(note) = data.note.as_deref() {
         if cli.full {
-            evidence.push(Evidence {
-                source: EvidenceSource::Note,
-                kind: None,
-                text: note.to_owned(),
-            });
+            evidence.push(Evidence { source: EvidenceSource::Note, kind: None, text: note.to_owned() });
         } else {
             evidence.extend(evidence_from_text(EvidenceSource::Note, note));
         }
@@ -348,11 +271,7 @@ fn make_record(
 }
 
 fn literal_match(pattern: &str, text: &str) -> Result<bool> {
-    Ok(!SearchBuilder::new(pattern)
-        .fixed_strings()
-        .ignore_case()
-        .search_slice(text.as_bytes())?
-        .is_empty())
+    Ok(!SearchBuilder::new(pattern).fixed_strings().ignore_case().search_slice(text.as_bytes())?.is_empty())
 }
 
 fn add_candidate(candidates: &mut Candidates, oid: Oid, reason: String) {

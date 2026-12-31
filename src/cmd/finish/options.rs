@@ -56,12 +56,7 @@ struct FinishSelection {
 
 impl FinishSelection {
     fn from_matches(matches: &ArgMatches) -> Self {
-        let nonempty = |name: &str| {
-            matches
-                .get_one::<String>(name)
-                .filter(|value| !value.is_empty())
-                .cloned()
-        };
+        let nonempty = |name: &str| matches.get_one::<String>(name).filter(|value| !value.is_empty()).cloned();
         Self {
             rebase: if matches.get_flag("rebase") {
                 Some(true)
@@ -164,14 +159,7 @@ impl FinishOptions {
         invocation_directory: &Path,
     ) -> Result<Self, FlowError> {
         let selection = FinishSelection::from_matches(matches);
-        Self::resolve_with_selection(
-            config,
-            branch_type,
-            short_name,
-            full_name,
-            &selection,
-            invocation_directory,
-        )
+        Self::resolve_with_selection(config, branch_type, short_name, full_name, &selection, invocation_directory)
     }
 
     pub(super) fn for_ship(
@@ -193,14 +181,7 @@ impl FinishOptions {
             tag_message: Some(format!("Release {short_name}")),
             ..FinishSelection::default()
         };
-        Self::resolve_with_selection(
-            config,
-            branch_type,
-            short_name,
-            full_name,
-            &selection,
-            invocation_directory,
-        )
+        Self::resolve_with_selection(config, branch_type, short_name, full_name, &selection, invocation_directory)
     }
 
     fn resolve_with_selection(
@@ -211,9 +192,10 @@ impl FinishOptions {
         selection: &FinishSelection,
         invocation_directory: &Path,
     ) -> Result<Self, FlowError> {
-        let branch = config.branches.get(branch_type).ok_or_else(|| {
-            FlowError::InvalidInput(format!("unknown topic type '{branch_type}'"))
-        })?;
+        let branch = config
+            .branches
+            .get(branch_type)
+            .ok_or_else(|| FlowError::InvalidInput(format!("unknown topic type '{branch_type}'")))?;
         let key = |name: &str| format!("gitflow.{branch_type}.finish.{name}");
         let configured = |name: &str| config.command_config.get(&key(name));
         let configured_bool = |name: &str| configured(name).is_some_and(|value| parse_bool(value));
@@ -250,9 +232,7 @@ impl FinishOptions {
 
         let ff_only = selection.ff_only;
         if ff_only && (selection.no_ff || selection.ff) {
-            return Err(FlowError::InvalidInput(
-                "cannot combine --ff-only with --ff or --no-ff".to_owned(),
-            ));
+            return Err(FlowError::InvalidInput("cannot combine --ff-only with --ff or --no-ff".to_owned()));
         }
         let mut no_fast_forward = configured_bool("no-ff");
         if configured_bool("ff") {
@@ -272,9 +252,7 @@ impl FinishOptions {
             require_fast_forward = true;
         }
         if require_fast_forward && strategy == "squash" {
-            return Err(FlowError::InvalidInput(
-                "cannot combine --ff-only with the squash strategy".to_owned(),
-            ));
+            return Err(FlowError::InvalidInput("cannot combine --ff-only with the squash strategy".to_owned()));
         }
 
         let mut preserve_merges = configured_bool("preserve-merges");
@@ -292,20 +270,11 @@ impl FinishOptions {
         if let Some(tag) = selection.tag {
             should_tag = tag;
         }
-        let tag_name = selection
-            .tag_name
-            .clone()
-            .unwrap_or_else(|| format!("{}{}", branch.tag_prefix, short_name));
+        let tag_name = selection.tag_name.clone().unwrap_or_else(|| format!("{}{}", branch.tag_prefix, short_name));
 
         let should_sign = selection.sign.unwrap_or_else(|| configured_bool("sign"));
-        let signing_key = selection
-            .signing_key
-            .clone()
-            .unwrap_or_else(|| configured_string("signingkey"));
-        let tag_message = selection
-            .tag_message
-            .clone()
-            .unwrap_or_else(|| format!("Tagging version {short_name}"));
+        let signing_key = selection.signing_key.clone().unwrap_or_else(|| configured_string("signingkey"));
+        let tag_message = selection.tag_message.clone().unwrap_or_else(|| format!("Tagging version {short_name}"));
 
         let configured_message_file = configured_string("messagefile");
         let message_file = selection
@@ -314,30 +283,15 @@ impl FinishOptions {
             .or_else(|| (!configured_message_file.is_empty()).then_some(configured_message_file))
             .map(|path| {
                 let path = PathBuf::from(path);
-                if path.is_absolute() {
-                    path
-                } else {
-                    invocation_directory.join(path)
-                }
+                if path.is_absolute() { path } else { invocation_directory.join(path) }
             });
 
         let keep = selection.keep.unwrap_or_else(|| configured_bool("keep"));
-        let keep_local = keep
-            || selection
-                .keep_local
-                .unwrap_or_else(|| configured_bool("keeplocal"));
-        let keep_remote = keep
-            || selection
-                .keep_remote
-                .unwrap_or_else(|| configured_bool("keepremote"));
-        let should_fetch = selection
-            .fetch
-            .unwrap_or_else(|| configured("fetch").is_none_or(|value| parse_bool(value)));
-        let push_branches = selection
-            .push_branches
-            .unwrap_or_else(|| configured_bool("push"));
-        let push_tag_default =
-            configured("pushtag").map_or(push_branches, |value| parse_bool(value));
+        let keep_local = keep || selection.keep_local.unwrap_or_else(|| configured_bool("keeplocal"));
+        let keep_remote = keep || selection.keep_remote.unwrap_or_else(|| configured_bool("keepremote"));
+        let should_fetch = selection.fetch.unwrap_or_else(|| configured("fetch").is_none_or(|value| parse_bool(value)));
+        let push_branches = selection.push_branches.unwrap_or_else(|| configured_bool("push"));
+        let push_tag_default = configured("pushtag").map_or(push_branches, |value| parse_bool(value));
         let push_tag = selection.push_tag.unwrap_or(push_tag_default);
 
         Ok(Self {
@@ -349,14 +303,8 @@ impl FinishOptions {
                 .squash_message
                 .clone()
                 .unwrap_or_else(|| format!("Squashed commit of branch '{full_name}'")),
-            merge_message: selection
-                .merge_message
-                .clone()
-                .unwrap_or_else(|| configured_string("mergemessage")),
-            update_message: selection
-                .update_message
-                .clone()
-                .unwrap_or_else(|| configured_string("updatemessage")),
+            merge_message: selection.merge_message.clone().unwrap_or_else(|| configured_string("mergemessage")),
+            update_message: selection.update_message.clone().unwrap_or_else(|| configured_string("updatemessage")),
             should_tag,
             tag_name,
             should_sign,

@@ -9,12 +9,14 @@ use crate::{
     git::Repo,
     merge_state::{self, MergeState},
 };
+use std::env;
 
 use super::{
-    auto_update_children, can_resume_without_git_operation, complete_finish, load_operation_state,
-    nonstandard, options::FinishOptions, resolve_branch_name_value,
+    auto_update_children, can_resume_without_git_operation, complete_finish, load_operation_state, nonstandard,
+    options::FinishOptions, resolve_branch_name_value,
 };
 
+#[derive(Clone, Copy)]
 pub(crate) struct FinishRequest<'a> {
     pub branch_type: &'a str,
     pub branch_name: &'a str,
@@ -23,16 +25,13 @@ pub(crate) struct FinishRequest<'a> {
 }
 
 pub(crate) fn run_with_request(request: FinishRequest<'_>) -> Result<(), FlowError> {
-    let directory = std::env::current_dir()
-        .map_err(|error| FlowError::git("determine current directory", error.to_string()))?;
+    let directory =
+        env::current_dir().map_err(|error| FlowError::git("determine current directory", error.to_string()))?;
     let repo = Repo::open(&directory).map_err(|error| FlowError::git("open repository", error))?;
-    if !config::is_initialized(&directory)
-        .map_err(|error| FlowError::git("check if git-flow is initialized", error))?
-    {
+    if !config::is_initialized(&directory).map_err(|error| FlowError::git("check if git-flow is initialized", error))? {
         return Err(FlowError::NotInitialized);
     }
-    let config = config::load_config(&directory)
-        .map_err(|error| FlowError::git("load configuration", error))?;
+    let config = config::load_config(&directory).map_err(|error| FlowError::git("load configuration", error))?;
     let branch_type = request.branch_type;
     let branch_config = config
         .branches
@@ -41,8 +40,7 @@ pub(crate) fn run_with_request(request: FinishRequest<'_>) -> Result<(), FlowErr
         .ok_or_else(|| FlowError::InvalidInput(format!("invalid topic type '{branch_type}'")))?;
 
     check_no_operation_in_progress(&repo)?;
-    let (full_name, short_name) =
-        resolve_branch_name_value(&repo, branch_config, Some(request.branch_name))?;
+    let (full_name, short_name) = resolve_branch_name_value(&repo, branch_config, Some(request.branch_name))?;
     validate_branch_target(&repo, branch_type, branch_config)?;
     let options = FinishOptions::for_ship(
         &config,
@@ -96,23 +94,16 @@ pub(super) fn check_no_operation_in_progress(repo: &Repo) -> Result<(), FlowErro
         if repo.has_git_operation_in_progress() {
             return Err(FlowError::git(
                 "run finish",
-                format!(
-                    "a '{}' operation is already in progress for '{}'",
-                    state.action, state.full_branch_name
-                ),
+                format!("a '{}' operation is already in progress for '{}'", state.action, state.full_branch_name),
             ));
         }
-        merge_state::clear(repo)
-            .map_err(|error| FlowError::git("clear stale merge state", error))?;
+        merge_state::clear(repo).map_err(|error| FlowError::git("clear stale merge state", error))?;
     } else if repo.has_git_operation_in_progress() {
         let branch = repo
             .current_branch()
             .map_err(|error| FlowError::git("get current branch", error))?
             .unwrap_or_else(|| "detached HEAD".to_owned());
-        return Err(FlowError::git(
-            "run finish",
-            format!("a Git operation is already in progress for '{branch}'"),
-        ));
+        return Err(FlowError::git("run finish", format!("a Git operation is already in progress for '{branch}'")));
     }
     Ok(())
 }
@@ -128,20 +119,13 @@ pub(super) fn validate_branch_target(
     if branch_config.upstream_strategy.eq_ignore_ascii_case("none") {
         return Err(FlowError::NoUpstreamStrategy(branch_type.to_owned()));
     }
-    if !repo
-        .branch_exists(&branch_config.parent)
-        .map_err(|error| FlowError::git("check parent branch", error))?
-    {
+    if !repo.branch_exists(&branch_config.parent).map_err(|error| FlowError::git("check parent branch", error))? {
         return Err(FlowError::BranchNotFound(branch_config.parent.clone()));
     }
     Ok(())
 }
 
-pub(super) fn perform_finish(
-    repo: &Repo,
-    config: &Config,
-    target: FinishTarget<'_>,
-) -> Result<(), FlowError> {
+pub(super) fn perform_finish(repo: &Repo, config: &Config, target: FinishTarget<'_>) -> Result<(), FlowError> {
     let FinishTarget {
         branch_type,
         branch_config,
@@ -173,31 +157,22 @@ pub(super) fn perform_finish(
         },
     )?;
     if options.should_fetch
-        && repo
-            .remote_exists(&config.remote)
-            .map_err(|error| FlowError::git("check configured remote", error))?
+        && repo.remote_exists(&config.remote).map_err(|error| FlowError::git("check configured remote", error))?
         && repo
             .has_note_anchor_candidate(&full_name, &branch_config.parent)
             .map_err(|error| FlowError::git("find branch note anchor", error))?
     {
-        repo.fetch_notes(&config.remote)
-            .map_err(|error| FlowError::git("synchronize branch notes", error))?;
+        repo.fetch_notes(&config.remote).map_err(|error| FlowError::git("synchronize branch notes", error))?;
     }
     let note_anchor = repo
         .note_anchor(&full_name, &branch_config.parent)
         .map_err(|error| FlowError::git("resolve branch note anchor", error))?;
     if options.require_fast_forward
         && !repo
-            .is_ancestor(
-                &format!("refs/heads/{}", branch_config.parent),
-                &format!("refs/heads/{full_name}"),
-            )
+            .is_ancestor(&format!("refs/heads/{}", branch_config.parent), &format!("refs/heads/{full_name}"))
             .map_err(|error| FlowError::git("check fast-forward precondition", error))?
     {
-        return Err(FlowError::NotFastForwardable {
-            parent: branch_config.parent.clone(),
-            topic: full_name,
-        });
+        return Err(FlowError::NotFastForwardable { parent: branch_config.parent.clone(), topic: full_name });
     }
     if options.strategy == "rebase"
         && !options.require_fast_forward
@@ -206,15 +181,9 @@ pub(super) fn perform_finish(
             .map_err(|error| FlowError::git("look up worktree for branch", error))?
             .filter(|entry| !entry.main)
     {
-        return Err(FlowError::RebaseWorktree {
-            branch: full_name,
-            path: entry.path.display().to_string(),
-        });
+        return Err(FlowError::RebaseWorktree { branch: full_name, path: entry.path.display().to_string() });
     }
-    let worktree_options = WorktreeCleanupOptions {
-        keep: keep_worktree,
-        force: force_worktree,
-    };
+    let worktree_options = WorktreeCleanupOptions { keep: keep_worktree, force: force_worktree };
     if !options.keep_local {
         worktree_cleanup::preflight(repo, &full_name, worktree_options)?;
     }
@@ -243,11 +212,7 @@ pub(super) fn perform_finish(
         should_tag: options.should_tag,
         tag_name: options.tag_name,
         tag_message: options.tag_message,
-        tag_message_file: options
-            .message_file
-            .as_ref()
-            .map(|path| path.to_string_lossy().into_owned())
-            .unwrap_or_default(),
+        tag_message_file: options.message_file.as_ref().map_or_default(|path| path.to_string_lossy().into_owned()),
         should_sign: options.should_sign,
         signing_key: options.signing_key,
         keep_local: options.keep_local,
@@ -263,10 +228,7 @@ pub(super) fn perform_finish(
         worktree_cleanup::preflight(
             repo,
             &state.full_branch_name,
-            WorktreeCleanupOptions {
-                keep: state.keep_worktree,
-                force: state.force_worktree,
-            },
+            WorktreeCleanupOptions { keep: state.keep_worktree, force: state.force_worktree },
         )?;
     }
     for child in &state.child_branches {
@@ -281,38 +243,24 @@ pub(super) fn perform_finish(
             });
         }
     }
-    let (operation_repo, redirected) = worktree_cleanup::redirect_preferring_parent_worktree(
-        repo,
-        &state.full_branch_name,
-        &state.parent_branch,
-    )?;
+    let (operation_repo, redirected) =
+        worktree_cleanup::redirect_preferring_parent_worktree(repo, &state.full_branch_name, &state.parent_branch)?;
     let redirected_state = if redirected {
-        merge_state::load(&operation_repo)
-            .map_err(|error| FlowError::git("inspect operation worktree state", error))?
+        merge_state::load(&operation_repo).map_err(|error| FlowError::git("inspect operation worktree state", error))?
     } else {
         None
     };
-    if redirected && (redirected_state.is_some() || operation_repo.has_git_operation_in_progress())
-    {
+    if redirected && (redirected_state.is_some() || operation_repo.has_git_operation_in_progress()) {
         let operation = redirected_state.map_or_else(
             || "another Git operation is in progress".to_owned(),
-            |state| {
-                format!(
-                    "{} for branch '{}' is in progress",
-                    state.action, state.full_branch_name
-                )
-            },
+            |state| format!("{} for branch '{}' is in progress", state.action, state.full_branch_name),
         );
         return Err(FlowError::git(
             "run finish",
-            format!(
-                "cannot redirect finish into busy worktree {}: {operation}",
-                operation_repo.work_tree().display(),
-            ),
+            format!("cannot redirect finish into busy worktree {}: {operation}", operation_repo.work_tree().display(),),
         ));
     }
-    merge_state::save(&operation_repo, &state)
-        .map_err(|error| FlowError::git("save merge state", error))?;
+    merge_state::save(&operation_repo, &state).map_err(|error| FlowError::git("save merge state", error))?;
     let state = merge_workflow::execute(&operation_repo, config, state, "delete_branch")?;
     complete_finish(&operation_repo, config, &state)
 }

@@ -1,4 +1,6 @@
 use super::support::{branch_exists, config_value, git, git_flow, initialize, repository};
+use std::fs;
+use std::process;
 
 // --all removes both the linked checkout and its branch, clears worktree
 // provenance, and drops git-flow's recorded base state so no stale branch
@@ -22,35 +24,15 @@ fn remove_all_deletes_a_merged_branch_with_its_worktree() {
             "--quiet",
         ],
     );
-    assert!(
-        started.status.success(),
-        "feature start failed: {}",
-        String::from_utf8_lossy(&started.stderr)
-    );
-    assert_eq!(
-        config_value(directory.path(), "gitflow.branch.feature/example.base").as_deref(),
-        Some("develop")
-    );
+    assert!(started.status.success(), "feature start failed: {}", String::from_utf8_lossy(&started.stderr));
+    assert_eq!(config_value(directory.path(), "gitflow.branch.feature/example.base").as_deref(), Some("develop"));
 
-    let removed = git_flow(
-        directory.path(),
-        &["worktree", "remove", "feature/example", "--all"],
-    );
-    assert!(
-        removed.status.success(),
-        "worktree remove --all failed: {}",
-        String::from_utf8_lossy(&removed.stderr)
-    );
+    let removed = git_flow(directory.path(), &["worktree", "remove", "feature/example", "--all"]);
+    assert!(removed.status.success(), "worktree remove --all failed: {}", String::from_utf8_lossy(&removed.stderr));
     assert!(!destination.exists());
     assert!(!branch_exists(directory.path(), "feature/example"));
-    assert_eq!(
-        config_value(directory.path(), "gitflow.worktree.feature/example.managed"),
-        None
-    );
-    assert_eq!(
-        config_value(directory.path(), "gitflow.branch.feature/example.base"),
-        None
-    );
+    assert_eq!(config_value(directory.path(), "gitflow.worktree.feature/example.managed"), None);
+    assert_eq!(config_value(directory.path(), "gitflow.branch.feature/example.base"), None);
     assert!(
         String::from_utf8_lossy(&removed.stdout).contains("branch deleted"),
         "success output should report the branch deletion: {}",
@@ -80,20 +62,12 @@ fn remove_all_preserves_unmerged_branch_until_force() {
             "--no-cd",
         ],
     );
-    assert!(
-        added.status.success(),
-        "worktree add failed: {}",
-        String::from_utf8_lossy(&added.stderr)
-    );
-    std::fs::write(destination.join("topic.txt"), "unmerged topic content")
-        .expect("write unmerged topic content");
+    assert!(added.status.success(), "worktree add failed: {}", String::from_utf8_lossy(&added.stderr));
+    fs::write(destination.join("topic.txt"), "unmerged topic content").expect("write unmerged topic content");
     git(&destination, &["add", "topic.txt"]);
-    git(
-        &destination,
-        &["commit", "-m", "Add unmerged topic content"],
-    );
+    git(&destination, &["commit", "-m", "Add unmerged topic content"]);
 
-    let refused = std::process::Command::new(env!("CARGO_BIN_EXE_git-flow"))
+    let refused = process::Command::new(env!("CARGO_BIN_EXE_git-flow"))
         .args(["worktree", "remove", "feature/example", "--all"])
         .current_dir(&destination)
         .output()
@@ -104,26 +78,12 @@ fn remove_all_preserves_unmerged_branch_until_force() {
     assert!(error.contains("--force"), "{error}");
     assert!(branch_exists(directory.path(), "feature/example"));
     assert!(destination.join("topic.txt").exists());
-    assert_eq!(
-        config_value(directory.path(), "gitflow.worktree.feature/example.managed").as_deref(),
-        Some("true")
-    );
+    assert_eq!(config_value(directory.path(), "gitflow.worktree.feature/example.managed").as_deref(), Some("true"));
 
-    std::fs::write(destination.join("scratch.txt"), "discard when forced")
-        .expect("write untracked file");
-    let forced = git_flow(
-        directory.path(),
-        &["worktree", "remove", "feature/example", "--all", "--force"],
-    );
-    assert!(
-        forced.status.success(),
-        "forced remove --all failed: {}",
-        String::from_utf8_lossy(&forced.stderr)
-    );
+    fs::write(destination.join("scratch.txt"), "discard when forced").expect("write untracked file");
+    let forced = git_flow(directory.path(), &["worktree", "remove", "feature/example", "--all", "--force"]);
+    assert!(forced.status.success(), "forced remove --all failed: {}", String::from_utf8_lossy(&forced.stderr));
     assert!(!destination.exists());
     assert!(!branch_exists(directory.path(), "feature/example"));
-    assert_eq!(
-        config_value(directory.path(), "gitflow.worktree.feature/example.managed"),
-        None
-    );
+    assert_eq!(config_value(directory.path(), "gitflow.worktree.feature/example.managed"), None);
 }

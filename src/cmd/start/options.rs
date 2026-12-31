@@ -1,4 +1,7 @@
 use clap::ArgMatches;
+use std::fs;
+use std::io::ErrorKind;
+use std::path;
 
 use crate::{
     errors::FlowError,
@@ -9,10 +12,7 @@ pub(super) fn resolve_worktree_overrides(matches: &ArgMatches) -> (Option<bool>,
     let mut intent = None;
     let mut last_index = 0;
 
-    if let (Some(indices), Some(values)) = (
-        matches.indices_of("worktree"),
-        matches.get_many::<bool>("worktree"),
-    ) {
+    if let (Some(indices), Some(values)) = (matches.indices_of("worktree"), matches.get_many::<bool>("worktree")) {
         for (index, value) in indices.zip(values) {
             if index >= last_index {
                 last_index = index;
@@ -20,10 +20,8 @@ pub(super) fn resolve_worktree_overrides(matches: &ArgMatches) -> (Option<bool>,
             }
         }
     }
-    if let (Some(indices), Some(values)) = (
-        matches.indices_of("no-worktree"),
-        matches.get_many::<bool>("no-worktree"),
-    ) {
+    if let (Some(indices), Some(values)) = (matches.indices_of("no-worktree"), matches.get_many::<bool>("no-worktree"))
+    {
         for (index, value) in indices.zip(values) {
             if index >= last_index {
                 last_index = index;
@@ -48,21 +46,13 @@ pub(super) fn resolve_worktree_overrides(matches: &ArgMatches) -> (Option<bool>,
     (intent, path)
 }
 
-pub(super) fn note_template(repo: &Repo) -> Result<Option<std::path::PathBuf>, FlowError> {
-    let configured = git::read_config(
-        repo.work_tree(),
-        "gitflow.notes.template",
-        &ConfigScope::Default,
-    )
-    .map_err(|error| FlowError::git("read note template configuration", error))?;
+pub(super) fn note_template(repo: &Repo) -> Result<Option<path::PathBuf>, FlowError> {
+    let configured = git::read_config(repo.work_tree(), "gitflow.notes.template", &ConfigScope::Default)
+        .map_err(|error| FlowError::git("read note template configuration", error))?;
     let explicit = configured.as_ref().is_some_and(|path| !path.is_empty());
     let path = if let Some(path) = configured.filter(|path| !path.is_empty()) {
-        let path = std::path::PathBuf::from(path);
-        if path.is_absolute() {
-            path
-        } else {
-            repo.work_tree().join(path)
-        }
+        let path = path::PathBuf::from(path);
+        if path.is_absolute() { path } else { repo.work_tree().join(path) }
     } else {
         repo.common_git_dir()
             .map_err(|error| FlowError::git("locate Git common directory", error))?
@@ -70,12 +60,9 @@ pub(super) fn note_template(repo: &Repo) -> Result<Option<std::path::PathBuf>, F
             .join("notes-template")
     };
 
-    match std::fs::read(&path) {
+    match fs::read(&path) {
         Ok(_) => Ok(Some(path)),
-        Err(error) if !explicit && error.kind() == std::io::ErrorKind::NotFound => Ok(None),
-        Err(error) => Err(FlowError::git(
-            "read note template",
-            format!("{}: {error}", path.display()),
-        )),
+        Err(error) if !explicit && error.kind() == ErrorKind::NotFound => Ok(None),
+        Err(error) => Err(FlowError::git("read note template", format!("{}: {error}", path.display()))),
     }
 }

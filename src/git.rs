@@ -1,3 +1,4 @@
+use std::ffi;
 use std::{
     ffi::OsString,
     path::{Path, PathBuf},
@@ -25,7 +26,7 @@ pub enum ConfigScope {
 fn output_at<I, S>(directory: &Path, args: I) -> Result<Output, String>
 where
     I: IntoIterator<Item = S>,
-    S: AsRef<std::ffi::OsStr>,
+    S: AsRef<ffi::OsStr>,
 {
     Command::new("git")
         .args(args)
@@ -61,11 +62,7 @@ fn scope_args(scope: &ConfigScope) -> Vec<OsString> {
     }
 }
 
-pub fn read_config(
-    directory: &Path,
-    key: &str,
-    scope: &ConfigScope,
-) -> Result<Option<String>, String> {
+pub fn read_config(directory: &Path, key: &str, scope: &ConfigScope) -> Result<Option<String>, String> {
     let mut args = vec![OsString::from("config")];
     args.extend(scope_args(scope));
     args.push("--get".into());
@@ -73,9 +70,7 @@ pub fn read_config(
 
     let output = output_at(directory, args)?;
     if output.status.success() {
-        return Ok(Some(
-            String::from_utf8_lossy(&output.stdout).trim().to_owned(),
-        ));
+        return Ok(Some(String::from_utf8_lossy(&output.stdout).trim().to_owned()));
     }
     if output.status.code() == Some(1) {
         return Ok(None);
@@ -83,11 +78,7 @@ pub fn read_config(
     Err(output_detail(&output))
 }
 
-pub fn read_config_values(
-    directory: &Path,
-    key: &str,
-    scope: &ConfigScope,
-) -> Result<Vec<String>, String> {
+pub fn read_config_values(directory: &Path, key: &str, scope: &ConfigScope) -> Result<Vec<String>, String> {
     let mut args = vec![OsString::from("config")];
     args.extend(scope_args(scope));
     args.push("--null".into());
@@ -101,37 +92,20 @@ pub fn read_config_values(
     if !output.status.success() {
         return Err(output_detail(&output));
     }
-    Ok(String::from_utf8_lossy(&output.stdout)
-        .split_terminator('\0')
-        .map(str::to_owned)
-        .collect())
+    Ok(String::from_utf8_lossy(&output.stdout).split_terminator('\0').map(str::to_owned).collect())
 }
 
-pub fn write_config(
-    directory: &Path,
-    key: &str,
-    value: &str,
-    scope: &ConfigScope,
-) -> Result<(), String> {
+pub fn write_config(directory: &Path, key: &str, value: &str, scope: &ConfigScope) -> Result<(), String> {
     let mut args = vec![OsString::from("config")];
     args.extend(scope_args(scope));
     args.push(key.into());
     args.push(value.into());
 
     let output = output_at(directory, args)?;
-    if output.status.success() {
-        Ok(())
-    } else {
-        Err(output_detail(&output))
-    }
+    if output.status.success() { Ok(()) } else { Err(output_detail(&output)) }
 }
 
-pub fn add_config(
-    directory: &Path,
-    key: &str,
-    value: &str,
-    scope: &ConfigScope,
-) -> Result<(), String> {
+pub fn add_config(directory: &Path, key: &str, value: &str, scope: &ConfigScope) -> Result<(), String> {
     let mut args = vec![OsString::from("config")];
     args.extend(scope_args(scope));
     args.push("--add".into());
@@ -139,11 +113,7 @@ pub fn add_config(
     args.push(value.into());
 
     let output = output_at(directory, args)?;
-    if output.status.success() {
-        Ok(())
-    } else {
-        Err(output_detail(&output))
-    }
+    if output.status.success() { Ok(()) } else { Err(output_detail(&output)) }
 }
 
 pub fn unset_config(directory: &Path, key: &str, scope: &ConfigScope) -> Result<(), String> {
@@ -153,11 +123,7 @@ pub fn unset_config(directory: &Path, key: &str, scope: &ConfigScope) -> Result<
     args.push(key.into());
 
     let output = output_at(directory, args)?;
-    if output.status.success() || output.status.code() == Some(5) {
-        Ok(())
-    } else {
-        Err(output_detail(&output))
-    }
+    if output.status.success() || output.status.code() == Some(5) { Ok(()) } else { Err(output_detail(&output)) }
 }
 
 pub fn base_branch_key(branch: &str) -> String {
@@ -171,10 +137,7 @@ pub fn move_config_local(directory: &Path, old_key: &str, new_key: &str) -> Resu
 
     let values = read_config_values(directory, old_key, &ConfigScope::Local)?;
     if values.len() > 1 {
-        return Err(format!(
-            "local git config {old_key} has {} values; expected one",
-            values.len()
-        ));
+        return Err(format!("local git config {old_key} has {} values; expected one", values.len()));
     }
     let Some(value) = values.first() else {
         return unset_config(directory, new_key, &ConfigScope::Local);
@@ -190,9 +153,7 @@ pub fn unset_config_if_present(directory: &Path, key: &str) -> Result<(), String
     match values.len() {
         0 => Ok(()),
         1 => unset_config(directory, key, &ConfigScope::Local),
-        count => Err(format!(
-            "local git config {key} has {count} values; expected one"
-        )),
+        count => Err(format!("local git config {key} has {count} values; expected one")),
     }
 }
 
@@ -234,29 +195,16 @@ pub struct Repo {
 
 impl Repo {
     pub fn open(directory: &Path) -> Result<Self, String> {
-        let output = output_at(
-            directory,
-            ["rev-parse", "--show-toplevel", "--absolute-git-dir"],
-        )?;
+        let output = output_at(directory, ["rev-parse", "--show-toplevel", "--absolute-git-dir"])?;
         if !output.status.success() {
             return Err(output_detail(&output));
         }
 
-        let values: Vec<_> = String::from_utf8_lossy(&output.stdout)
-            .lines()
-            .map(str::to_owned)
-            .collect();
-        let work_tree = values
-            .first()
-            .ok_or_else(|| "git did not report a work-tree path".to_owned())?;
-        let git_dir = values
-            .get(1)
-            .ok_or_else(|| "git did not report an absolute Git directory".to_owned())?;
+        let values: Vec<_> = String::from_utf8_lossy(&output.stdout).lines().map(str::to_owned).collect();
+        let work_tree = values.first().ok_or_else(|| "git did not report a work-tree path".to_owned())?;
+        let git_dir = values.get(1).ok_or_else(|| "git did not report an absolute Git directory".to_owned())?;
 
-        Ok(Self {
-            work_tree: PathBuf::from(work_tree),
-            git_dir: PathBuf::from(git_dir),
-        })
+        Ok(Self { work_tree: PathBuf::from(work_tree), git_dir: PathBuf::from(git_dir) })
     }
 
     pub fn work_tree(&self) -> &Path {
@@ -273,17 +221,13 @@ impl Repo {
             return Err(output_detail(&output));
         }
         let path = PathBuf::from(String::from_utf8_lossy(&output.stdout).trim());
-        Ok(if path.is_absolute() {
-            path
-        } else {
-            self.work_tree.join(path)
-        })
+        Ok(if path.is_absolute() { path } else { self.work_tree.join(path) })
     }
 
     fn output<I, S>(&self, args: I) -> Result<Output, String>
     where
         I: IntoIterator<Item = S>,
-        S: AsRef<std::ffi::OsStr>,
+        S: AsRef<ffi::OsStr>,
     {
         output_at(&self.work_tree, args)
     }
@@ -312,9 +256,7 @@ impl Repo {
         if !output.status.success() {
             return Err(output_detail(&output));
         }
-        Ok(Some(
-            String::from_utf8_lossy(&output.stdout).trim().to_owned(),
-        ))
+        Ok(Some(String::from_utf8_lossy(&output.stdout).trim().to_owned()))
     }
 
     pub fn branch_exists(&self, name: &str) -> Result<bool, String> {
@@ -328,21 +270,12 @@ impl Repo {
         if !output.status.success() {
             return Err(output_detail(&output));
         }
-        Ok(String::from_utf8_lossy(&output.stdout)
-            .lines()
-            .map(str::to_owned)
-            .collect())
+        Ok(String::from_utf8_lossy(&output.stdout).lines().map(str::to_owned).collect())
     }
 
     pub fn ref_exists(&self, reference: &str) -> Result<bool, String> {
         let revision = format!("{reference}^{{commit}}");
-        let output = self.output([
-            "rev-parse",
-            "--verify",
-            "--quiet",
-            "--end-of-options",
-            &revision,
-        ])?;
+        let output = self.output(["rev-parse", "--verify", "--quiet", "--end-of-options", &revision])?;
         Ok(output.status.success())
     }
 
@@ -392,9 +325,7 @@ impl Repo {
     pub fn ensure_branch_merged(&self, branch: &str) -> Result<(), String> {
         let merge_target = match self.tracking_branch(branch)? {
             Some(tracking) => tracking,
-            None => self
-                .current_branch()?
-                .ok_or_else(|| "no current branch".to_owned())?,
+            None => self.current_branch()?.ok_or_else(|| "no current branch".to_owned())?,
         };
         if !self.is_ancestor(branch, &merge_target)? {
             return Err(format!(
@@ -409,39 +340,20 @@ impl Repo {
         if output.status.success() {
             Ok(())
         } else {
-            Err(format!(
-                "failed to fetch from remote '{remote}': {}",
-                output_detail(&output)
-            ))
+            Err(format!("failed to fetch from remote '{remote}': {}", output_detail(&output)))
         }
     }
 
-    pub fn push_branch(
-        &self,
-        remote: &str,
-        branch: &str,
-        push_options: &[String],
-    ) -> Result<(), String> {
-        let mut args = vec![
-            OsString::from("push"),
-            OsString::from("--set-upstream"),
-            OsString::from(remote),
-        ];
-        args.extend(
-            push_options
-                .iter()
-                .map(|option| OsString::from(format!("--push-option={option}"))),
-        );
+    pub fn push_branch(&self, remote: &str, branch: &str, push_options: &[String]) -> Result<(), String> {
+        let mut args = vec![OsString::from("push"), OsString::from("--set-upstream"), OsString::from(remote)];
+        args.extend(push_options.iter().map(|option| OsString::from(format!("--push-option={option}"))));
         args.push(OsString::from(branch));
 
         let output = self.output(args)?;
         if output.status.success() {
             Ok(())
         } else {
-            Err(format!(
-                "failed to push branch '{branch}' to '{remote}': {}",
-                output_detail(&output)
-            ))
+            Err(format!("failed to push branch '{branch}' to '{remote}': {}", output_detail(&output)))
         }
     }
 
@@ -450,46 +362,26 @@ impl Repo {
         if output.status.success() {
             Ok(())
         } else {
-            Err(format!(
-                "failed to push ref '{reference}' to '{remote}': {}",
-                output_detail(&output)
-            ))
+            Err(format!("failed to push ref '{reference}' to '{remote}': {}", output_detail(&output)))
         }
     }
 
     pub fn delete_branch(&self, branch: &str, force: bool) -> Result<(), String> {
         let flag = if force { "-D" } else { "-d" };
         let output = self.output(["branch", flag, branch])?;
-        if output.status.success() {
-            Ok(())
-        } else {
-            Err(output_detail(&output))
-        }
+        if output.status.success() { Ok(()) } else { Err(output_detail(&output)) }
     }
 
     pub fn delete_remote_branch(&self, remote: &str, branch: &str) -> Result<(), String> {
         let refspec = format!(":{branch}");
         let output = self.output(["push", remote, &refspec])?;
-        if output.status.success() {
-            Ok(())
-        } else {
-            Err(output_detail(&output))
-        }
+        if output.status.success() { Ok(()) } else { Err(output_detail(&output)) }
     }
 
-    pub fn create_tracking_branch(
-        &self,
-        local_branch: &str,
-        remote: &str,
-        remote_branch: &str,
-    ) -> Result<(), String> {
+    pub fn create_tracking_branch(&self, local_branch: &str, remote: &str, remote_branch: &str) -> Result<(), String> {
         let remote_ref = format!("{remote}/{remote_branch}");
         let output = self.output(["checkout", "-b", local_branch, "--track", &remote_ref])?;
-        if output.status.success() {
-            Ok(())
-        } else {
-            Err(output_detail(&output))
-        }
+        if output.status.success() { Ok(()) } else { Err(output_detail(&output)) }
     }
 
     pub fn rename_branch(&self, old_name: &str, new_name: &str) -> Result<(), String> {
@@ -500,12 +392,7 @@ impl Repo {
         self.rename_branch_with_force(old_name, new_name, true)
     }
 
-    fn rename_branch_with_force(
-        &self,
-        old_name: &str,
-        new_name: &str,
-        force: bool,
-    ) -> Result<(), String> {
+    fn rename_branch_with_force(&self, old_name: &str, new_name: &str, force: bool) -> Result<(), String> {
         let mut args = vec!["branch"];
         if force {
             args.push("--move");
@@ -517,11 +404,7 @@ impl Repo {
         args.push(new_name);
 
         let output = self.output(args)?;
-        if output.status.success() {
-            Ok(())
-        } else {
-            Err(output_detail(&output))
-        }
+        if output.status.success() { Ok(()) } else { Err(output_detail(&output)) }
     }
 
     pub fn create_branch(&self, name: &str, start_point: &str) -> Result<(), String> {
@@ -532,24 +415,13 @@ impl Repo {
             }
 
             let output = self.output(["branch", "-m", name])?;
-            return if output.status.success() {
-                Ok(())
-            } else {
-                Err(output_detail(&output))
-            };
+            return if output.status.success() { Ok(()) } else { Err(output_detail(&output)) };
         }
 
-        let start_point = if start_point.is_empty() {
-            self.current_branch()?.unwrap_or_default()
-        } else {
-            start_point.to_owned()
-        };
+        let start_point =
+            if start_point.is_empty() { self.current_branch()?.unwrap_or_default() } else { start_point.to_owned() };
         let output = self.output(["checkout", "-b", name, &start_point])?;
-        if output.status.success() {
-            Ok(())
-        } else {
-            Err(output_detail(&output))
-        }
+        if output.status.success() { Ok(()) } else { Err(output_detail(&output)) }
     }
 
     pub fn create_note_anchor(&self, branch: &str, template: Option<&Path>) -> Result<(), String> {
@@ -570,10 +442,7 @@ impl Repo {
             ];
             let output = self.output(args)?;
             if !output.status.success() {
-                return Err(format!(
-                    "failed to attach note template: {}",
-                    output_detail(&output)
-                ));
+                return Err(format!("failed to attach note template: {}", output_detail(&output)));
             }
         }
         Ok(())
@@ -581,24 +450,12 @@ impl Repo {
 
     pub fn checkout(&self, branch: &str) -> Result<(), String> {
         let output = self.output(["checkout", branch])?;
-        if output.status.success() {
-            Ok(())
-        } else {
-            Err(output_detail(&output))
-        }
+        if output.status.success() { Ok(()) } else { Err(output_detail(&output)) }
     }
 
-    pub fn create_branch_without_checkout(
-        &self,
-        name: &str,
-        start_point: &str,
-    ) -> Result<(), String> {
+    pub fn create_branch_without_checkout(&self, name: &str, start_point: &str) -> Result<(), String> {
         let output = self.output(["branch", name, start_point])?;
-        if output.status.success() {
-            Ok(())
-        } else {
-            Err(output_detail(&output))
-        }
+        if output.status.success() { Ok(()) } else { Err(output_detail(&output)) }
     }
 }
 
@@ -607,22 +464,14 @@ pub fn branch_name_is_valid(directory: &Path, name: &str) -> Result<bool, String
     Ok(output.status.success())
 }
 
-pub fn unset_config_section(
-    directory: &Path,
-    section: &str,
-    scope: &ConfigScope,
-) -> Result<(), String> {
+pub fn unset_config_section(directory: &Path, section: &str, scope: &ConfigScope) -> Result<(), String> {
     let mut args = vec![OsString::from("config")];
     args.extend(scope_args(scope));
     args.push("--remove-section".into());
     args.push(section.into());
 
     let output = output_at(directory, args)?;
-    if output.status.success() || output.status.code() == Some(5) {
-        Ok(())
-    } else {
-        Err(output_detail(&output))
-    }
+    if output.status.success() || output.status.code() == Some(5) { Ok(()) } else { Err(output_detail(&output)) }
 }
 
 pub fn init_repository(directory: &Path, initial_branch: &str) -> Result<String, String> {

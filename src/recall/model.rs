@@ -117,11 +117,7 @@ pub(crate) fn evidence_from_text(source: EvidenceSource, text: &str) -> Vec<Evid
     text.split("\n\n")
         .map(str::trim)
         .filter(|paragraph| !paragraph.is_empty())
-        .map(|paragraph| Evidence {
-            source,
-            kind: paragraph_kind(paragraph),
-            text: paragraph.to_owned(),
-        })
+        .map(|paragraph| Evidence { source, kind: paragraph_kind(paragraph), text: paragraph.to_owned() })
         .collect()
 }
 
@@ -151,10 +147,7 @@ pub(crate) fn subject_scope_matches(subject: &str, scope: &str) -> bool {
 }
 
 fn scope_matches(found: &str, requested: &str) -> bool {
-    found == requested
-        || found
-            .strip_prefix(requested)
-            .is_some_and(|tail| tail.starts_with('-'))
+    found == requested || found.strip_prefix(requested).is_some_and(|tail| tail.starts_with('-'))
 }
 
 fn paragraph_kind(paragraph: &str) -> Option<ContextKind> {
