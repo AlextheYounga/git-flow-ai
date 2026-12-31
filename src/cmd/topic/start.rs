@@ -1,5 +1,6 @@
-use std::env;
+use std::{env, path::PathBuf};
 mod options;
+mod starter;
 
 use crate::{
     config::{self, Config},
@@ -43,6 +44,19 @@ pub(in crate::cmd) fn command(branch_type: &str) -> Command {
                 .help("Do not create a note anchor, overriding configured defaults"),
         )
         .arg(
+            Arg::new("clipboard")
+                .long("clipboard")
+                .action(ArgAction::SetTrue)
+                .conflicts_with("no-clipboard")
+                .help("Copy the starter prompt to the clipboard, even in a non-interactive run"),
+        )
+        .arg(
+            Arg::new("no-clipboard")
+                .long("no-clipboard")
+                .action(ArgAction::SetTrue)
+                .help("Do not copy the starter prompt to the clipboard"),
+        )
+        .arg(
             Arg::new("worktree")
                 .short('w')
                 .long("worktree")
@@ -84,6 +98,7 @@ pub(in crate::cmd) struct StartRequest {
 pub(in crate::cmd) struct StartedBranch {
     pub short_name: String,
     pub full_branch_name: String,
+    pub worktree: Option<PathBuf>,
 }
 
 pub(in crate::cmd) fn run(branch_type: &str, matches: &ArgMatches) -> Result<(), FlowError> {
@@ -102,7 +117,17 @@ pub(in crate::cmd) fn run(branch_type: &str, matches: &ArgMatches) -> Result<(),
         worktree,
         worktree_path,
     };
-    run_with_request(branch_type, request).map(|_| ())
+    let clipboard = if matches.get_flag("clipboard") {
+        Some(true)
+    } else if matches.get_flag("no-clipboard") {
+        Some(false)
+    } else {
+        None
+    };
+    // Direct starts announce the handoff; `release ship` reuses the workflow without a starter prompt.
+    let started = run_with_request(branch_type, request)?;
+    starter::announce(&started.full_branch_name, started.worktree.as_deref(), clipboard);
+    Ok(())
 }
 
 pub(in crate::cmd) fn run_with_request(branch_type: &str, request: StartRequest) -> Result<StartedBranch, FlowError> {
@@ -174,6 +199,7 @@ pub(in crate::cmd) fn run_with_request(branch_type: &str, request: StartRequest)
         version: if branch_config.tag { name.clone() } else { String::new() },
     };
     hooks::with_hooks(&repo, HookAction::Start, &hook_context, || {
+        let mut created_worktree = None;
         let should_fetch = resolve_fetch(&config, branch_type, request.fetch);
         if should_fetch
             && repo.remote_exists(&config.remote).map_err(|error| FlowError::git("check configured remote", error))?
@@ -212,11 +238,16 @@ pub(in crate::cmd) fn run_with_request(branch_type: &str, request: StartRequest)
                     .map_err(|error| FlowError::git("create note anchor", error))?;
             }
             println!("Created worktree for branch '{full_branch_name}' at {}", target.display());
+            created_worktree = Some(target);
         } else if create_note {
             repo.create_note_anchor(&full_branch_name, note_template.as_deref())
                 .map_err(|error| FlowError::git("create note anchor", error))?;
         }
-        Ok(StartedBranch { short_name: name.clone(), full_branch_name: full_branch_name.clone() })
+        Ok(StartedBranch {
+            short_name: name.clone(),
+            full_branch_name: full_branch_name.clone(),
+            worktree: created_worktree,
+        })
     })
 }
 

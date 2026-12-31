@@ -31,7 +31,15 @@ pub(super) fn git(directory: &Path, args: &[&str]) -> Output {
 }
 
 pub(super) fn git_flow(directory: &Path, args: &[&str]) -> Output {
-    command(OsStr::new(env!("CARGO_BIN_EXE_git-flow")), directory, args).output().expect("run git-flow command")
+    git_flow_with_env(directory, args, &[])
+}
+
+pub(super) fn git_flow_with_env(directory: &Path, args: &[&str], env: &[(&str, &str)]) -> Output {
+    let mut command = command(OsStr::new(env!("CARGO_BIN_EXE_git-flow")), directory, args);
+    for (key, value) in env {
+        command.env(key, value);
+    }
+    command.output().expect("run git-flow command")
 }
 
 pub(super) fn git_flow_with_input(directory: &Path, args: &[&str], input: &str) -> Output {

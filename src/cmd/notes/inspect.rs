@@ -1,5 +1,5 @@
 use std::{
-    env, fmt,
+    fmt,
     io::{self, IsTerminal, Write},
     path::Path,
 };
@@ -8,11 +8,10 @@ use clap::ArgMatches;
 use inquire::{InquireError, Select};
 use termimad::MadSkin;
 
-use crate::{errors::FlowError, git::Repo};
+use crate::{cmd::terminal::agent_harness_detected, errors::FlowError, git::Repo};
 
 use super::DEFAULT_NOTES_REF;
 
-const HARNESS_MARKERS: [&str; 3] = ["OPENCODE", "OPENCODE_SESSION_ID", "CLAUDE_CODE_SESSION_ID"];
 const AGENT_TERMINAL_ERROR: &str = "interactive note selection requires a human terminal; \
     for project reasoning run 'git flow recall' first, or pass '--plain' to list notes non-interactively";
 
@@ -88,10 +87,6 @@ fn open_repository(directory: &Path) -> Result<Repo, FlowError> {
 fn selected_notes_ref(repo: &Repo, arguments: &ArgMatches) -> Result<String, FlowError> {
     let input = arguments.get_one::<String>("ref").map_or(DEFAULT_NOTES_REF, String::as_str);
     repo.full_notes_ref(input).map_err(FlowError::InvalidInput)
-}
-
-fn agent_harness_detected() -> bool {
-    HARNESS_MARKERS.iter().any(|name| env::var_os(name).is_some_and(|value| !value.is_empty()))
 }
 
 fn render_markdown(markdown: &str) -> Result<(), FlowError> {

@@ -116,6 +116,9 @@ mod rename;
 mod skills;
 #[path = "cmd/start.rs"]
 mod start;
+#[cfg(unix)]
+#[path = "cmd/start_prompt.rs"]
+mod start_prompt;
 #[path = "cmd/start_worktree.rs"]
 mod start_worktree;
 #[path = "cmd/start_worktree_options.rs"]

@@ -49,6 +49,13 @@ adds `/.worktrees/` to `.git/info/exclude`. `init` also installs the
 authorship `commit-msg` hook; it is a no-op unless the repository selects
 `coauthor` mode.
 
+Starting a topic branch prints a one-line starter prompt on its own line in the
+form `Branch: <branch>`, extended with ` · Worktree: <absolute path>` when a
+worktree was created. Interactive human terminals copy that line to the
+clipboard using `wl-copy`, `xclip`, `pbcopy`, or `clip` on Windows;
+`--clipboard` forces the copy, `--no-clipboard` skips it, and a failed copy
+only warns. Piped and agent-harness runs never touch the clipboard.
+
 Finishing, integrating, and updating check for merge conflicts before changing
 the worktree. A conflicting operation is refused and leaves the branches and
 worktree untouched; set `gitflow.merge.allowUnsafe=true` (for example,
