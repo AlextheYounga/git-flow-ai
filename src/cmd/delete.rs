@@ -9,7 +9,7 @@ use crate::{
     hooks::{self, HookAction, HookContext},
 };
 
-use super::worktree_cleanup::{self, WorktreeCleanupOptions};
+use crate::worktree::cleanup::{self, WorktreeCleanupOptions};
 
 pub(super) fn command(branch_type: &str) -> Command {
     build_command(format!("Delete a {branch_type} branch"), true)
@@ -139,8 +139,7 @@ fn run_with_branch_type(branch_type: Option<&str>, matches: &ArgMatches) -> Resu
         HookContext::for_topic_branch(branch_type, &name, &full_branch, &branch_config.parent, &config.remote);
     let worktree_options =
         WorktreeCleanupOptions { keep: matches.get_flag("keep-worktree"), force: matches.get_flag("force-worktree") };
-    let (repo, redirected) =
-        worktree_cleanup::redirect_preferring_parent_worktree(&repo, &full_branch, &branch_config.parent)?;
+    let (repo, redirected) = cleanup::redirect_preferring_parent_worktree(&repo, &full_branch, &branch_config.parent)?;
     hooks::with_hooks(&repo, HookAction::Delete, &hook_context, || {
         if delete_remote
             && !repo.remote_exists(&config.remote).map_err(|error| FlowError::git("check configured remote", error))?
@@ -151,7 +150,7 @@ fn run_with_branch_type(branch_type: Option<&str>, matches: &ArgMatches) -> Resu
             });
         }
 
-        worktree_cleanup::preflight(&repo, &full_branch, worktree_options)?;
+        cleanup::preflight(&repo, &full_branch, worktree_options)?;
 
         let current_branch = repo.current_branch().map_err(|error| FlowError::git("get current branch", error))?;
         if current_branch.as_deref() == Some(&full_branch)
@@ -167,9 +166,9 @@ fn run_with_branch_type(branch_type: Option<&str>, matches: &ArgMatches) -> Resu
                 .map_err(|error| FlowError::git(format!("checkout parent branch '{}'", branch_config.parent), error))?;
         }
 
-        super::sync_preflight::run(
+        crate::workflow::sync_preflight::run(
             &repo,
-            super::sync_preflight::SyncPreflightRequest {
+            crate::workflow::sync_preflight::SyncPreflightRequest {
                 remote: &config.remote,
                 branch_type,
                 topic_branch: &full_branch,
@@ -190,7 +189,7 @@ fn run_with_branch_type(branch_type: Option<&str>, matches: &ArgMatches) -> Resu
                 .map_err(|error| FlowError::git(format!("delete branch '{full_branch}'"), error))?;
         }
 
-        let repo = worktree_cleanup::free(&repo, &full_branch, worktree_options, None)?;
+        let repo = cleanup::free(&repo, &full_branch, worktree_options, None)?;
         repo.delete_branch(&full_branch, force)
             .map_err(|error| FlowError::git(format!("delete branch '{full_branch}'"), error))?;
         if delete_remote {

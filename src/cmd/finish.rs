@@ -13,14 +13,17 @@ use crate::{
     config::{self, BranchConfig, Config},
     errors::FlowError,
     git::{self, Repo},
-    merge_state::{self, MergeState},
+    workflow::{
+        self as merge_workflow,
+        state::{self, MergeState},
+    },
 };
 
 use self::{
     options::FinishOptions,
     workflow::{FinishTarget, perform_finish, validate_branch_target},
 };
-use super::worktree_cleanup::{self, WorktreeCleanupOptions};
+use crate::worktree::cleanup::{self, WorktreeCleanupOptions};
 
 pub(super) use self::workflow::{FinishRequest, run_with_request};
 
@@ -73,7 +76,7 @@ fn run_with_branch_type(branch_type: Option<&str>, matches: &ArgMatches) -> Resu
             && (can_resume_without_git_operation(&state) || repo.has_git_operation_in_progress())
         {
             if matches.get_flag("abort") {
-                return super::merge_workflow::abort(&repo, &state);
+                return merge_workflow::abort(&repo, &state);
             }
             if matches.get_flag("continue") {
                 let name = state.full_branch_name.clone();
@@ -88,7 +91,7 @@ fn run_with_branch_type(branch_type: Option<&str>, matches: &ArgMatches) -> Resu
                 state.keep_worktree |= matches.get_flag("keep-worktree");
                 state.force_worktree |= matches.get_flag("force-worktree");
                 if !state.keep_local {
-                    worktree_cleanup::preflight(
+                    cleanup::preflight(
                         &repo,
                         &state.full_branch_name,
                         WorktreeCleanupOptions { keep: state.keep_worktree, force: state.force_worktree },
@@ -103,7 +106,7 @@ fn run_with_branch_type(branch_type: Option<&str>, matches: &ArgMatches) -> Resu
                     state.should_sign = options.should_sign;
                     state.signing_key = options.signing_key;
                 }
-                let state = super::merge_workflow::continue_operation(&repo, &config, state, "delete_branch")?;
+                let state = merge_workflow::continue_operation(&repo, &config, state, "delete_branch")?;
                 return complete_finish(&repo, &config, &state);
             }
             return Err(FlowError::git(
@@ -120,7 +123,7 @@ fn run_with_branch_type(branch_type: Option<&str>, matches: &ArgMatches) -> Resu
                 format!("a '{}' operation is already in progress for '{}'", state.action, state.full_branch_name),
             ));
         }
-        merge_state::clear(&repo).map_err(|error| FlowError::git("clear stale merge state", error))?;
+        state::clear(&repo).map_err(|error| FlowError::git("clear stale merge state", error))?;
     } else if repo.has_git_operation_in_progress() {
         let branch = repo
             .current_branch()
@@ -157,11 +160,11 @@ fn run_with_branch_type(branch_type: Option<&str>, matches: &ArgMatches) -> Resu
 
 fn load_operation_state(repo: &Repo) -> Result<Option<MergeState>, FlowError> {
     let operation_in_progress = repo.has_git_operation_in_progress();
-    match merge_state::load(repo) {
+    match state::load(repo) {
         Ok(state) => Ok(state),
         Err(error) if operation_in_progress => Err(FlowError::git("load in-progress merge state", error)),
         Err(error) => {
-            merge_state::clear(repo).map_err(|clear_error| FlowError::git("clear stale merge state", clear_error))?;
+            state::clear(repo).map_err(|clear_error| FlowError::git("clear stale merge state", clear_error))?;
             eprintln!("Note: cleared stale merge state from a previous operation: {error}");
             Ok(None)
         }
@@ -169,7 +172,7 @@ fn load_operation_state(repo: &Repo) -> Result<Option<MergeState>, FlowError> {
 }
 
 fn can_resume_without_git_operation(state: &MergeState) -> bool {
-    super::merge_workflow::can_resume_without_git_operation(state, "delete_branch")
+    merge_workflow::can_resume_without_git_operation(state, "delete_branch")
 }
 
 fn resolve_branch_name(
@@ -235,7 +238,7 @@ fn auto_update_children(config: &Config, parent: &str) -> (Vec<String>, collecti
 }
 
 fn complete_finish(repo: &Repo, config: &Config, state: &MergeState) -> Result<(), FlowError> {
-    merge_state::clear(repo).map_err(|error| FlowError::git("clear merge state", error))?;
+    state::clear(repo).map_err(|error| FlowError::git("clear merge state", error))?;
 
     if !state.keep_remote
         && repo.remote_exists(&config.remote).map_err(|error| FlowError::git("check configured remote", error))?
@@ -257,8 +260,8 @@ fn complete_finish(repo: &Repo, config: &Config, state: &MergeState) -> Result<(
     }
 
     if !state.keep_local {
-        let preferred = worktree_cleanup::parent_worktree_path(repo, landing_branch)?;
-        let operation_repo = worktree_cleanup::free(
+        let preferred = cleanup::parent_worktree_path(repo, landing_branch)?;
+        let operation_repo = cleanup::free(
             repo,
             &state.full_branch_name,
             WorktreeCleanupOptions { keep: state.keep_worktree, force: state.force_worktree },
@@ -293,7 +296,7 @@ fn find_finish_state_across_worktrees(repo: &Repo, branch: &str) -> Result<Optio
         let Ok(candidate) = Repo::open(&entry.path) else {
             continue;
         };
-        let state = merge_state::load(&candidate).map_err(|error| FlowError::git("load merge state", error))?;
+        let state = state::load(&candidate).map_err(|error| FlowError::git("load merge state", error))?;
         if let Some(state) = state
             && state.action == "finish"
             && state.full_branch_name == branch

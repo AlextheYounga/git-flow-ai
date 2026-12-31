@@ -1,25 +1,30 @@
 use std::path;
 mod message;
+pub(crate) mod preflight;
 mod recovery;
+pub(crate) mod state;
+pub(crate) mod sync_preflight;
 
 use crate::{
-    cmd::merge_preflight::{self, Strategy as MergeStrategy},
     config::Config,
     errors::FlowError,
     git::Repo,
     hooks::{self, FilterContext},
-    merge_state::{self, MergeState},
     prompts::{consolidate_onto, map_rebased},
 };
 
-use self::message::{expand_message, nonempty_message};
-pub(super) use recovery::{abort, continue_operation};
+use self::{
+    message::{expand_message, nonempty_message},
+    preflight::Strategy as MergeStrategy,
+    state::MergeState,
+};
+pub(crate) use recovery::{abort, continue_operation};
 
-pub(super) fn can_resume_without_git_operation(state: &MergeState, terminal_step: &str) -> bool {
+pub(crate) fn can_resume_without_git_operation(state: &MergeState, terminal_step: &str) -> bool {
     state.current_step == "preserve_note" || state.current_step == "create_tag" || state.current_step == terminal_step
 }
 
-pub(super) fn execute(
+pub(crate) fn execute(
     repo: &Repo,
     config: &Config,
     mut state: MergeState,
@@ -130,7 +135,7 @@ fn run_parent_integration(repo: &Repo, state: &mut MergeState) -> Result<(), Flo
                     )
                     .map_err(|check_error| FlowError::git("check fast-forward precondition", check_error))?
             {
-                merge_state::clear(repo).map_err(|clear_error| FlowError::git("clear merge state", clear_error))?;
+                state::clear(repo).map_err(|clear_error| FlowError::git("clear merge state", clear_error))?;
                 repo.checkout(&state.full_branch_name).map_err(|checkout_error| {
                     FlowError::git(format!("checkout source branch '{}'", state.full_branch_name), checkout_error)
                 })?;
@@ -203,7 +208,7 @@ fn update_child(repo: &Repo, config: &Config, state: &mut MergeState, child: &st
         .cloned()
         .or_else(|| config.branches.get(child).map(|branch| branch.downstream_strategy.clone()))
         .unwrap_or_else(|| "merge".to_owned());
-    merge_preflight::check(repo, config, &state.parent_branch, child, MergeStrategy::from_name(&strategy))?;
+    preflight::check(repo, config, &state.parent_branch, child, MergeStrategy::from_name(&strategy))?;
     println!("Updating child base branch '{child}' from '{}'...", state.parent_branch);
     state.current_child_branch = child.to_owned();
     save_state(repo, state)?;
@@ -261,7 +266,7 @@ pub(super) fn record_prompts_after_squash(repo: &Repo, state: &MergeState) {
 }
 
 fn save_state(repo: &Repo, state: &MergeState) -> Result<(), FlowError> {
-    merge_state::save(repo, state).map_err(|error| FlowError::git("save merge state", error))
+    state::save(repo, state).map_err(|error| FlowError::git("save merge state", error))
 }
 
 fn conflict_or_git_error(repo: &Repo, operation: &str, error: String) -> Result<(), FlowError> {

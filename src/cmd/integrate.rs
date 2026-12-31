@@ -6,11 +6,13 @@ mod state;
 use clap::{ArgMatches, Command};
 
 use crate::{
-    cmd::merge_preflight::{self, Strategy as MergeStrategy},
     config::{self, BranchConfig, Config},
     errors::FlowError,
     git::Repo,
-    merge_state::{self, MergeState},
+    workflow::{
+        preflight::{self, Strategy as MergeStrategy},
+        state::{self as workflow_state, MergeState},
+    },
 };
 
 use self::options::IntegrateOptions;
@@ -34,13 +36,13 @@ pub(super) fn run(matches: &ArgMatches) -> Result<(), FlowError> {
     let git_operation_in_progress = repo.has_git_operation_in_progress();
     let abort = matches.get_flag("abort");
     let should_continue = matches.get_flag("continue");
-    let saved_state = match merge_state::load(&repo) {
+    let saved_state = match workflow_state::load(&repo) {
         Ok(state) => state,
         Err(error) if git_operation_in_progress => {
             return Err(FlowError::git("load in-progress merge state", error));
         }
         Err(error) => {
-            merge_state::clear(&repo).map_err(|error| FlowError::git("clear stale merge state", error))?;
+            workflow_state::clear(&repo).map_err(|error| FlowError::git("clear stale merge state", error))?;
             eprintln!("Note: cleared stale merge state from a previous operation: {error}");
             None
         }
@@ -73,14 +75,14 @@ pub(super) fn run(matches: &ArgMatches) -> Result<(), FlowError> {
                     ),
                 ));
             }
-            merge_state::clear(&repo).map_err(|error| FlowError::git("clear stale merge state", error))?;
+            workflow_state::clear(&repo).map_err(|error| FlowError::git("clear stale merge state", error))?;
         } else if git_operation_in_progress {
             return Err(FlowError::git(
                 "run integrate",
                 format!("a '{}' operation is already in progress for '{}'", state.action, state.full_branch_name),
             ));
         } else {
-            merge_state::clear(&repo).map_err(|error| FlowError::git("clear stale merge state", error))?;
+            workflow_state::clear(&repo).map_err(|error| FlowError::git("clear stale merge state", error))?;
         }
     } else if git_operation_in_progress {
         let branch = repo
@@ -114,13 +116,7 @@ pub(super) fn run(matches: &ArgMatches) -> Result<(), FlowError> {
     }
 
     fetch_before_integrate(&repo, &config, &branch_name, branch_config, &options);
-    merge_preflight::check(
-        &repo,
-        &config,
-        &branch_name,
-        &branch_config.parent,
-        MergeStrategy::from_name(&options.strategy),
-    )?;
+    preflight::check(&repo, &config, &branch_name, &branch_config.parent, MergeStrategy::from_name(&options.strategy))?;
 
     let (child_branches, child_strategies) = auto_update_children(&config, &branch_config.parent);
     for child in &child_branches {
@@ -151,7 +147,7 @@ pub(super) fn run(matches: &ArgMatches) -> Result<(), FlowError> {
         ..MergeState::default()
     };
 
-    merge_state::save(&repo, &state).map_err(|error| FlowError::git("save merge state", error))?;
+    workflow_state::save(&repo, &state).map_err(|error| FlowError::git("save merge state", error))?;
     state::execute(&repo, &config, state)
 }
 

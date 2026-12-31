@@ -6,8 +6,6 @@ mod finish;
 mod init;
 mod integrate;
 mod list;
-mod merge_preflight;
-mod merge_workflow;
 mod notes;
 mod overview;
 mod publish;
@@ -16,13 +14,11 @@ mod release;
 mod rename;
 mod shell_init;
 mod start;
-mod sync_preflight;
 mod topic;
 mod track;
 mod update;
 mod version;
 mod worktree;
-mod worktree_cleanup;
 
 use std::process::ExitCode;
 

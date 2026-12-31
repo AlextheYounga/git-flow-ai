@@ -1,15 +1,15 @@
 use crate::{
-    cmd::{
-        merge_preflight::{self, Strategy as MergeStrategy},
-        merge_workflow,
-        sync_preflight::{self, SyncPreflightRequest},
-        worktree_cleanup::{self, WorktreeCleanupOptions},
-    },
     config::{self, BranchConfig, Config},
     errors::FlowError,
     git::Repo,
-    merge_state::{self, MergeState},
     prompts::capture_branch,
+    workflow::{
+        self,
+        preflight::{self, Strategy as MergeStrategy},
+        state::{self, MergeState},
+        sync_preflight::{self, SyncPreflightRequest},
+    },
+    worktree::cleanup::{self, WorktreeCleanupOptions},
 };
 use std::env;
 
@@ -99,7 +99,7 @@ pub(super) fn check_no_operation_in_progress(repo: &Repo) -> Result<(), FlowErro
                 format!("a '{}' operation is already in progress for '{}'", state.action, state.full_branch_name),
             ));
         }
-        merge_state::clear(repo).map_err(|error| FlowError::git("clear stale merge state", error))?;
+        state::clear(repo).map_err(|error| FlowError::git("clear stale merge state", error))?;
     } else if repo.has_git_operation_in_progress() {
         let branch = repo
             .current_branch()
@@ -188,7 +188,7 @@ pub(super) fn perform_finish(repo: &Repo, config: &Config, target: FinishTarget<
     }
     let worktree_options = WorktreeCleanupOptions { keep: keep_worktree, force: force_worktree };
     if !options.keep_local {
-        worktree_cleanup::preflight(repo, &full_name, worktree_options)?;
+        cleanup::preflight(repo, &full_name, worktree_options)?;
     }
     let (child_branches, child_strategies) = auto_update_children(config, &branch_config.parent);
     for child in &child_branches {
@@ -229,7 +229,7 @@ pub(super) fn perform_finish(repo: &Repo, config: &Config, target: FinishTarget<
     };
     super::hooks::run_pre(repo, &state, &config.remote, branch_config.tag)?;
     if !state.keep_local {
-        worktree_cleanup::preflight(
+        cleanup::preflight(
             repo,
             &state.full_branch_name,
             WorktreeCleanupOptions { keep: state.keep_worktree, force: state.force_worktree },
@@ -247,7 +247,7 @@ pub(super) fn perform_finish(repo: &Repo, config: &Config, target: FinishTarget<
             });
         }
     }
-    merge_preflight::check(
+    preflight::check(
         repo,
         config,
         &state.full_branch_name,
@@ -255,9 +255,9 @@ pub(super) fn perform_finish(repo: &Repo, config: &Config, target: FinishTarget<
         MergeStrategy::from_name(&state.merge_strategy),
     )?;
     let (operation_repo, redirected) =
-        worktree_cleanup::redirect_preferring_parent_worktree(repo, &state.full_branch_name, &state.parent_branch)?;
+        cleanup::redirect_preferring_parent_worktree(repo, &state.full_branch_name, &state.parent_branch)?;
     let redirected_state = if redirected {
-        merge_state::load(&operation_repo).map_err(|error| FlowError::git("inspect operation worktree state", error))?
+        state::load(&operation_repo).map_err(|error| FlowError::git("inspect operation worktree state", error))?
     } else {
         None
     };
@@ -271,7 +271,7 @@ pub(super) fn perform_finish(repo: &Repo, config: &Config, target: FinishTarget<
             format!("cannot redirect finish into busy worktree {}: {operation}", operation_repo.work_tree().display(),),
         ));
     }
-    merge_state::save(&operation_repo, &state).map_err(|error| FlowError::git("save merge state", error))?;
-    let state = merge_workflow::execute(&operation_repo, config, state, "delete_branch")?;
+    state::save(&operation_repo, &state).map_err(|error| FlowError::git("save merge state", error))?;
+    let state = workflow::execute(&operation_repo, config, state, "delete_branch")?;
     complete_finish(&operation_repo, config, &state)
 }

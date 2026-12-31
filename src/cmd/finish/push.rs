@@ -1,4 +1,4 @@
-use crate::{config::Config, errors::FlowError, git::Repo, merge_state::MergeState};
+use crate::{config::Config, errors::FlowError, git::Repo, workflow::state::MergeState};
 
 pub(super) fn push_finished_refs(repo: &Repo, config: &Config, state: &MergeState) -> Result<(), FlowError> {
     let push_tag = state.push_tag && state.should_tag;

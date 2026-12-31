@@ -9,12 +9,12 @@ use crate::{
 };
 
 #[derive(Clone, Copy, Debug, Default)]
-pub(super) struct WorktreeCleanupOptions {
+pub(crate) struct WorktreeCleanupOptions {
     pub keep: bool,
     pub force: bool,
 }
 
-pub(super) fn redirect_preferring_parent_worktree(
+pub(crate) fn redirect_preferring_parent_worktree(
     repo: &Repo,
     branch: &str,
     parent: &str,
@@ -39,13 +39,13 @@ pub(super) fn redirect_preferring_parent_worktree(
     Ok((redirected, true))
 }
 
-pub(super) fn topic_has_separate_worktree(repo: &Repo, branch: &str) -> Result<bool, FlowError> {
+pub(crate) fn topic_has_separate_worktree(repo: &Repo, branch: &str) -> Result<bool, FlowError> {
     let entry =
         repo.worktree_for_branch(branch).map_err(|error| FlowError::git("look up worktree for branch", error))?;
     Ok(entry.is_some_and(|entry| !entry.main && !git::same_path(repo.work_tree(), &entry.path)))
 }
 
-pub(super) fn preflight(repo: &Repo, branch: &str, options: WorktreeCleanupOptions) -> Result<(), FlowError> {
+pub(crate) fn preflight(repo: &Repo, branch: &str, options: WorktreeCleanupOptions) -> Result<(), FlowError> {
     let Some(entry) =
         repo.worktree_for_branch(branch).map_err(|error| FlowError::git("look up worktree for branch", error))?
     else {
@@ -84,7 +84,7 @@ pub(super) fn preflight(repo: &Repo, branch: &str, options: WorktreeCleanupOptio
     Ok(())
 }
 
-pub(super) fn free(
+pub(crate) fn free(
     repo: &Repo,
     branch: &str,
     options: WorktreeCleanupOptions,
@@ -140,7 +140,7 @@ pub(super) fn free(
     Ok(operation_repo)
 }
 
-pub(super) fn parent_worktree_path(repo: &Repo, branch: &str) -> Result<Option<path::PathBuf>, FlowError> {
+pub(crate) fn parent_worktree_path(repo: &Repo, branch: &str) -> Result<Option<path::PathBuf>, FlowError> {
     repo.worktree_for_branch(branch)
         .map_err(|error| FlowError::git("look up parent worktree", error))
         .map(|entry| entry.map(|entry| entry.path))

@@ -1,10 +1,6 @@
-use crate::cmd::worktree_cleanup;
-use crate::{
-    config::Config,
-    errors::FlowError,
-    git::Repo,
-    merge_state::{self, MergeState},
-};
+use crate::{config::Config, errors::FlowError, git::Repo, worktree::cleanup};
+
+use super::state::{self, MergeState};
 
 use super::message::expand_message;
 use super::{
@@ -12,7 +8,7 @@ use super::{
     record_prompts_after_rebase, record_prompts_after_squash, save_state,
 };
 
-pub(in crate::cmd) fn continue_operation(
+pub(crate) fn continue_operation(
     repo: &Repo,
     config: &Config,
     mut state: MergeState,
@@ -91,7 +87,7 @@ pub(in crate::cmd) fn continue_operation(
     execute(repo, config, state, terminal_step)
 }
 
-pub(in crate::cmd) fn abort(repo: &Repo, state: &MergeState) -> Result<(), FlowError> {
+pub(crate) fn abort(repo: &Repo, state: &MergeState) -> Result<(), FlowError> {
     let operation = operation_name(state);
     if state.current_step == "preserve_note" {
         return Err(FlowError::InvalidInput(
@@ -108,14 +104,14 @@ pub(in crate::cmd) fn abort(repo: &Repo, state: &MergeState) -> Result<(), FlowE
         Ok(())
     };
     abort_result.map_err(|error| FlowError::git(format!("abort {operation}"), error))?;
-    let source_has_separate_worktree = worktree_cleanup::topic_has_separate_worktree(repo, &state.full_branch_name)?;
+    let source_has_separate_worktree = cleanup::topic_has_separate_worktree(repo, &state.full_branch_name)?;
     if !source_has_separate_worktree
         && repo.branch_exists(&state.full_branch_name).map_err(|error| FlowError::git("check source branch", error))?
     {
         repo.checkout(&state.full_branch_name)
             .map_err(|error| FlowError::git(format!("checkout source branch '{}'", state.full_branch_name), error))?;
     }
-    merge_state::clear(repo).map_err(|error| FlowError::git("clear merge state", error))?;
+    state::clear(repo).map_err(|error| FlowError::git("clear merge state", error))?;
     Ok(())
 }
 

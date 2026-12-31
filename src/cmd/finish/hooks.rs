@@ -2,7 +2,7 @@ use crate::{
     errors::FlowError,
     git::Repo,
     hooks::{self as workflow_hooks, HookAction, HookContext},
-    merge_state::MergeState,
+    workflow::state::MergeState,
 };
 
 pub(super) fn run_pre(repo: &Repo, state: &MergeState, remote: &str, tag_enabled: bool) -> Result<(), FlowError> {

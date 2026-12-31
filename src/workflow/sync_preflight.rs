@@ -4,7 +4,7 @@ use crate::{
 };
 
 #[derive(Clone, Copy)]
-pub(super) struct SyncPreflightRequest<'a> {
+pub(crate) struct SyncPreflightRequest<'a> {
     pub remote: &'a str,
     pub branch_type: &'a str,
     pub topic_branch: &'a str,
@@ -19,7 +19,7 @@ pub(super) struct SyncPreflightRequest<'a> {
     pub check_parent_sync: bool,
 }
 
-pub(super) fn run(repo: &Repo, request: SyncPreflightRequest<'_>) -> Result<(), FlowError> {
+pub(crate) fn run(repo: &Repo, request: SyncPreflightRequest<'_>) -> Result<(), FlowError> {
     let SyncPreflightRequest {
         remote,
         branch_type,

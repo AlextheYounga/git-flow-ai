@@ -1,14 +1,14 @@
 use crate::{config::Config, errors::FlowError, git::Repo};
 
 #[derive(Clone, Copy, Debug)]
-pub(super) enum Strategy {
+pub(crate) enum Strategy {
     Merge,
     Squash,
     Rebase,
 }
 
 impl Strategy {
-    pub(super) fn from_name(name: &str) -> Self {
+    pub(crate) fn from_name(name: &str) -> Self {
         match name.to_ascii_lowercase().as_str() {
             "rebase" => Self::Rebase,
             "squash" => Self::Squash,
@@ -25,7 +25,7 @@ impl Strategy {
     }
 }
 
-pub(super) fn check(
+pub(crate) fn check(
     repo: &Repo,
     config: &Config,
     source: &str,

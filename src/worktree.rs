@@ -1,3 +1,5 @@
+pub(crate) mod cleanup;
+
 use std::collections;
 use std::env;
 use std::fs;
