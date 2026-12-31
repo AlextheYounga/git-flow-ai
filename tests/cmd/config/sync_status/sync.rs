@@ -1,4 +1,5 @@
 use super::super::support::{committed_repository, git_output, run_git, run_git_flow};
+use std::fs;
 
 // Sync imports a shared-only key so commands using that setting see the
 // committed value locally. It must use the existing shared file, not invent one.
@@ -7,30 +8,13 @@ fn copies_shared_only_values_to_local_config() {
     let directory = committed_repository();
     let init = run_git_flow(directory.path(), &["init", "--shared", "--defaults"]);
     assert!(init.status.success());
-    run_git(
-        directory.path(),
-        &[
-            "config",
-            "--file",
-            ".gitflow",
-            "gitflow.feature.start.fetch",
-            "true",
-        ],
-    );
+    run_git(directory.path(), &["config", "--file", ".gitflow", "gitflow.feature.start.fetch", "true"]);
 
     let sync = run_git_flow(directory.path(), &["config", "sync"]);
-    assert!(
-        sync.status.success(),
-        "config sync failed: {}",
-        String::from_utf8_lossy(&sync.stderr)
-    );
+    assert!(sync.status.success(), "config sync failed: {}", String::from_utf8_lossy(&sync.stderr));
     assert_eq!(
         String::from_utf8_lossy(
-            &run_git(
-                directory.path(),
-                &["config", "--local", "--get", "gitflow.feature.start.fetch"]
-            )
-            .stdout
+            &run_git(directory.path(), &["config", "--local", "--get", "gitflow.feature.start.fetch"]).stdout
         )
         .trim(),
         "true"
@@ -45,49 +29,20 @@ fn removes_local_sections_absent_from_shared_config() {
     let directory = committed_repository();
     let init = run_git_flow(directory.path(), &["init", "--shared", "--defaults"]);
     assert!(init.status.success());
-    let added = run_git_flow(
-        directory.path(),
-        &["config", "add", "topic", "qa", "develop", "--shared"],
-    );
+    let added = run_git_flow(directory.path(), &["config", "add", "topic", "qa", "develop", "--shared"]);
     assert!(added.status.success());
-    run_git(
-        directory.path(),
-        &[
-            "config",
-            "--file",
-            ".gitflow",
-            "--remove-section",
-            "gitflow.branch.qa",
-        ],
-    );
+    run_git(directory.path(), &["config", "--file", ".gitflow", "--remove-section", "gitflow.branch.qa"]);
 
     let sync = run_git_flow(directory.path(), &["config", "sync"]);
     assert!(sync.status.success());
     assert!(
-        !git_output(
-            directory.path(),
-            &[
-                "config",
-                "--local",
-                "--get-regexp",
-                "^gitflow\\.branch\\.qa\\."
-            ]
-        )
-        .status
-        .success()
+        !git_output(directory.path(), &["config", "--local", "--get-regexp", "^gitflow\\.branch\\.qa\\."])
+            .status
+            .success()
     );
     assert_eq!(
         String::from_utf8_lossy(
-            &run_git(
-                directory.path(),
-                &[
-                    "config",
-                    "--local",
-                    "--get",
-                    "gitflow.branch.feature.prefix"
-                ]
-            )
-            .stdout
+            &run_git(directory.path(), &["config", "--local", "--get", "gitflow.branch.feature.prefix"]).stdout
         )
         .trim(),
         "feature/"
@@ -105,57 +60,18 @@ fn removes_dropped_value_from_multi_value_setting() {
     for value in ["a", "b"] {
         run_git(
             directory.path(),
-            &[
-                "config",
-                "--file",
-                ".gitflow",
-                "--add",
-                "gitflow.feature.publish.push-option",
-                value,
-            ],
+            &["config", "--file", ".gitflow", "--add", "gitflow.feature.publish.push-option", value],
         );
     }
     let initial = run_git_flow(directory.path(), &["config", "sync"]);
     assert!(initial.status.success());
 
-    run_git(
-        directory.path(),
-        &[
-            "config",
-            "--file",
-            ".gitflow",
-            "--unset-all",
-            "gitflow.feature.publish.push-option",
-        ],
-    );
-    run_git(
-        directory.path(),
-        &[
-            "config",
-            "--file",
-            ".gitflow",
-            "--add",
-            "gitflow.feature.publish.push-option",
-            "a",
-        ],
-    );
+    run_git(directory.path(), &["config", "--file", ".gitflow", "--unset-all", "gitflow.feature.publish.push-option"]);
+    run_git(directory.path(), &["config", "--file", ".gitflow", "--add", "gitflow.feature.publish.push-option", "a"]);
     let sync = run_git_flow(directory.path(), &["config", "sync"]);
     assert!(sync.status.success());
-    let values = run_git(
-        directory.path(),
-        &[
-            "config",
-            "--local",
-            "--get-all",
-            "gitflow.feature.publish.push-option",
-        ],
-    );
-    assert_eq!(
-        String::from_utf8_lossy(&values.stdout)
-            .lines()
-            .collect::<Vec<_>>(),
-        ["a"]
-    );
+    let values = run_git(directory.path(), &["config", "--local", "--get-all", "gitflow.feature.publish.push-option"]);
+    assert_eq!(String::from_utf8_lossy(&values.stdout).lines().collect::<Vec<_>>(), ["a"]);
 }
 
 // Shared settings are authoritative even when local values differ. A sync
@@ -165,30 +81,13 @@ fn overwrites_local_value_with_shared_value() {
     let directory = committed_repository();
     let init = run_git_flow(directory.path(), &["init", "--shared", "--defaults"]);
     assert!(init.status.success());
-    run_git(
-        directory.path(),
-        &[
-            "config",
-            "--local",
-            "gitflow.branch.feature.prefix",
-            "local/",
-        ],
-    );
+    run_git(directory.path(), &["config", "--local", "gitflow.branch.feature.prefix", "local/"]);
 
     let sync = run_git_flow(directory.path(), &["config", "sync"]);
     assert!(sync.status.success());
     assert_eq!(
         String::from_utf8_lossy(
-            &run_git(
-                directory.path(),
-                &[
-                    "config",
-                    "--local",
-                    "--get",
-                    "gitflow.branch.feature.prefix"
-                ]
-            )
-            .stdout
+            &run_git(directory.path(), &["config", "--local", "--get", "gitflow.branch.feature.prefix"]).stdout
         )
         .trim(),
         "feature/"
@@ -202,31 +101,14 @@ fn preserves_local_only_control_and_runtime_keys() {
     let directory = committed_repository();
     let init = run_git_flow(directory.path(), &["init", "--shared", "--defaults"]);
     assert!(init.status.success());
-    run_git(
-        directory.path(),
-        &["config", "--local", "gitflow.shared.autoInit", "true"],
-    );
-    run_git(
-        directory.path(),
-        &[
-            "config",
-            "--local",
-            "gitflow.branch.feature/foo.base",
-            "develop",
-        ],
-    );
+    run_git(directory.path(), &["config", "--local", "gitflow.shared.autoInit", "true"]);
+    run_git(directory.path(), &["config", "--local", "gitflow.branch.feature/foo.base", "develop"]);
 
     let sync = run_git_flow(directory.path(), &["config", "sync"]);
     assert!(sync.status.success());
-    for (key, expected) in [
-        ("gitflow.shared.autoInit", "true"),
-        ("gitflow.branch.feature/foo.base", "develop"),
-    ] {
+    for (key, expected) in [("gitflow.shared.autoInit", "true"), ("gitflow.branch.feature/foo.base", "develop")] {
         assert_eq!(
-            String::from_utf8_lossy(
-                &run_git(directory.path(), &["config", "--local", "--get", key]).stdout
-            )
-            .trim(),
+            String::from_utf8_lossy(&run_git(directory.path(), &["config", "--local", "--get", key]).stdout).trim(),
             expected,
             "{key}"
         );
@@ -257,26 +139,13 @@ fn reports_no_shared_file_without_creating_one() {
 #[test]
 fn rejects_malformed_shared_file_without_partial_sync() {
     let directory = committed_repository();
-    std::fs::write(
-        directory.path().join(".gitflow"),
-        "[gitflow\nbroken = = =\n",
-    )
-    .expect("write malformed shared config");
+    fs::write(directory.path().join(".gitflow"), "[gitflow\nbroken = = =\n").expect("write malformed shared config");
 
     let sync = run_git_flow(directory.path(), &["config", "sync"]);
     assert!(!sync.status.success());
-    let output = format!(
-        "{}{}",
-        String::from_utf8_lossy(&sync.stdout),
-        String::from_utf8_lossy(&sync.stderr)
-    );
+    let output = format!("{}{}", String::from_utf8_lossy(&sync.stdout), String::from_utf8_lossy(&sync.stderr));
     assert!(output.contains(".gitflow"), "unexpected error: {output}");
     assert!(
-        !git_output(
-            directory.path(),
-            &["config", "--local", "--get-regexp", "^gitflow\\.branch\\."]
-        )
-        .status
-        .success()
+        !git_output(directory.path(), &["config", "--local", "--get-regexp", "^gitflow\\.branch\\."]).status.success()
     );
 }

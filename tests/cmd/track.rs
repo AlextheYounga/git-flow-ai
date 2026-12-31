@@ -8,30 +8,14 @@ fn repository_with_remote(remote_name: &str) -> (tempfile::TempDir, tempfile::Te
     let remote = tempfile::tempdir().expect("create bare remote directory");
     git(remote.path(), &["init", "--bare", "--initial-branch=main"]);
     let remote_path = remote.path().to_str().expect("UTF-8 temporary path");
-    git(
-        directory.path(),
-        &["remote", "add", remote_name, remote_path],
-    );
-    git(
-        directory.path(),
-        &["push", "-u", remote_name, "main", "develop"],
-    );
+    git(directory.path(), &["remote", "add", remote_name, remote_path]);
+    git(directory.path(), &["push", "-u", remote_name, "main", "develop"]);
     (directory, remote)
 }
 
-fn publish_topic_branch(
-    directory: &Path,
-    remote: &str,
-    branch_type: &str,
-    name: &str,
-    branch: &str,
-) {
+fn publish_topic_branch(directory: &Path, remote: &str, branch_type: &str, name: &str, branch: &str) {
     let start = git_flow(directory, &[branch_type, "start", name, "--no-fetch"]);
-    assert!(
-        start.status.success(),
-        "{branch_type} start failed: {}",
-        String::from_utf8_lossy(&start.stderr)
-    );
+    assert!(start.status.success(), "{branch_type} start failed: {}", String::from_utf8_lossy(&start.stderr));
     git(directory, &["push", remote, branch]);
     git(directory, &["checkout", "develop"]);
     git(directory, &["branch", "-D", branch]);
@@ -42,42 +26,19 @@ fn publish_topic_branch(
 #[test]
 fn tracks_a_remote_feature_branch() {
     let (directory, _remote) = repository_with_remote("origin");
-    publish_topic_branch(
-        directory.path(),
-        "origin",
-        "feature",
-        "remote-feature",
-        "feature/remote-feature",
-    );
+    publish_topic_branch(directory.path(), "origin", "feature", "remote-feature", "feature/remote-feature");
 
     let track = git_flow(directory.path(), &["feature", "track", "remote-feature"]);
-    assert!(
-        track.status.success(),
-        "feature track failed: {}",
-        String::from_utf8_lossy(&track.stderr)
-    );
-    assert!(
-        String::from_utf8_lossy(&track.stdout).contains("Successfully created tracking branch")
-    );
+    assert!(track.status.success(), "feature track failed: {}", String::from_utf8_lossy(&track.stderr));
+    assert!(String::from_utf8_lossy(&track.stdout).contains("Successfully created tracking branch"));
     assert!(branch_exists(directory.path(), "feature/remote-feature"));
     assert_eq!(
-        String::from_utf8_lossy(
-            &git(directory.path(), &["rev-parse", "--abbrev-ref", "HEAD"]).stdout
-        )
-        .trim(),
+        String::from_utf8_lossy(&git(directory.path(), &["rev-parse", "--abbrev-ref", "HEAD"]).stdout).trim(),
         "feature/remote-feature"
     );
     assert_eq!(
         String::from_utf8_lossy(
-            &git(
-                directory.path(),
-                &[
-                    "rev-parse",
-                    "--abbrev-ref",
-                    "feature/remote-feature@{upstream}"
-                ]
-            )
-            .stdout
+            &git(directory.path(), &["rev-parse", "--abbrev-ref", "feature/remote-feature@{upstream}"]).stdout
         )
         .trim(),
         "origin/feature/remote-feature"
@@ -89,21 +50,12 @@ fn tracks_a_remote_feature_branch() {
 #[test]
 fn accepts_a_full_branch_name_without_adding_the_prefix_twice() {
     let (directory, _remote) = repository_with_remote("origin");
-    publish_topic_branch(
-        directory.path(),
-        "origin",
-        "feature",
-        "full-name",
-        "feature/full-name",
-    );
+    publish_topic_branch(directory.path(), "origin", "feature", "full-name", "feature/full-name");
 
     let track = git_flow(directory.path(), &["feature", "track", "feature/full-name"]);
     assert!(track.status.success());
     assert!(branch_exists(directory.path(), "feature/full-name"));
-    assert!(!branch_exists(
-        directory.path(),
-        "feature/feature/full-name"
-    ));
+    assert!(!branch_exists(directory.path(), "feature/feature/full-name"));
 }
 
 // Release and hotfix topic definitions can be tracked through the same command
@@ -111,17 +63,10 @@ fn accepts_a_full_branch_name_without_adding_the_prefix_twice() {
 #[test]
 fn tracks_release_and_hotfix_branches() {
     let (directory, _remote) = repository_with_remote("origin");
-    for (branch_type, name, branch) in [
-        ("release", "1.0.0", "release/1.0.0"),
-        ("hotfix", "1.0.1", "hotfix/1.0.1"),
-    ] {
+    for (branch_type, name, branch) in [("release", "1.0.0", "release/1.0.0"), ("hotfix", "1.0.1", "hotfix/1.0.1")] {
         publish_topic_branch(directory.path(), "origin", branch_type, name, branch);
         let track = git_flow(directory.path(), &[branch_type, "track", name]);
-        assert!(
-            track.status.success(),
-            "{branch_type} track failed: {}",
-            String::from_utf8_lossy(&track.stderr)
-        );
+        assert!(track.status.success(), "{branch_type} track failed: {}", String::from_utf8_lossy(&track.stderr));
         assert!(branch_exists(directory.path(), branch));
     }
 }
@@ -131,19 +76,13 @@ fn tracks_release_and_hotfix_branches() {
 #[test]
 fn rejects_tracking_a_branch_that_already_exists_locally() {
     let (directory, _remote) = repository_with_remote("origin");
-    let start = git_flow(
-        directory.path(),
-        &["feature", "start", "existing", "--no-fetch"],
-    );
+    let start = git_flow(directory.path(), &["feature", "start", "existing", "--no-fetch"]);
     assert!(start.status.success());
     git(directory.path(), &["push", "origin", "feature/existing"]);
 
     let track = git_flow(directory.path(), &["feature", "track", "existing"]);
     assert_eq!(track.status.code(), Some(4));
-    assert!(
-        String::from_utf8_lossy(&track.stderr)
-            .contains("Error: branch 'feature/existing' already exists")
-    );
+    assert!(String::from_utf8_lossy(&track.stderr).contains("Error: branch 'feature/existing' already exists"));
 }
 
 // A configured remote with no matching branch is different from a missing
@@ -155,8 +94,7 @@ fn rejects_a_branch_that_is_not_present_on_the_remote() {
     let track = git_flow(directory.path(), &["feature", "track", "non-existent"]);
     assert_eq!(track.status.code(), Some(5));
     assert!(
-        String::from_utf8_lossy(&track.stderr)
-            .contains("branch 'feature/non-existent' not found on remote 'origin'")
+        String::from_utf8_lossy(&track.stderr).contains("branch 'feature/non-existent' not found on remote 'origin'")
     );
     assert!(!branch_exists(directory.path(), "feature/non-existent"));
 }
@@ -170,10 +108,7 @@ fn reports_when_the_configured_remote_is_missing() {
 
     let track = git_flow(directory.path(), &["feature", "track", "some-feature"]);
     assert_eq!(track.status.code(), Some(3));
-    assert!(
-        String::from_utf8_lossy(&track.stderr)
-            .contains("No remote 'origin' configured. Cannot track branch.")
-    );
+    assert!(String::from_utf8_lossy(&track.stderr).contains("No remote 'origin' configured. Cannot track branch."));
 }
 
 // The configured remote name, not a hard-coded origin, owns fetch and upstream
@@ -182,28 +117,14 @@ fn reports_when_the_configured_remote_is_missing() {
 fn tracks_from_the_configured_remote() {
     let (directory, _remote) = repository_with_remote("upstream");
     git(directory.path(), &["config", "gitflow.origin", "upstream"]);
-    publish_topic_branch(
-        directory.path(),
-        "upstream",
-        "feature",
-        "custom-remote",
-        "feature/custom-remote",
-    );
+    publish_topic_branch(directory.path(), "upstream", "feature", "custom-remote", "feature/custom-remote");
 
     let track = git_flow(directory.path(), &["feature", "track", "custom-remote"]);
     assert!(track.status.success());
     assert!(String::from_utf8_lossy(&track.stdout).contains("upstream"));
     assert_eq!(
         String::from_utf8_lossy(
-            &git(
-                directory.path(),
-                &[
-                    "rev-parse",
-                    "--abbrev-ref",
-                    "feature/custom-remote@{upstream}"
-                ]
-            )
-            .stdout
+            &git(directory.path(), &["rev-parse", "--abbrev-ref", "feature/custom-remote@{upstream}"]).stdout
         )
         .trim(),
         "upstream/feature/custom-remote"

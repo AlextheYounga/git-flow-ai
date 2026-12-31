@@ -15,10 +15,7 @@ pub(super) fn confirm(
         branch_config.prefix
     );
     println!("Finishing this branch will:");
-    println!(
-        "1. Merge it into '{}' using the {} strategy",
-        branch_config.parent, options.strategy
-    );
+    println!("1. Merge it into '{}' using the {} strategy", branch_config.parent, options.strategy);
     let mut step = 2;
     if options.should_tag {
         println!("{step}. Create a tag '{}'", options.tag_name);
@@ -26,18 +23,12 @@ pub(super) fn confirm(
     }
     println!("{step}. Delete the branch after successful merge\n");
     print!("Do you want to continue? [y/N]: ");
-    io::stdout()
-        .flush()
-        .map_err(|error| FlowError::git("write confirmation prompt", error.to_string()))?;
+    io::stdout().flush().map_err(|error| FlowError::git("write confirmation prompt", error.to_string()))?;
     let mut response = String::new();
-    io::stdin()
-        .read_line(&mut response)
-        .map_err(|error| FlowError::git("read confirmation", error.to_string()))?;
+    io::stdin().read_line(&mut response).map_err(|error| FlowError::git("read confirmation", error.to_string()))?;
     if response.trim().eq_ignore_ascii_case("y") {
         Ok(())
     } else {
-        Err(FlowError::External(
-            "operation cancelled by user".to_owned(),
-        ))
+        Err(FlowError::External("operation cancelled by user".to_owned()))
     }
 }

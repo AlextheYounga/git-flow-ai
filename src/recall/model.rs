@@ -1,7 +1,23 @@
+use std::path::PathBuf;
+
 use clap::ValueEnum;
 use serde::Serialize;
 
-use crate::recall::path::PathSearch;
+use crate::recall::path::{Locality, PathSearch};
+
+#[derive(Clone, Debug)]
+pub(crate) struct RecallOptions {
+    pub path: Vec<PathBuf>,
+    pub locality: Locality,
+    pub scope: Vec<String>,
+    pub search: Option<String>,
+    pub kind: Vec<ContextKind>,
+    pub changed: bool,
+    pub commit: Option<String>,
+    pub full: bool,
+    pub limit: Option<usize>,
+    pub prompts: bool,
+}
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, ValueEnum)]
 #[serde(rename_all = "snake_case")]
@@ -71,6 +87,8 @@ pub(crate) struct CommitRecord {
     pub matched_by: Vec<String>,
     pub reachability: Reachability,
     pub evidence: Vec<Evidence>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub prompts: Vec<String>,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -90,7 +108,13 @@ pub(crate) struct Coverage {
     pub truncated: bool,
     pub omitted_records: usize,
     pub omitted_evidence: usize,
+    #[serde(skip_serializing_if = "is_zero")]
+    pub omitted_prompts: usize,
     pub budget_bytes: Option<usize>,
+}
+
+fn is_zero<T: Default + PartialEq>(value: &T) -> bool {
+    value == &T::default()
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -117,11 +141,7 @@ pub(crate) fn evidence_from_text(source: EvidenceSource, text: &str) -> Vec<Evid
     text.split("\n\n")
         .map(str::trim)
         .filter(|paragraph| !paragraph.is_empty())
-        .map(|paragraph| Evidence {
-            source,
-            kind: paragraph_kind(paragraph),
-            text: paragraph.to_owned(),
-        })
+        .map(|paragraph| Evidence { source, kind: paragraph_kind(paragraph), text: paragraph.to_owned() })
         .collect()
 }
 
@@ -151,10 +171,7 @@ pub(crate) fn subject_scope_matches(subject: &str, scope: &str) -> bool {
 }
 
 fn scope_matches(found: &str, requested: &str) -> bool {
-    found == requested
-        || found
-            .strip_prefix(requested)
-            .is_some_and(|tail| tail.starts_with('-'))
+    found == requested || found.strip_prefix(requested).is_some_and(|tail| tail.starts_with('-'))
 }
 
 fn paragraph_kind(paragraph: &str) -> Option<ContextKind> {

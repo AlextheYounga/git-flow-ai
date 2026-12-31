@@ -2,9 +2,7 @@ use clap::{Arg, ArgMatches, Command};
 
 use crate::errors::FlowError;
 
-use super::common::{
-    canonical_branch_name, load_config_for_edit, persist_config, remove_branch_section, shared_arg,
-};
+use super::common::{canonical_branch_name, load_config_for_edit, persist_config, remove_branch_section, shared_arg};
 
 pub(super) fn command() -> Command {
     Command::new("delete")
@@ -29,15 +27,11 @@ pub(super) fn run(matches: &ArgMatches) -> Result<(), FlowError> {
         Some(("topic", arguments)) => delete_topic(arguments),
         None => {
             let mut command = command();
-            command
-                .print_help()
-                .map_err(|error| FlowError::git("print config delete help", error.to_string()))?;
+            command.print_help().map_err(|error| FlowError::git("print config delete help", error.to_string()))?;
             println!();
             Ok(())
         }
-        Some((name, _)) => Err(FlowError::InvalidInput(format!(
-            "unregistered config delete type: {name}"
-        ))),
+        Some((name, _)) => Err(FlowError::InvalidInput(format!("unregistered config delete type: {name}"))),
     }
 }
 
@@ -46,31 +40,22 @@ fn delete_base(matches: &ArgMatches) -> Result<(), FlowError> {
     let shared = matches.get_flag("shared");
     let (directory, repo, mut config) = load_config_for_edit(shared)?;
     let canonical_name = canonical_branch_name(&config, name)?;
-    let branch = config
-        .branches
-        .get(&canonical_name)
-        .expect("resolved branch is present in the configuration");
+    let branch =
+        config.branches.get(&canonical_name).ok_or_else(|| FlowError::BranchNotFound(canonical_name.clone()))?;
     if branch.branch_type != "base" {
-        return Err(FlowError::InvalidInput(format!(
-            "unknown branch type: {}",
-            branch.branch_type
-        )));
+        return Err(FlowError::InvalidInput(format!("unknown branch type: {}", branch.branch_type)));
     }
     if let Some((dependent, _)) = config.branches.iter().find(|(_, candidate)| {
         candidate.parent.eq_ignore_ascii_case(&canonical_name)
             || candidate.start_point.eq_ignore_ascii_case(&canonical_name)
     }) {
-        return Err(FlowError::BranchHasDependents {
-            branch: canonical_name,
-            dependent: dependent.clone(),
-        });
+        return Err(FlowError::BranchHasDependents { branch: canonical_name, dependent: dependent.clone() });
     }
 
     remove_branch_section(&directory, &repo, &canonical_name, shared)
         .map_err(|error| FlowError::git("remove branch config", error))?;
     config.branches.remove(&canonical_name);
-    persist_config(&directory, &repo, &config, shared)
-        .map_err(|error| FlowError::git("save configuration", error))?;
+    persist_config(&directory, &repo, &config, shared).map_err(|error| FlowError::git("save configuration", error))?;
     println!("✓ Deleted base branch configuration: {canonical_name}");
     println!("Note: Git branch was not deleted");
     Ok(())
@@ -81,22 +66,16 @@ fn delete_topic(matches: &ArgMatches) -> Result<(), FlowError> {
     let shared = matches.get_flag("shared");
     let (directory, repo, mut config) = load_config_for_edit(shared)?;
     let canonical_name = canonical_branch_name(&config, name)?;
-    let branch = config
-        .branches
-        .get(&canonical_name)
-        .expect("resolved branch is present in the configuration");
+    let branch =
+        config.branches.get(&canonical_name).ok_or_else(|| FlowError::BranchNotFound(canonical_name.clone()))?;
     if branch.branch_type != "topic" {
-        return Err(FlowError::InvalidInput(format!(
-            "unknown branch type: {}",
-            branch.branch_type
-        )));
+        return Err(FlowError::InvalidInput(format!("unknown branch type: {}", branch.branch_type)));
     }
 
     remove_branch_section(&directory, &repo, &canonical_name, shared)
         .map_err(|error| FlowError::git("remove branch config", error))?;
     config.branches.remove(&canonical_name);
-    persist_config(&directory, &repo, &config, shared)
-        .map_err(|error| FlowError::git("save configuration", error))?;
+    persist_config(&directory, &repo, &config, shared).map_err(|error| FlowError::git("save configuration", error))?;
     println!("✓ Deleted topic branch type: {canonical_name}");
     Ok(())
 }

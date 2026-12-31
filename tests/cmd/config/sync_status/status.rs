@@ -1,6 +1,5 @@
-use super::super::support::{
-    clear_local_gitflow_config, committed_repository, git_output, run_git, run_git_flow,
-};
+use super::super::support::{clear_local_gitflow_config, committed_repository, git_output, run_git, run_git_flow};
+use std::fs;
 
 // An initialized shared checkout reports success when all shared-managed values
 // agree. Consumers can use this exit status to distinguish drift from a healthy
@@ -24,37 +23,13 @@ fn reports_shared_drift_but_ignores_local_only_keys() {
     let directory = committed_repository();
     let init = run_git_flow(directory.path(), &["init", "--shared", "--defaults"]);
     assert!(init.status.success());
-    run_git(
-        directory.path(),
-        &[
-            "config",
-            "--file",
-            ".gitflow",
-            "gitflow.branch.feature.prefix",
-            "feat/",
-        ],
-    );
-    run_git(
-        directory.path(),
-        &["config", "--local", "gitflow.shared.autoInit", "true"],
-    );
-    run_git(
-        directory.path(),
-        &[
-            "config",
-            "--local",
-            "gitflow.branch.feature/foo.base",
-            "develop",
-        ],
-    );
+    run_git(directory.path(), &["config", "--file", ".gitflow", "gitflow.branch.feature.prefix", "feat/"]);
+    run_git(directory.path(), &["config", "--local", "gitflow.shared.autoInit", "true"]);
+    run_git(directory.path(), &["config", "--local", "gitflow.branch.feature/foo.base", "develop"]);
 
     let status = run_git_flow(directory.path(), &["config", "status"]);
     assert_eq!(status.status.code(), Some(6));
-    let output = format!(
-        "{}{}",
-        String::from_utf8_lossy(&status.stdout),
-        String::from_utf8_lossy(&status.stderr)
-    );
+    let output = format!("{}{}", String::from_utf8_lossy(&status.stdout), String::from_utf8_lossy(&status.stderr));
     assert!(output.contains("gitflow.branch.feature.prefix"));
     assert!(!output.contains("autoInit"));
     assert!(!output.contains("feature/foo.base"));
@@ -68,28 +43,12 @@ fn reports_missing_and_stale_managed_keys() {
     let directory = committed_repository();
     let init = run_git_flow(directory.path(), &["init", "--shared", "--defaults"]);
     assert!(init.status.success());
-    run_git(
-        directory.path(),
-        &[
-            "config",
-            "--file",
-            ".gitflow",
-            "gitflow.feature.start.fetch",
-            "true",
-        ],
-    );
-    run_git(
-        directory.path(),
-        &["config", "--local", "gitflow.branch.oldtype.type", "topic"],
-    );
+    run_git(directory.path(), &["config", "--file", ".gitflow", "gitflow.feature.start.fetch", "true"]);
+    run_git(directory.path(), &["config", "--local", "gitflow.branch.oldtype.type", "topic"]);
 
     let status = run_git_flow(directory.path(), &["config", "status"]);
     assert_eq!(status.status.code(), Some(6));
-    let output = format!(
-        "{}{}",
-        String::from_utf8_lossy(&status.stdout),
-        String::from_utf8_lossy(&status.stderr)
-    );
+    let output = format!("{}{}", String::from_utf8_lossy(&status.stdout), String::from_utf8_lossy(&status.stderr));
     assert!(output.contains("gitflow.feature.start.fetch"));
     assert!(output.contains("gitflow.branch.oldtype.type"));
 }
@@ -105,47 +64,19 @@ fn reports_reordered_multi_value_setting_as_drift() {
     for value in ["a", "b"] {
         run_git(
             directory.path(),
-            &[
-                "config",
-                "--file",
-                ".gitflow",
-                "--add",
-                "gitflow.feature.publish.push-option",
-                value,
-            ],
+            &["config", "--file", ".gitflow", "--add", "gitflow.feature.publish.push-option", value],
         );
     }
     let sync = run_git_flow(directory.path(), &["config", "sync"]);
     assert!(sync.status.success());
-    run_git(
-        directory.path(),
-        &[
-            "config",
-            "--local",
-            "--unset-all",
-            "gitflow.feature.publish.push-option",
-        ],
-    );
+    run_git(directory.path(), &["config", "--local", "--unset-all", "gitflow.feature.publish.push-option"]);
     for value in ["b", "a"] {
-        run_git(
-            directory.path(),
-            &[
-                "config",
-                "--local",
-                "--add",
-                "gitflow.feature.publish.push-option",
-                value,
-            ],
-        );
+        run_git(directory.path(), &["config", "--local", "--add", "gitflow.feature.publish.push-option", value]);
     }
 
     let status = run_git_flow(directory.path(), &["config", "status"]);
     assert_eq!(status.status.code(), Some(6));
-    let output = format!(
-        "{}{}",
-        String::from_utf8_lossy(&status.stdout),
-        String::from_utf8_lossy(&status.stderr)
-    );
+    let output = format!("{}{}", String::from_utf8_lossy(&status.stdout), String::from_utf8_lossy(&status.stderr));
     assert!(output.contains("gitflow.feature.publish.push-option"));
 }
 
@@ -171,36 +102,16 @@ fn reports_malformed_shared_file_without_mutating_local_config() {
     let directory = committed_repository();
     let init = run_git_flow(directory.path(), &["init", "--defaults"]);
     assert!(init.status.success());
-    std::fs::write(
-        directory.path().join(".gitflow"),
-        "[gitflow\nbroken = = =\n",
-    )
-    .expect("write malformed shared config");
+    fs::write(directory.path().join(".gitflow"), "[gitflow\nbroken = = =\n").expect("write malformed shared config");
 
     let status = run_git_flow(directory.path(), &["config", "status"]);
     assert!(!status.status.success());
     assert_ne!(status.status.code(), Some(6));
-    let output = format!(
-        "{}{}",
-        String::from_utf8_lossy(&status.stdout),
-        String::from_utf8_lossy(&status.stderr)
-    );
-    assert!(
-        output.contains(".gitflow"),
-        "unexpected status error: {output}"
-    );
+    let output = format!("{}{}", String::from_utf8_lossy(&status.stdout), String::from_utf8_lossy(&status.stderr));
+    assert!(output.contains(".gitflow"), "unexpected status error: {output}");
     assert_eq!(
         String::from_utf8_lossy(
-            &run_git(
-                directory.path(),
-                &[
-                    "config",
-                    "--local",
-                    "--get",
-                    "gitflow.branch.feature.prefix"
-                ]
-            )
-            .stdout
+            &run_git(directory.path(), &["config", "--local", "--get", "gitflow.branch.feature.prefix"]).stdout
         )
         .trim(),
         "feature/"
@@ -215,16 +126,7 @@ fn does_not_report_skipped_untrusted_hook_as_drift() {
     let directory = committed_repository();
     let init = run_git_flow(directory.path(), &["init", "--shared", "--defaults"]);
     assert!(init.status.success());
-    run_git(
-        directory.path(),
-        &[
-            "config",
-            "--file",
-            ".gitflow",
-            "gitflow.path.hooks",
-            "/some/hooks",
-        ],
-    );
+    run_git(directory.path(), &["config", "--file", ".gitflow", "gitflow.path.hooks", "/some/hooks"]);
     let sync = run_git_flow(directory.path(), &["config", "sync"]);
     assert!(sync.status.success());
 
@@ -243,34 +145,15 @@ fn reports_stale_local_hook_after_trust_is_revoked() {
     let directory = committed_repository();
     let init = run_git_flow(directory.path(), &["init", "--shared", "--defaults"]);
     assert!(init.status.success());
-    run_git(
-        directory.path(),
-        &[
-            "config",
-            "--file",
-            ".gitflow",
-            "gitflow.path.hooks",
-            "/some/hooks",
-        ],
-    );
-    run_git(
-        directory.path(),
-        &["config", "--local", "gitflow.shared.trustHooks", "true"],
-    );
+    run_git(directory.path(), &["config", "--file", ".gitflow", "gitflow.path.hooks", "/some/hooks"]);
+    run_git(directory.path(), &["config", "--local", "gitflow.shared.trustHooks", "true"]);
     let sync = run_git_flow(directory.path(), &["config", "sync"]);
     assert!(sync.status.success());
-    run_git(
-        directory.path(),
-        &["config", "--local", "--unset", "gitflow.shared.trustHooks"],
-    );
+    run_git(directory.path(), &["config", "--local", "--unset", "gitflow.shared.trustHooks"]);
 
     let status = run_git_flow(directory.path(), &["config", "status"]);
     assert_eq!(status.status.code(), Some(6));
-    let output = format!(
-        "{}{}",
-        String::from_utf8_lossy(&status.stdout),
-        String::from_utf8_lossy(&status.stderr)
-    );
+    let output = format!("{}{}", String::from_utf8_lossy(&status.stdout), String::from_utf8_lossy(&status.stderr));
     assert!(output.contains("gitflow.path.hooks"));
 }
 
@@ -283,20 +166,12 @@ fn fresh_shared_checkout_status_is_read_only() {
     let init = run_git_flow(directory.path(), &["init", "--shared", "--defaults"]);
     assert!(init.status.success());
     clear_local_gitflow_config(directory.path());
-    run_git(
-        directory.path(),
-        &["config", "--local", "gitflow.shared.autoInit", "true"],
-    );
+    run_git(directory.path(), &["config", "--local", "gitflow.shared.autoInit", "true"]);
 
     let status = run_git_flow(directory.path(), &["config", "status"]);
     assert_eq!(status.status.code(), Some(6));
     assert!(
-        !git_output(
-            directory.path(),
-            &["config", "--local", "--get-regexp", "^gitflow\\.branch\\."]
-        )
-        .status
-        .success()
+        !git_output(directory.path(), &["config", "--local", "--get-regexp", "^gitflow\\.branch\\."]).status.success()
     );
     assert!(!String::from_utf8_lossy(&status.stdout).contains("auto-initialized"));
 }

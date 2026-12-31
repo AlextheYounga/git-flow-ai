@@ -1,4 +1,5 @@
 use std::collections::BTreeMap;
+use std::path;
 
 use crate::git::{self, ConfigScope};
 
@@ -7,7 +8,7 @@ mod load;
 #[path = "config/shared.rs"]
 mod shared;
 
-pub(crate) use load::{is_initialized, load as load_config, load_shared};
+pub(crate) use load::{init_defaults, is_initialized, load as load_config, load_shared};
 pub(crate) use shared::{copy_shared_to_local, shared_status, sync_shared_to_local};
 
 const BASE: &str = "base";
@@ -36,6 +37,16 @@ pub struct BranchConfig {
     pub note: Option<bool>,
 }
 
+impl BranchConfig {
+    pub fn full_name(&self, name: &str) -> String {
+        format!("{}{name}", self.prefix)
+    }
+
+    pub fn short_name<'a>(&self, full_name: &'a str) -> &'a str {
+        full_name.strip_prefix(&self.prefix).unwrap_or(full_name)
+    }
+}
+
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Config {
     pub version: String,
@@ -44,15 +55,33 @@ pub struct Config {
     pub command_config: BTreeMap<String, String>,
 }
 
+pub(crate) const NOTES_ENABLED_KEY: &str = "gitflow.notes.enabled";
+pub(crate) const ALLOW_UNSAFE_MERGE_KEY: &str = "gitflow.merge.allowUnsafe";
+
 impl Config {
+    pub fn topic_branch(&self, branch_type: &str) -> Option<&BranchConfig> {
+        self.branches.get(branch_type).filter(|branch| branch.branch_type == TOPIC)
+    }
+
+    pub fn notes_enabled(&self) -> bool {
+        self.command_config
+            .iter()
+            .find(|(key, _)| key.eq_ignore_ascii_case(NOTES_ENABLED_KEY))
+            .is_none_or(|(_, value)| parse_bool(value))
+    }
+
+    pub fn allow_unsafe_merge(&self) -> bool {
+        self.command_config
+            .iter()
+            .find(|(key, _)| key.eq_ignore_ascii_case(ALLOW_UNSAFE_MERGE_KEY))
+            .is_some_and(|(_, value)| parse_bool(value))
+    }
+
     pub fn resolve_branch_name(&self, name: &str) -> Option<&str> {
         if let Some((canonical, _)) = self.branches.get_key_value(name) {
             return Some(canonical);
         }
-        self.branches
-            .keys()
-            .find(|candidate| candidate.eq_ignore_ascii_case(name))
-            .map(String::as_str)
+        self.branches.keys().find(|candidate| candidate.eq_ignore_ascii_case(name)).map(String::as_str)
     }
 
     pub fn trunk_branch(&self) -> Option<&str> {
@@ -70,7 +99,8 @@ pub struct ConfigOverrides {
     pub production_branch: String,
     pub staging_branch: String,
     pub feature_prefix: String,
-    pub bugfix_prefix: String,
+    pub fix_prefix: String,
+    pub refactor_prefix: String,
     pub release_prefix: String,
     pub hotfix_prefix: String,
     pub support_prefix: String,
@@ -109,39 +139,30 @@ fn topic_branch(
     }
 }
 
+pub(crate) fn default_command_config() -> BTreeMap<String, String> {
+    BTreeMap::from([(NOTES_ENABLED_KEY.to_owned(), "true".to_owned())])
+}
+
 pub fn default_config() -> Config {
     let mut branches = BTreeMap::new();
     branches.insert("main".to_owned(), base_branch("", "none", "none", false));
-    branches.insert(
-        "develop".to_owned(),
-        base_branch("main", "merge", "merge", true),
-    );
-    branches.insert(
-        "feature".to_owned(),
-        topic_branch("develop", "develop", "merge", "rebase", "feature/", false),
-    );
-    branches.insert(
-        "bugfix".to_owned(),
-        topic_branch("develop", "develop", "merge", "rebase", "bugfix/", false),
-    );
-    branches.insert(
-        "release".to_owned(),
-        topic_branch("main", "develop", "merge", "merge", "release/", true),
-    );
-    branches.insert(
-        "hotfix".to_owned(),
-        topic_branch("main", "main", "merge", "rebase", "hotfix/", true),
-    );
-    branches.insert(
-        "support".to_owned(),
-        topic_branch("main", "main", "none", "none", "support/", false),
-    );
+    branches.insert("develop".to_owned(), base_branch("main", "merge", "merge", true));
+    branches.insert("feature".to_owned(), topic_branch("develop", "develop", "merge", "rebase", "feature/", false));
+    let mut fix = topic_branch("develop", "develop", "merge", "rebase", "fix/", false);
+    fix.note = Some(false);
+    branches.insert("fix".to_owned(), fix);
+    branches.insert("refactor".to_owned(), topic_branch("develop", "develop", "merge", "rebase", "refactor/", false));
+    let mut release = topic_branch("main", "develop", "merge", "merge", "release/", true);
+    release.note = Some(false);
+    branches.insert("release".to_owned(), release);
+    branches.insert("hotfix".to_owned(), topic_branch("main", "main", "merge", "rebase", "hotfix/", true));
+    branches.insert("support".to_owned(), topic_branch("main", "main", "none", "none", "support/", false));
 
     Config {
         version: "1.0".to_owned(),
         branches,
         remote: "origin".to_owned(),
-        command_config: BTreeMap::new(),
+        command_config: default_command_config(),
     }
 }
 
@@ -149,7 +170,6 @@ pub fn preset_config(preset: &str) -> Config {
     match preset {
         "github" => github_flow_config(),
         "gitlab" => gitlab_flow_config(),
-        "classic" => default_config(),
         _ => default_config(),
     }
 }
@@ -157,52 +177,27 @@ pub fn preset_config(preset: &str) -> Config {
 fn github_flow_config() -> Config {
     let mut branches = BTreeMap::new();
     branches.insert("main".to_owned(), base_branch("", "none", "none", false));
-    branches.insert(
-        "feature".to_owned(),
-        topic_branch("main", "main", "merge", "rebase", "feature/", false),
-    );
+    branches.insert("feature".to_owned(), topic_branch("main", "main", "merge", "rebase", "feature/", false));
     Config {
         version: "1.0".to_owned(),
         branches,
         remote: "origin".to_owned(),
-        command_config: BTreeMap::new(),
+        command_config: default_command_config(),
     }
 }
 
 fn gitlab_flow_config() -> Config {
     let mut branches = BTreeMap::new();
-    branches.insert(
-        "production".to_owned(),
-        base_branch("", "none", "none", false),
-    );
-    branches.insert(
-        "staging".to_owned(),
-        base_branch("production", "merge", "merge", false),
-    );
-    branches.insert(
-        "main".to_owned(),
-        base_branch("staging", "merge", "merge", false),
-    );
-    branches.insert(
-        "feature".to_owned(),
-        topic_branch("main", "main", "merge", "rebase", "feature/", false),
-    );
-    branches.insert(
-        "hotfix".to_owned(),
-        topic_branch(
-            "production",
-            "production",
-            "merge",
-            "merge",
-            "hotfix/",
-            false,
-        ),
-    );
+    branches.insert("production".to_owned(), base_branch("", "none", "none", false));
+    branches.insert("staging".to_owned(), base_branch("production", "merge", "merge", false));
+    branches.insert("main".to_owned(), base_branch("staging", "merge", "merge", false));
+    branches.insert("feature".to_owned(), topic_branch("main", "main", "merge", "rebase", "feature/", false));
+    branches.insert("hotfix".to_owned(), topic_branch("production", "production", "merge", "merge", "hotfix/", false));
     Config {
         version: "1.0".to_owned(),
         branches,
         remote: "origin".to_owned(),
-        command_config: BTreeMap::new(),
+        command_config: default_command_config(),
     }
 }
 
@@ -224,51 +219,64 @@ fn rename_branch(config: &mut Config, old_name: &str, new_name: &str) {
 }
 
 pub fn apply_overrides(config: &mut Config, overrides: &ConfigOverrides) {
-    for (old_name, new_name) in [
-        ("production", overrides.production_branch.as_str()),
-        ("staging", overrides.staging_branch.as_str()),
-        ("main", overrides.main_branch.as_str()),
-    ] {
+    for (old_name, new_name) in
+        [("production", overrides.production_branch.as_str()), ("staging", overrides.staging_branch.as_str())]
+    {
         if !new_name.is_empty() {
             rename_branch(config, old_name, new_name);
         }
     }
 
-    if !overrides.develop_branch.is_empty() {
-        let mut develop = config.branches.remove("develop").unwrap_or_default();
-        if !overrides.main_branch.is_empty() {
-            develop.parent.clone_from(&overrides.main_branch);
-        }
+    let main_source = if config.branches.contains_key("main") {
+        "main".to_owned()
+    } else {
+        config.trunk_branch().unwrap_or("main").to_owned()
+    };
+    let develop_source = if config.branches.contains_key("develop") {
+        "develop".to_owned()
+    } else {
         config
             .branches
-            .insert(overrides.develop_branch.clone(), develop);
+            .iter()
+            .find(|(name, branch)| {
+                branch.branch_type == BASE && name.as_str() != main_source && branch.parent == main_source
+            })
+            .map_or_else(|| "develop".to_owned(), |(name, _)| name.clone())
+    };
+
+    if !overrides.main_branch.is_empty() {
+        rename_branch(config, &main_source, &overrides.main_branch);
+    }
+    let main_name = if overrides.main_branch.is_empty() { main_source } else { overrides.main_branch.clone() };
+
+    if !overrides.develop_branch.is_empty() {
+        let mut develop = config.branches.remove(&develop_source).unwrap_or_default();
+        develop.parent.clone_from(&main_name);
+        config.branches.insert(overrides.develop_branch.clone(), develop);
         for branch in config.branches.values_mut() {
-            if branch.parent == "develop" {
+            if branch.parent == develop_source {
                 branch.parent.clone_from(&overrides.develop_branch);
             }
-            if branch.start_point == "develop" {
+            if branch.start_point == develop_source {
                 branch.start_point.clone_from(&overrides.develop_branch);
             }
         }
     } else if !overrides.main_branch.is_empty()
-        && let Some(develop) = config.branches.get_mut("develop")
+        && let Some(develop) = config.branches.get_mut(&develop_source)
     {
-        develop.parent.clone_from(&overrides.main_branch);
+        develop.parent.clone_from(&main_name);
     }
 
     for (branch_name, prefix) in [
         ("feature", overrides.feature_prefix.as_str()),
-        ("bugfix", overrides.bugfix_prefix.as_str()),
+        ("fix", overrides.fix_prefix.as_str()),
+        ("refactor", overrides.refactor_prefix.as_str()),
         ("release", overrides.release_prefix.as_str()),
         ("hotfix", overrides.hotfix_prefix.as_str()),
         ("support", overrides.support_prefix.as_str()),
     ] {
         if !prefix.is_empty() {
-            config
-                .branches
-                .entry(branch_name.to_owned())
-                .or_default()
-                .prefix = prefix.to_owned();
+            config.branches.entry(branch_name.to_owned()).or_default().prefix = prefix.to_owned();
         }
     }
 
@@ -281,73 +289,12 @@ pub fn apply_overrides(config: &mut Config, overrides: &ConfigOverrides) {
     }
 }
 
-pub fn avh_config_exists(directory: &std::path::Path) -> Result<bool, String> {
-    for key in ["gitflow.branch.master", "gitflow.prefix.feature"] {
-        if git::read_config(directory, key, &ConfigScope::Default)?.is_some_and(|v| !v.is_empty()) {
-            return Ok(true);
-        }
-    }
-    Ok(false)
-}
-
-pub fn import_avh_config(directory: &std::path::Path) -> Result<Config, String> {
-    let entries = git::read_config_entries(directory, "^gitflow\\.", &ConfigScope::Default)?;
-    let values: BTreeMap<_, _> = entries.into_iter().collect();
-    let mut config = default_config();
-    config.command_config.clone_from(&values);
-    if let Some(remote) = values
-        .get("gitflow.origin")
-        .filter(|value| !value.is_empty())
-    {
-        config.remote.clone_from(remote);
-    }
-
-    for (avh_name, our_name) in [("master", "main"), ("develop", "develop")] {
-        if let Some(branch_name) = values
-            .get(&format!("gitflow.branch.{avh_name}"))
-            .filter(|value| !value.is_empty())
-        {
-            rename_branch(&mut config, our_name, branch_name);
-        }
-    }
-
-    for (avh_name, our_name) in [
-        ("feature", "feature"),
-        ("bugfix", "bugfix"),
-        ("release", "release"),
-        ("hotfix", "hotfix"),
-        ("support", "support"),
-    ] {
-        if let (Some(prefix), Some(branch)) = (
-            values
-                .get(&format!("gitflow.prefix.{avh_name}"))
-                .filter(|value| !value.is_empty()),
-            config.branches.get_mut(our_name),
-        ) {
-            branch.prefix.clone_from(prefix);
-        }
-    }
-
-    if let Some(prefix) = values
-        .get("gitflow.prefix.versiontag")
-        .filter(|value| !value.is_empty())
-    {
-        for name in ["release", "hotfix"] {
-            if let Some(branch) = config.branches.get_mut(name) {
-                branch.tag_prefix.clone_from(prefix);
-                branch.tag = true;
-            }
-        }
-    }
-    Ok(config)
-}
-
-pub fn save_config(
-    directory: &std::path::Path,
-    config: &Config,
-    scope: &ConfigScope,
-) -> Result<(), String> {
+pub fn save_config(directory: &path::Path, config: &Config, scope: &ConfigScope) -> Result<(), String> {
     git::write_config(directory, "gitflow.version", &config.version, scope)?;
+    if let Some((_, value)) = config.command_config.iter().find(|(key, _)| key.eq_ignore_ascii_case(NOTES_ENABLED_KEY))
+    {
+        git::write_config(directory, NOTES_ENABLED_KEY, value, scope)?;
+    }
     for (name, branch) in &config.branches {
         let key = |property: &str| format!("gitflow.branch.{name}.{property}");
         git::write_config(directory, &key("type"), &branch.branch_type, scope)?;
@@ -362,32 +309,12 @@ pub fn save_config(
                 git::write_config(directory, &key(property), value, scope)?;
             }
         }
-        git::write_config(
-            directory,
-            &key("autoUpdate"),
-            if branch.auto_update { "true" } else { "false" },
-            scope,
-        )?;
-        git::write_config(
-            directory,
-            &key("tag"),
-            if branch.tag { "true" } else { "false" },
-            scope,
-        )?;
+        git::write_config(directory, &key("autoUpdate"), if branch.auto_update { "true" } else { "false" }, scope)?;
+        git::write_config(directory, &key("tag"), if branch.tag { "true" } else { "false" }, scope)?;
         if branch.branch_type == TOPIC {
-            git::write_config(
-                directory,
-                &key("worktree"),
-                if branch.worktree { "true" } else { "false" },
-                scope,
-            )?;
+            git::write_config(directory, &key("worktree"), if branch.worktree { "true" } else { "false" }, scope)?;
             if let Some(note) = branch.note {
-                git::write_config(
-                    directory,
-                    &key("note"),
-                    if note { "true" } else { "false" },
-                    scope,
-                )?;
+                git::write_config(directory, &key("note"), if note { "true" } else { "false" }, scope)?;
             }
         }
         if !branch.tag_prefix.is_empty() {
@@ -397,6 +324,6 @@ pub fn save_config(
     Ok(())
 }
 
-pub fn mark_initialized(directory: &std::path::Path, scope: &ConfigScope) -> Result<(), String> {
+pub fn mark_initialized(directory: &path::Path, scope: &ConfigScope) -> Result<(), String> {
     git::write_config(directory, "gitflow.initialized", "true", scope)
 }

@@ -62,11 +62,7 @@ pub(crate) struct PathSearch {
 }
 
 pub(crate) fn levels_for(path: &ResolvedPath, locality: Locality) -> Vec<PathLevel> {
-    let mut levels = vec![PathLevel {
-        kind: path.kind,
-        path: path.relative.clone(),
-        target: true,
-    }];
+    let mut levels = vec![PathLevel { kind: path.kind, path: path.relative.clone(), target: true }];
     if path.relative == "." {
         return levels;
     }
@@ -78,25 +74,16 @@ pub(crate) fn levels_for(path: &ResolvedPath, locality: Locality) -> Vec<PathLev
         Locality::Directory => ancestors,
     };
     for directory in selected {
-        if !levels
-            .iter()
-            .any(|level| level.kind == PathKind::Directory && level.path == directory)
-        {
-            levels.push(PathLevel {
-                kind: PathKind::Directory,
-                path: directory,
-                target: false,
-            });
+        if !levels.iter().any(|level| level.kind == PathKind::Directory && level.path == directory) {
+            levels.push(PathLevel { kind: PathKind::Directory, path: directory, target: false });
         }
     }
     levels
 }
 
 fn ancestor_directories(relative: &str) -> Vec<String> {
-    let mut components: Vec<&str> = relative
-        .split('/')
-        .filter(|component| !component.is_empty() && *component != ".")
-        .collect();
+    let mut components: Vec<&str> =
+        relative.split('/').filter(|component| !component.is_empty() && *component != ".").collect();
     let mut directories = Vec::new();
     while components.len() > 1 {
         components.pop();

@@ -1,7 +1,7 @@
 [package]
 name = "git-flow-ai"
 description = "An AI-first reimplementation of git-flow in Rust that streamlines agent coordination, authorship, and engineering intent, while maintaining the original spirit of git-flow."
-version = "0.1.1"
+version = "0.2.6"
 edition = "2024"
 authors=["Alex Younger <thealexyounger@proton.me>"]
 license = "BSD-2-Clause"
@@ -18,9 +18,62 @@ anyhow = "1"
 clap = { version = "4.5", features = ["derive", "string"] }
 clap_complete = "4.5"
 git2 = "0.22"
+inquire = "0.9.4"
+regex = "1"
 ripgrep-api = "0.2"
+rusqlite = { version = "0.44.0", features = ["bundled"] }
+semver = "1"
 serde = { version = "1", features = ["derive"] }
-serde_json = "1"
-
-[dev-dependencies]
+serde_json = { version = "1", features = ["preserve_order"] }
 tempfile = "3"
+termimad = "0.35.5"
+toml_edit = "0.25"
+
+[lints]
+
+[lints.clippy]
+correctness = { level = "deny", priority = -1 }
+suspicious = { level = "deny", priority = -1 }
+complexity = { level = "warn", priority = -1 }
+style = { level = "allow", priority = -1 }
+perf = { level = "warn", priority = -1 }
+similar_names = "allow"
+many_single_char_names = "warn"
+module_name_repetitions = "allow"
+enum_variant_names = "allow"
+struct_field_names = "allow"
+disallowed_names = "deny"
+wildcard_imports = "warn"
+module_inception = "warn"
+too_many_arguments = "deny"
+fn_params_excessive_bools = "warn"
+large_types_passed_by_value = "warn"
+trivially_copy_pass_by_ref = "warn"
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"
+todo = "deny"
+unimplemented = "deny"
+dbg_macro = "deny"
+print_stdout = "allow"
+print_stderr = "allow"
+missing_safety_doc = "allow"
+undocumented_unsafe_blocks = "allow"
+cast_possible_truncation = "warn"
+cast_sign_loss = "warn"
+cast_possible_wrap = "warn"
+checked_conversions = "warn"
+absolute_paths = "warn"
+allow_attributes = "deny"
+redundant_clone = "warn"
+implicit_clone = "warn"
+semicolon_if_nothing_returned = "warn"
+match_same_arms = "warn"
+needless_pass_by_value = "warn"
+cloned_instead_of_copied = "warn"
+flat_map_option = "warn"
+inefficient_to_string = "warn"
+manual_let_else = "warn"
+manual_ok_or = "warn"
+map_unwrap_or = "warn"
+unnecessary_wraps = "warn"

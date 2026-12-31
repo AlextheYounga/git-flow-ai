@@ -1,20 +1,17 @@
 use super::support::{git, git_flow, initialize, repository};
+use std::path;
 
-fn overview(directory: &std::path::Path) -> String {
+fn overview(directory: &path::Path) -> String {
     let output = git_flow(directory, &["overview"]);
-    assert!(
-        output.status.success(),
-        "overview failed: {}",
-        String::from_utf8_lossy(&output.stderr)
-    );
+    assert!(output.status.success(), "overview failed: {}", String::from_utf8_lossy(&output.stderr));
     String::from_utf8_lossy(&output.stdout).into_owned()
 }
 
-fn create_branch(directory: &std::path::Path, branch: &str, start_point: &str) {
+fn create_branch(directory: &path::Path, branch: &str, start_point: &str) {
     git(directory, &["checkout", "-b", branch, start_point]);
 }
 
-fn set_config(directory: &std::path::Path, key: &str, value: &str) {
+fn set_config(directory: &path::Path, key: &str, value: &str) {
     git(directory, &["config", key, value]);
 }
 
@@ -42,22 +39,8 @@ fn shows_default_configuration_sections_and_merge_strategies() {
 fn shows_active_feature_and_release_branches() {
     let directory = repository();
     initialize(directory.path());
-    assert!(
-        git_flow(
-            directory.path(),
-            &["feature", "start", "my-feature", "--no-fetch"]
-        )
-        .status
-        .success()
-    );
-    assert!(
-        git_flow(
-            directory.path(),
-            &["release", "start", "1.0.0", "--no-fetch"]
-        )
-        .status
-        .success()
-    );
+    assert!(git_flow(directory.path(), &["feature", "start", "my-feature", "--no-fetch"]).status.success());
+    assert!(git_flow(directory.path(), &["release", "start", "1.0.0", "--no-fetch"]).status.success());
 
     let output = overview(directory.path());
     assert!(output.contains("feature/my-feature (feature)"));
@@ -79,8 +62,10 @@ fn shows_custom_base_names_and_topic_prefixes() {
             "custom-dev",
             "--feature",
             "f/",
-            "--bugfix",
+            "--fix",
             "b/",
+            "--refactor",
+            "rf/",
             "--release",
             "r/",
             "--hotfix",
@@ -91,16 +76,12 @@ fn shows_custom_base_names_and_topic_prefixes() {
             "v",
         ],
     );
-    assert!(
-        init.status.success(),
-        "custom init failed: {}",
-        String::from_utf8_lossy(&init.stderr)
-    );
+    assert!(init.status.success(), "custom init failed: {}", String::from_utf8_lossy(&init.stderr));
 
     let output = overview(directory.path());
     assert!(output.contains("custom-dev → custom-main [auto-update]"));
     assert!(output.contains("custom-main (root)"));
-    for prefix in ["f/", "r/", "h/", "s/"] {
+    for prefix in ["f/", "b/", "rf/", "r/", "h/", "s/"] {
         assert!(output.contains(&format!("{prefix}*:")));
     }
 }
@@ -111,45 +92,10 @@ fn shows_custom_base_names_and_topic_prefixes() {
 fn marks_the_current_topic_branch() {
     let directory = repository();
     initialize(directory.path());
-    assert!(
-        git_flow(
-            directory.path(),
-            &["feature", "start", "my-feature", "--no-fetch"]
-        )
-        .status
-        .success()
-    );
+    assert!(git_flow(directory.path(), &["feature", "start", "my-feature", "--no-fetch"]).status.success());
 
     let output = overview(directory.path());
     assert!(output.contains("* feature/my-feature (feature)"));
-}
-
-// Existing git-flow-avh settings are imported for reads even before an
-// explicit migration, keeping overview useful during an upgrade.
-#[test]
-fn reads_existing_avh_configuration() {
-    let directory = repository();
-    for (key, value) in [
-        ("gitflow.branch.master", "main"),
-        ("gitflow.branch.develop", "develop"),
-        ("gitflow.prefix.feature", "feature/"),
-        ("gitflow.prefix.bugfix", "bugfix/"),
-        ("gitflow.prefix.release", "release/"),
-        ("gitflow.prefix.hotfix", "hotfix/"),
-        ("gitflow.prefix.support", "support/"),
-        ("gitflow.prefix.versiontag", "v"),
-    ] {
-        set_config(directory.path(), key, value);
-    }
-    create_branch(directory.path(), "develop", "main");
-    create_branch(directory.path(), "feature/test-feature", "develop");
-
-    let output = overview(directory.path());
-    assert!(output.contains("develop → main [auto-update]"));
-    for prefix in ["feature/", "bugfix/", "release/", "hotfix/", "support/"] {
-        assert!(output.contains(&format!("{prefix}*:")));
-    }
-    assert!(output.contains("* feature/test-feature (feature)"));
 }
 
 // Topic types are rendered in a stable alphabetical order, avoiding
@@ -161,16 +107,7 @@ fn sorts_topic_type_sections() {
 
     let output = overview(directory.path());
     let headers: Vec<_> = output.lines().filter(|line| line.ends_with("*:")).collect();
-    assert_eq!(
-        headers,
-        [
-            "bugfix/*:",
-            "feature/*:",
-            "hotfix/*:",
-            "release/*:",
-            "support/*:"
-        ]
-    );
+    assert_eq!(headers, ["feature/*:", "fix/*:", "hotfix/*:", "refactor/*:", "release/*:", "support/*:"]);
 }
 
 // Base branch sections are sorted independently by role so repeated reports
@@ -186,16 +123,10 @@ fn sorts_root_and_child_base_branches() {
     set_config(directory.path(), "gitflow.branch.staging.parent", "main");
 
     let output = overview(directory.path());
-    let roots: Vec<_> = output
-        .lines()
-        .filter(|line| line.ends_with("(root)"))
-        .collect();
+    let roots: Vec<_> = output.lines().filter(|line| line.ends_with("(root)")).collect();
     let children: Vec<_> = output.lines().filter(|line| line.contains('→')).collect();
     assert_eq!(roots, ["  archive (root)", "  main (root)"]);
-    assert_eq!(
-        children,
-        ["  develop → main [auto-update]", "  staging → main"]
-    );
+    assert_eq!(children, ["  develop → main [auto-update]", "  staging → main"]);
 }
 
 // If configured prefixes overlap, the first matching type in sorted type-name

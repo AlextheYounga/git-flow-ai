@@ -1,6 +1,12 @@
+use std::ffi;
 use std::{ffi::OsString, path::Path, process::Command};
 
 use super::{Repo, output_detail};
+
+enum MergeTreeOutcome {
+    Clean(String),
+    Conflict,
+}
 
 impl Repo {
     pub fn merge_branch(&self, parent: &str) -> Result<(), String> {
@@ -15,6 +21,68 @@ impl Repo {
         self.run_success("squash merge", ["merge", "--squash", parent])?;
         let message = format!("Squashed commit of branch '{parent}'");
         self.run_success("commit squash merge", ["commit", "-m", &message])
+    }
+
+    pub fn merge_would_conflict(&self, target: &str, source: &str) -> Result<bool, String> {
+        match self.merge_tree(None, target, source)? {
+            MergeTreeOutcome::Clean(_) => Ok(false),
+            MergeTreeOutcome::Conflict => Ok(true),
+        }
+    }
+
+    pub fn rebase_would_conflict(&self, branch: &str, onto: &str) -> Result<bool, String> {
+        let output =
+            self.output(["rev-list", "--reverse", "--topo-order", "--no-merges", &format!("{onto}..{branch}")])?;
+        if !output.status.success() {
+            return Err(output_detail(&output));
+        }
+        let commits: Vec<String> = String::from_utf8_lossy(&output.stdout)
+            .lines()
+            .map(str::trim)
+            .filter(|line| !line.is_empty())
+            .map(str::to_owned)
+            .collect();
+        let mut current = onto.to_owned();
+        for commit in commits {
+            let parent = self.output(["rev-parse", "--verify", "--quiet", &format!("{commit}^")])?;
+            if !parent.status.success() {
+                match self.merge_tree(None, &current, &commit)? {
+                    MergeTreeOutcome::Clean(tree) => current = tree,
+                    MergeTreeOutcome::Conflict => return Ok(true),
+                }
+                continue;
+            }
+            let parent = String::from_utf8_lossy(&parent.stdout).trim().to_owned();
+            match self.merge_tree(Some(&parent), &current, &commit)? {
+                MergeTreeOutcome::Clean(tree) => current = tree,
+                MergeTreeOutcome::Conflict => return Ok(true),
+            }
+        }
+        Ok(false)
+    }
+
+    fn merge_tree(&self, base: Option<&str>, target: &str, source: &str) -> Result<MergeTreeOutcome, String> {
+        let mut args = vec!["merge-tree".to_owned(), "--write-tree".to_owned()];
+        if let Some(base) = base {
+            args.push(format!("--merge-base={base}"));
+        }
+        args.push(target.to_owned());
+        args.push(source.to_owned());
+        let output = self.output(args)?;
+        match output.status.code() {
+            Some(0) => {
+                let tree = String::from_utf8_lossy(&output.stdout)
+                    .lines()
+                    .next()
+                    .map(str::trim)
+                    .filter(|line| !line.is_empty())
+                    .map(str::to_owned)
+                    .ok_or_else(|| "git merge-tree did not report a merged tree".to_owned())?;
+                Ok(MergeTreeOutcome::Clean(tree))
+            }
+            Some(1) if !String::from_utf8_lossy(&output.stdout).trim().is_empty() => Ok(MergeTreeOutcome::Conflict),
+            _ => Err(output_detail(&output)),
+        }
     }
 
     pub fn merge_ref(
@@ -43,16 +111,9 @@ impl Repo {
         self.run_success("commit squash merge", ["commit", "-m", message])
     }
 
-    pub fn squash_merge_allow_empty_with_message(
-        &self,
-        branch: &str,
-        message: &str,
-    ) -> Result<(), String> {
+    pub fn squash_merge_allow_empty_with_message(&self, branch: &str, message: &str) -> Result<(), String> {
         self.run_success("squash merge", ["merge", "--squash", branch])?;
-        self.run_success(
-            "commit squash merge",
-            ["commit", "--allow-empty", "-m", message],
-        )
+        self.run_success("commit squash merge", ["commit", "--allow-empty", "-m", message])
     }
 
     pub fn rebase_with_options(&self, parent: &str, preserve_merges: bool) -> Result<(), String> {
@@ -68,10 +129,7 @@ impl Repo {
         if output.status.success() {
             Ok(())
         } else {
-            Err(format!(
-                "fetch from remote '{remote}': {}",
-                output_detail(&output)
-            ))
+            Err(format!("fetch from remote '{remote}': {}", output_detail(&output)))
         }
     }
 
@@ -109,11 +167,7 @@ impl Repo {
         }
 
         let output = self.output(args)?;
-        if output.status.success() {
-            Ok(())
-        } else {
-            Err(output_detail(&output))
-        }
+        if output.status.success() { Ok(()) } else { Err(output_detail(&output)) }
     }
 
     pub fn has_unmerged_paths(&self) -> Result<bool, String> {
@@ -137,9 +191,7 @@ impl Repo {
     }
 
     pub fn has_git_operation_in_progress(&self) -> bool {
-        self.is_merge_in_progress()
-            || self.is_rebase_in_progress()
-            || self.is_squash_merge_in_progress()
+        self.is_merge_in_progress() || self.is_rebase_in_progress() || self.is_squash_merge_in_progress()
     }
 
     pub fn commit_merge(&self) -> Result<(), String> {
@@ -161,11 +213,7 @@ impl Repo {
             .current_dir(&self.work_tree)
             .output()
             .map_err(|error| format!("could not run git: {error}"))?;
-        if output.status.success() {
-            Ok(())
-        } else {
-            Err(format!("continue rebase: {}", output_detail(&output)))
-        }
+        if output.status.success() { Ok(()) } else { Err(format!("continue rebase: {}", output_detail(&output))) }
     }
 
     pub fn abort_merge(&self) -> Result<(), String> {
@@ -183,13 +231,9 @@ impl Repo {
     fn run_success<I, S>(&self, operation: &str, args: I) -> Result<(), String>
     where
         I: IntoIterator<Item = S>,
-        S: AsRef<std::ffi::OsStr>,
+        S: AsRef<ffi::OsStr>,
     {
         let output = self.output(args)?;
-        if output.status.success() {
-            Ok(())
-        } else {
-            Err(format!("{operation}: {}", output_detail(&output)))
-        }
+        if output.status.success() { Ok(()) } else { Err(format!("{operation}: {}", output_detail(&output))) }
     }
 }

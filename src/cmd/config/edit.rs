@@ -3,8 +3,7 @@ use clap::{Arg, ArgMatches, Command};
 use crate::errors::FlowError;
 
 use super::common::{
-    bool_arg, canonical_branch_name, load_config_for_edit, persist_config, shared_arg,
-    strategy_arg, validate_strategy,
+    bool_arg, canonical_branch_name, load_config_for_edit, persist_config, shared_arg, strategy_arg, validate_strategy,
 };
 
 pub(super) fn command() -> Command {
@@ -24,11 +23,7 @@ pub(super) fn command() -> Command {
                 .about("Edit a topic branch type configuration")
                 .arg(Arg::new("name").required(true))
                 .arg(Arg::new("prefix").long("prefix").value_name("PREFIX"))
-                .arg(
-                    Arg::new("starting-point")
-                        .long("starting-point")
-                        .value_name("BRANCH"),
-                )
+                .arg(Arg::new("starting-point").long("starting-point").value_name("BRANCH"))
                 .arg(strategy_arg("upstream-strategy"))
                 .arg(strategy_arg("downstream-strategy"))
                 .arg(bool_arg("tag", "Create tags on finish"))
@@ -42,15 +37,11 @@ pub(super) fn run(matches: &ArgMatches) -> Result<(), FlowError> {
         Some(("topic", arguments)) => edit_topic(arguments),
         None => {
             let mut command = command();
-            command
-                .print_help()
-                .map_err(|error| FlowError::git("print config edit help", error.to_string()))?;
+            command.print_help().map_err(|error| FlowError::git("print config edit help", error.to_string()))?;
             println!();
             Ok(())
         }
-        Some((name, _)) => Err(FlowError::InvalidInput(format!(
-            "unregistered config edit type: {name}"
-        ))),
+        Some((name, _)) => Err(FlowError::InvalidInput(format!("unregistered config edit type: {name}"))),
     }
 }
 
@@ -62,15 +53,10 @@ fn edit_base(matches: &ArgMatches) -> Result<(), FlowError> {
     let shared = matches.get_flag("shared");
     let (directory, repo, mut config) = load_config_for_edit(shared)?;
     let canonical_name = canonical_branch_name(&config, name)?;
-    let branch = config
-        .branches
-        .get_mut(&canonical_name)
-        .expect("resolved branch is present in the configuration");
+    let branch =
+        config.branches.get_mut(&canonical_name).ok_or_else(|| FlowError::BranchNotFound(canonical_name.clone()))?;
     if branch.branch_type != "base" {
-        return Err(FlowError::InvalidInput(format!(
-            "unknown branch type: {}",
-            branch.branch_type
-        )));
+        return Err(FlowError::InvalidInput(format!("unknown branch type: {}", branch.branch_type)));
     }
     if !upstream.is_empty() {
         validate_strategy(upstream)?;
@@ -84,8 +70,7 @@ fn edit_base(matches: &ArgMatches) -> Result<(), FlowError> {
         branch.auto_update = auto_update;
     }
 
-    persist_config(&directory, &repo, &config, shared)
-        .map_err(|error| FlowError::git("save configuration", error))?;
+    persist_config(&directory, &repo, &config, shared).map_err(|error| FlowError::git("save configuration", error))?;
     println!("✓ Updated base branch: {canonical_name}");
     Ok(())
 }
@@ -100,20 +85,12 @@ fn edit_topic(matches: &ArgMatches) -> Result<(), FlowError> {
     let shared = matches.get_flag("shared");
     let (directory, repo, mut config) = load_config_for_edit(shared)?;
     let canonical_name = canonical_branch_name(&config, name)?;
-    let canonical_starting_point = if starting_point.is_empty() {
-        None
-    } else {
-        Some(canonical_branch_name(&config, starting_point)?)
-    };
-    let branch = config
-        .branches
-        .get_mut(&canonical_name)
-        .expect("resolved branch is present in the configuration");
+    let canonical_starting_point =
+        if starting_point.is_empty() { None } else { Some(canonical_branch_name(&config, starting_point)?) };
+    let branch =
+        config.branches.get_mut(&canonical_name).ok_or_else(|| FlowError::BranchNotFound(canonical_name.clone()))?;
     if branch.branch_type != "topic" {
-        return Err(FlowError::InvalidInput(format!(
-            "unknown branch type: {}",
-            branch.branch_type
-        )));
+        return Err(FlowError::InvalidInput(format!("unknown branch type: {}", branch.branch_type)));
     }
     if !prefix.is_empty() {
         branch.prefix = prefix.to_owned();
@@ -133,8 +110,7 @@ fn edit_topic(matches: &ArgMatches) -> Result<(), FlowError> {
         branch.tag = tag;
     }
 
-    persist_config(&directory, &repo, &config, shared)
-        .map_err(|error| FlowError::git("save configuration", error))?;
+    persist_config(&directory, &repo, &config, shared).map_err(|error| FlowError::git("save configuration", error))?;
     println!("✓ Updated topic branch type: {canonical_name}");
     Ok(())
 }

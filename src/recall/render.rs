@@ -11,11 +11,7 @@ pub(crate) enum OutputFormat {
     Json,
 }
 
-pub(crate) fn render(
-    mut output: RecallOutput,
-    format: OutputFormat,
-    max_bytes: usize,
-) -> Result<String> {
+pub(crate) fn render(mut output: RecallOutput, format: OutputFormat, max_bytes: usize) -> Result<String> {
     let unlimited = max_bytes == 0;
     if !unlimited {
         output.coverage.budget_bytes = Some(max_bytes);
@@ -60,12 +56,21 @@ pub(crate) fn render(
 
     if record_count > 0 {
         let first = &original_records[0];
-        for evidence_count in (0..=first.evidence.len()).rev() {
+        let mut attempts = Vec::new();
+        for prompt_count in (0..=first.prompts.len()).rev() {
+            attempts.push((first.evidence.len(), prompt_count));
+        }
+        for evidence_count in (0..first.evidence.len()).rev() {
+            attempts.push((evidence_count, 0));
+        }
+        for (evidence_count, prompt_count) in attempts {
             let mut record = first.clone();
             record.evidence.truncate(evidence_count);
+            record.prompts.truncate(prompt_count);
             output.commits = vec![record];
             output.coverage.omitted_records = base_omitted_records + record_count - 1;
             output.coverage.omitted_evidence = first.evidence.len() - evidence_count;
+            output.coverage.omitted_prompts = first.prompts.len() - prompt_count;
             let candidate = render_once(&output, format)?;
             if candidate.len() <= max_bytes {
                 return Ok(candidate);
@@ -92,11 +97,7 @@ fn render_once(output: &RecallOutput, format: OutputFormat) -> Result<String> {
 fn render_text(output: &RecallOutput) -> String {
     let mut rendered = String::new();
     let branch = output.branch.as_deref().unwrap_or("detached");
-    let head = output
-        .head
-        .as_deref()
-        .map(|id| id.chars().take(7).collect::<String>())
-        .unwrap_or_else(|| "unborn".to_owned());
+    let head = output.head.as_deref().map_or_else(|| "unborn".to_owned(), |id| id.chars().take(7).collect::<String>());
     rendered.push_str(&format!(
         "branch {branch} · HEAD {head} · {} changed paths · {} commits\n",
         output.changed_paths.len(),
@@ -112,12 +113,7 @@ fn render_text(output: &RecallOutput) -> String {
         rendered.push_str(&format!("selection: {window}\n"));
     }
     for search in &output.coverage.path_searches {
-        let levels = search
-            .levels
-            .iter()
-            .map(path_level_label)
-            .collect::<Vec<_>>()
-            .join(", ");
+        let levels = search.levels.iter().map(path_level_label).collect::<Vec<_>>().join(", ");
         rendered.push_str(&format!(
             "path {} ({}, locality {}): {levels}\n",
             search.path,
@@ -140,27 +136,24 @@ fn render_text(output: &RecallOutput) -> String {
             record.subject
         ));
         for evidence in &record.evidence {
-            let kind = evidence
-                .kind
-                .map(|kind| format!("{kind:?}").to_lowercase())
-                .unwrap_or_else(|| "context".to_owned());
+            let kind = evidence.kind.map_or_else(|| "context".to_owned(), |kind| format!("{kind:?}").to_lowercase());
             let source = format!("{:?}", evidence.source).to_lowercase();
             rendered.push_str(&format!("  {source}/{kind}: {}\n", evidence.text));
+        }
+        for prompt in &record.prompts {
+            rendered.push_str(&format!("  prompt: {prompt}\n"));
         }
     }
     if output.coverage.truncated {
         let mut omitted = Vec::new();
         if output.coverage.omitted_records > 0 {
-            omitted.push(format!(
-                "{} commit records",
-                output.coverage.omitted_records
-            ));
+            omitted.push(format!("{} commit records", output.coverage.omitted_records));
         }
         if output.coverage.omitted_evidence > 0 {
-            omitted.push(format!(
-                "{} evidence blocks",
-                output.coverage.omitted_evidence
-            ));
+            omitted.push(format!("{} evidence blocks", output.coverage.omitted_evidence));
+        }
+        if output.coverage.omitted_prompts > 0 {
+            omitted.push(format!("{} prompts", output.coverage.omitted_prompts));
         }
         rendered.push_str(&format!("\ntruncated: {} omitted", omitted.join(" and ")));
         if let Some(budget) = output.coverage.budget_bytes {

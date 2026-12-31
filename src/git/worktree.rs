@@ -1,3 +1,6 @@
+use std::env;
+use std::ffi;
+use std::path;
 use std::path::{Component, Path, PathBuf};
 
 use super::{Repo, output_at, output_detail};
@@ -16,10 +19,7 @@ impl Repo {
     pub fn list_worktrees(&self) -> Result<Vec<WorktreeEntry>, String> {
         let output = self.output(["worktree", "list", "--porcelain"])?;
         if !output.status.success() {
-            return Err(format!(
-                "failed to list worktrees: {}",
-                output_detail(&output)
-            ));
+            return Err(format!("failed to list worktrees: {}", output_detail(&output)));
         }
         Ok(parse_worktrees(&String::from_utf8_lossy(&output.stdout)))
     }
@@ -33,41 +33,28 @@ impl Repo {
     }
 
     pub fn worktree_for_branch(&self, branch: &str) -> Result<Option<WorktreeEntry>, String> {
-        Ok(self
-            .list_worktrees()?
-            .into_iter()
-            .find(|entry| entry.branch == branch))
+        Ok(self.list_worktrees()?.into_iter().find(|entry| entry.branch == branch))
     }
 
     pub fn add_worktree(&self, path: &Path, branch: &str) -> Result<(), String> {
         let output = self.output([
-            std::ffi::OsStr::new("worktree"),
-            std::ffi::OsStr::new("add"),
+            ffi::OsStr::new("worktree"),
+            ffi::OsStr::new("add"),
             path.as_os_str(),
-            std::ffi::OsStr::new(branch),
+            ffi::OsStr::new(branch),
         ])?;
         if output.status.success() {
             Ok(())
         } else {
-            Err(format!(
-                "failed to add worktree at {}: {}",
-                path.display(),
-                output_detail(&output)
-            ))
+            Err(format!("failed to add worktree at {}: {}", path.display(), output_detail(&output)))
         }
     }
 
     pub fn remove_worktree(&self, path: &Path, force: bool) -> Result<(), String> {
         if same_path(path, &self.main_work_tree()?) {
-            return Err(format!(
-                "refusing to remove the main worktree at {}",
-                path.display()
-            ));
+            return Err(format!("refusing to remove the main worktree at {}", path.display()));
         }
-        let mut args = vec![
-            std::ffi::OsString::from("worktree"),
-            std::ffi::OsString::from("remove"),
-        ];
+        let mut args = vec![ffi::OsString::from("worktree"), ffi::OsString::from("remove")];
         if force {
             args.push("--force".into());
         }
@@ -76,11 +63,7 @@ impl Repo {
         if output.status.success() {
             Ok(())
         } else {
-            Err(format!(
-                "failed to remove worktree at {}: {}",
-                path.display(),
-                output_detail(&output)
-            ))
+            Err(format!("failed to remove worktree at {}: {}", path.display(), output_detail(&output)))
         }
     }
 
@@ -89,29 +72,19 @@ impl Repo {
         if output.status.success() {
             Ok(())
         } else {
-            Err(format!(
-                "failed to prune worktrees: {}",
-                output_detail(&output)
-            ))
+            Err(format!("failed to prune worktrees: {}", output_detail(&output)))
         }
     }
 
     pub fn detach_worktree(&self, path: &Path) -> Result<(), String> {
         if same_path(path, &self.main_work_tree()?) {
-            return Err(format!(
-                "refusing to detach the main worktree at {}",
-                path.display()
-            ));
+            return Err(format!("refusing to detach the main worktree at {}", path.display()));
         }
         let output = output_at(path, ["checkout", "--detach"])?;
         if output.status.success() {
             Ok(())
         } else {
-            Err(format!(
-                "failed to detach worktree at {}: {}",
-                path.display(),
-                output_detail(&output)
-            ))
+            Err(format!("failed to detach worktree at {}: {}", path.display(), output_detail(&output)))
         }
     }
 
@@ -124,16 +97,10 @@ impl Repo {
                 output_detail(&output)
             ));
         }
-        Ok(String::from_utf8_lossy(&output.stdout)
-            .lines()
-            .filter(|line| !line.trim().is_empty())
-            .count())
+        Ok(String::from_utf8_lossy(&output.stdout).lines().filter(|line| !line.trim().is_empty()).count())
     }
 
-    pub fn worktree_operation_in_progress(
-        &self,
-        path: &Path,
-    ) -> Result<Option<&'static str>, String> {
+    pub fn worktree_operation_in_progress(&self, path: &Path) -> Result<Option<&'static str>, String> {
         let output = output_at(path, ["rev-parse", "--absolute-git-dir"])?;
         if !output.status.success() {
             return Err(output_detail(&output));
@@ -158,12 +125,7 @@ impl Repo {
 pub(crate) fn same_path(left: &Path, right: &Path) -> bool {
     let left = resolve_path(left);
     let right = resolve_path(right);
-    if cfg!(windows) {
-        left.to_string_lossy()
-            .eq_ignore_ascii_case(&right.to_string_lossy())
-    } else {
-        left == right
-    }
+    if cfg!(windows) { left.to_string_lossy().eq_ignore_ascii_case(&right.to_string_lossy()) } else { left == right }
 }
 
 pub(crate) fn is_within(child: &Path, parent: &Path) -> bool {
@@ -172,10 +134,7 @@ pub(crate) fn is_within(child: &Path, parent: &Path) -> bool {
     if cfg!(windows) {
         let child = child.to_string_lossy().to_ascii_uppercase();
         let parent = parent.to_string_lossy().to_ascii_uppercase();
-        child == parent
-            || child
-                .strip_prefix(&parent)
-                .is_some_and(|rest| rest.starts_with(std::path::MAIN_SEPARATOR))
+        child == parent || child.strip_prefix(&parent).is_some_and(|rest| rest.starts_with(path::MAIN_SEPARATOR))
     } else {
         child == parent || child.starts_with(parent)
     }
@@ -185,9 +144,7 @@ fn resolve_path(path: &Path) -> PathBuf {
     let absolute = if path.is_absolute() {
         path.to_owned()
     } else {
-        std::env::current_dir()
-            .map(|current| current.join(path))
-            .unwrap_or_else(|_| path.to_owned())
+        env::current_dir().map_or_else(|_| path.to_owned(), |current| current.join(path))
     };
     if let Ok(canonical) = absolute.canonicalize() {
         return canonical;

@@ -1,12 +1,9 @@
 use super::support::{git, git_flow, initialize, repository};
+use std::path;
 
-fn start_topic(directory: &std::path::Path, branch_type: &str, name: &str) {
+fn start_topic(directory: &path::Path, branch_type: &str, name: &str) {
     let start = git_flow(directory, &[branch_type, "start", name, "--no-fetch"]);
-    assert!(
-        start.status.success(),
-        "{branch_type} start failed: {}",
-        String::from_utf8_lossy(&start.stderr)
-    );
+    assert!(start.status.success(), "{branch_type} start failed: {}", String::from_utf8_lossy(&start.stderr));
 }
 
 // Listing must show every local branch for the requested topic type, strip
@@ -59,10 +56,7 @@ fn lists_release_and_hotfix_branches_separately() {
 fn lists_branches_with_a_custom_prefix() {
     let directory = repository();
     initialize(directory.path());
-    git(
-        directory.path(),
-        &["config", "gitflow.branch.feature.prefix", "f/"],
-    );
+    git(directory.path(), &["config", "gitflow.branch.feature.prefix", "f/"]);
     start_topic(directory.path(), "feature", "my-feature");
 
     let listing = git_flow(directory.path(), &["feature", "list"]);
@@ -82,8 +76,5 @@ fn reports_when_no_branches_exist() {
 
     let listing = git_flow(directory.path(), &["feature", "list"]);
     assert!(listing.status.success());
-    assert_eq!(
-        String::from_utf8_lossy(&listing.stdout),
-        "No feature branches found\n"
-    );
+    assert_eq!(String::from_utf8_lossy(&listing.stdout), "No feature branches found\n");
 }

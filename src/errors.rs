@@ -1,6 +1,7 @@
+use std::error;
 use std::fmt;
 
-use crate::git::BranchSyncStatus;
+use crate::{config::ALLOW_UNSAFE_MERGE_KEY, git::BranchSyncStatus};
 
 #[derive(Debug)]
 pub(crate) enum SyncPreflightError {
@@ -55,13 +56,8 @@ impl fmt::Display for SyncPreflightError {
                     BranchSyncStatus::Ahead => format!("is ahead of '{tracking_branch}'"),
                     BranchSyncStatus::Equal => format!("is in sync with '{tracking_branch}'"),
                 };
-                let verb = if operation == "delete" {
-                    "delete"
-                } else {
-                    "finish"
-                };
-                let consequence = if *status == BranchSyncStatus::Diverged && operation == "delete"
-                {
+                let verb = if operation == "delete" { "delete" } else { "finish" };
+                let consequence = if *status == BranchSyncStatus::Diverged && operation == "delete" {
                     "The local and remote branches each have commits the other does not. Deleting now would drop local-only commits."
                 } else if *status == BranchSyncStatus::Diverged {
                     "The local and remote branches each have commits the other does not. Finishing now would discard remote-only commits."
@@ -78,12 +74,7 @@ impl fmt::Display for SyncPreflightError {
                     "local branch '{branch}' {relationship} by {commit_count} commit(s).\n\n{consequence}\n\nPull the remote changes first, or {verb} anyway with '{command}'."
                 )
             }
-            Self::ParentNotInSync {
-                branch,
-                tracking_branch,
-                status,
-                commit_count,
-            } => {
+            Self::ParentNotInSync { branch, tracking_branch, status, commit_count } => {
                 let relationship = match status {
                     BranchSyncStatus::Diverged => {
                         format!("has diverged from '{tracking_branch}' by {commit_count} commit(s)")
@@ -103,11 +94,7 @@ impl fmt::Display for SyncPreflightError {
                     "base branch '{branch}' {relationship}.\n\nFinishing would merge onto a stale base. Update '{branch}' or pass --force to finish anyway."
                 )
             }
-            Self::FetchFailed {
-                remote,
-                branch,
-                detail,
-            } => write!(
+            Self::FetchFailed { remote, branch, detail } => write!(
                 formatter,
                 "failed to fetch '{branch}' from remote '{remote}': {detail}\n\nUse --no-fetch to rely on cached tracking data, or --force to skip the sync check."
             ),
@@ -127,67 +114,27 @@ pub enum FlowError {
     NoParentBranch(String),
     SelfParent(String),
     NoUpstreamStrategy(String),
-    NotFastForwardable {
-        parent: String,
-        topic: String,
-    },
+    NotFastForwardable { parent: String, topic: String },
     TagEnabledNoName,
     LocalBranchNotFound(String),
-    RemoteBranchExists {
-        remote: String,
-        branch: String,
-    },
-    RemoteBranchNotFound {
-        remote: String,
-        branch: String,
-    },
-    RemoteNotConfigured {
-        remote: String,
-        operation: String,
-    },
+    RemoteBranchExists { remote: String, branch: String },
+    RemoteBranchNotFound { remote: String, branch: String },
+    RemoteNotConfigured { remote: String, operation: String },
     CircularDependency(String),
-    BranchHasDependents {
-        branch: String,
-        dependent: String,
-    },
+    BranchHasDependents { branch: String, dependent: String },
     SharedConfigDrift,
     WorktreePathOccupied(String),
-    WorktreeRemovalRefused {
-        path: String,
-        reason: String,
-    },
-    WorktreeExists {
-        branch: String,
-        path: String,
-    },
-    BranchCheckedOutElsewhere {
-        branch: String,
-        path: String,
-    },
+    WorktreeRemovalRefused { path: String, reason: String },
+    WorktreeExists { branch: String, path: String },
+    BranchCheckedOutElsewhere { branch: String, path: String },
     WorktreeNotFound(String),
-    MainWorktree {
-        operation: String,
-        path: String,
-    },
-    WorktreeDirty {
-        branch: String,
-        path: String,
-        force_flag: String,
-    },
-    WorktreeOperationInProgress {
-        branch: String,
-        path: String,
-        operation: String,
-    },
-    RebaseWorktree {
-        branch: String,
-        path: String,
-    },
-    ChildBranchWorktree {
-        branch: String,
-        path: String,
-    },
+    MainWorktree { operation: String, path: String },
+    WorktreeDirty { branch: String, path: String, force_flag: String },
+    WorktreeOperationInProgress { branch: String, path: String, operation: String },
+    RebaseWorktree { branch: String, path: String },
+    ChildBranchWorktree { branch: String, path: String },
     SyncPreflight(Box<SyncPreflightError>),
+    MergeWouldConflict { source: String, target: String, strategy: String },
     UnresolvedConflicts,
     NoMergeInProgress,
     UpdateInProgress(String),
@@ -195,64 +142,61 @@ pub enum FlowError {
     NotRepository,
     RepositoryCreationDeclined,
     External(String),
-    Git {
-        operation: String,
-        detail: String,
-    },
+    Git { operation: String, detail: String },
 }
 
 impl FlowError {
     pub fn exit_code(&self) -> u8 {
         match self {
-            Self::InvalidInput(_) => 2,
-            Self::InvalidCommandArgument(_) => 1,
-            Self::BranchExists(_) => 4,
-            Self::RemoteBranchExists { .. } => 4,
-            Self::BranchNotFound(_) => 5,
+            Self::InvalidInput(_) | Self::TagEnabledNoName => 2,
+            Self::InvalidCommandArgument(_) | Self::NotInitialized => 1,
+            Self::BranchExists(_) | Self::RemoteBranchExists { .. } | Self::WorktreeExists { .. } => 4,
+            Self::BranchNotFound(_)
+            | Self::LocalBranchNotFound(_)
+            | Self::RemoteBranchNotFound { .. }
+            | Self::WorktreeNotFound(_) => 5,
             Self::NotBaseBranch(_)
             | Self::NoParentBranch(_)
             | Self::SelfParent(_)
-            | Self::NoUpstreamStrategy(_) => 6,
-            Self::NotFastForwardable { .. } => 6,
-            Self::TagEnabledNoName => 2,
-            Self::LocalBranchNotFound(_) => 5,
-            Self::RemoteBranchNotFound { .. } => 5,
-            Self::RemoteNotConfigured { .. } => 3,
-            Self::NotInitialized => 1,
-            Self::CircularDependency(_) => 6,
-            Self::BranchHasDependents { .. } => 6,
-            Self::SharedConfigDrift => 6,
-            Self::WorktreePathOccupied(_) => 6,
-            Self::WorktreeRemovalRefused { .. } => 6,
-            Self::WorktreeExists { .. } => 4,
-            Self::BranchCheckedOutElsewhere { .. }
+            | Self::NoUpstreamStrategy(_)
+            | Self::NotFastForwardable { .. }
+            | Self::CircularDependency(_)
+            | Self::BranchHasDependents { .. }
+            | Self::SharedConfigDrift
+            | Self::WorktreePathOccupied(_)
+            | Self::WorktreeRemovalRefused { .. }
+            | Self::BranchCheckedOutElsewhere { .. }
             | Self::MainWorktree { .. }
             | Self::WorktreeDirty { .. }
             | Self::WorktreeOperationInProgress { .. }
             | Self::RebaseWorktree { .. }
-            | Self::ChildBranchWorktree { .. } => 6,
-            Self::WorktreeNotFound(_) => 5,
+            | Self::ChildBranchWorktree { .. }
+            | Self::AlreadyInitialized
+            | Self::MissingUserIdentity => 6,
+            Self::RemoteNotConfigured { .. }
+            | Self::MergeWouldConflict { .. }
+            | Self::UnresolvedConflicts
+            | Self::NoMergeInProgress
+            | Self::UpdateInProgress(_)
+            | Self::NotRepository
+            | Self::RepositoryCreationDeclined
+            | Self::External(_)
+            | Self::Git { .. } => 3,
             Self::SyncPreflight(error) => error.exit_code(),
-            Self::UnresolvedConflicts | Self::NoMergeInProgress | Self::UpdateInProgress(_) => 3,
-            Self::AlreadyInitialized | Self::MissingUserIdentity => 6,
-            Self::NotRepository | Self::RepositoryCreationDeclined | Self::External(_) => 3,
-            Self::Git { .. } => 3,
         }
     }
 
     pub fn git(operation: impl Into<String>, detail: impl Into<String>) -> Self {
-        Self::Git {
-            operation: operation.into(),
-            detail: detail.into(),
-        }
+        Self::Git { operation: operation.into(), detail: detail.into() }
     }
 }
 
 impl fmt::Display for FlowError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::InvalidInput(message) => formatter.write_str(message),
-            Self::InvalidCommandArgument(message) => formatter.write_str(message),
+            Self::InvalidInput(message) | Self::InvalidCommandArgument(message) | Self::External(message) => {
+                formatter.write_str(message)
+            }
             Self::AlreadyInitialized => formatter.write_str(
                 "git-flow is already initialized in this repository. Use --force to reconfigure",
             ),
@@ -354,9 +298,24 @@ impl fmt::Display for FlowError {
                 "cannot finish: child base branch '{branch}' has its own worktree at {path}, which this finish cannot check out; remove or detach that worktree first ('git flow worktree remove {branch}')"
             ),
             Self::SyncPreflight(error) => write!(formatter, "{error}"),
-            Self::UnresolvedConflicts => {
-                formatter.write_str("there are still unresolved conflicts. Resolve them and try again")
+            Self::MergeWouldConflict {
+                source,
+                target,
+                strategy,
+            } => {
+                let action = match strategy.as_str() {
+                    "rebase" => format!("rebasing '{source}' onto '{target}'"),
+                    "squash" => format!("squashing '{source}' into '{target}'"),
+                    _ => format!("merging '{source}' into '{target}'"),
+                };
+                write!(
+                    formatter,
+                    "{action} would result in conflicts; resolve them first, or set '{ALLOW_UNSAFE_MERGE_KEY}=true' to allow unsafe merges"
+                )
             }
+            Self::UnresolvedConflicts => formatter.write_str(
+                "there are still unresolved conflicts. Resolve them and run the command again with --continue, or abort the operation with --abort",
+            ),
             Self::NoMergeInProgress => {
                 formatter.write_str("no merge in progress. Nothing to continue or abort")
             }
@@ -375,7 +334,6 @@ impl fmt::Display for FlowError {
             Self::RepositoryCreationDeclined => formatter.write_str(
                 "no git repository. Run 'git init' first, or re-run with --init",
             ),
-            Self::External(message) => formatter.write_str(message),
             Self::Git { operation, detail } => {
                 write!(formatter, "failed to {operation}: {detail}")
             }
@@ -389,4 +347,4 @@ impl From<SyncPreflightError> for FlowError {
     }
 }
 
-impl std::error::Error for FlowError {}
+impl error::Error for FlowError {}

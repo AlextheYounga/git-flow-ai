@@ -1,4 +1,5 @@
 use clap::{Arg, ArgMatches, Command};
+use std::env;
 
 use crate::{config::Config, errors::FlowError};
 
@@ -32,15 +33,11 @@ pub(super) fn run(matches: &ArgMatches) -> Result<(), FlowError> {
         Some(("topic", arguments)) => rename_topic(arguments),
         None => {
             let mut command = command();
-            command
-                .print_help()
-                .map_err(|error| FlowError::git("print config rename help", error.to_string()))?;
+            command.print_help().map_err(|error| FlowError::git("print config rename help", error.to_string()))?;
             println!();
             Ok(())
         }
-        Some((name, _)) => Err(FlowError::InvalidInput(format!(
-            "unregistered config rename type: {name}"
-        ))),
+        Some((name, _)) => Err(FlowError::InvalidInput(format!("unregistered config rename type: {name}"))),
     }
 }
 
@@ -48,44 +45,30 @@ fn rename_base(matches: &ArgMatches) -> Result<(), FlowError> {
     let old_name = value(matches, "old-name");
     let new_name = value(matches, "new-name");
     let shared = matches.get_flag("shared");
-    let directory = std::env::current_dir()
-        .map_err(|error| FlowError::git("determine current directory", error.to_string()))?;
+    let directory =
+        env::current_dir().map_err(|error| FlowError::git("determine current directory", error.to_string()))?;
     validate_branch_name(&directory, new_name)?;
     let (directory, repo, mut config) = load_config_for_edit(shared)?;
     let old_name = canonical_branch_name(&config, old_name)?;
-    let branch = config
-        .branches
-        .get(&old_name)
-        .expect("resolved branch is present in the configuration")
-        .clone();
+    let branch = config.branches.get(&old_name).ok_or_else(|| FlowError::BranchNotFound(old_name.clone()))?.clone();
     ensure_type(&branch.branch_type, "base")?;
     ensure_name_available(&config, &old_name, new_name)?;
 
-    if repo
-        .branch_exists(&old_name)
-        .map_err(|error| FlowError::git("check if Git branch exists", error))?
-    {
+    if repo.branch_exists(&old_name).map_err(|error| FlowError::git("check if Git branch exists", error))? {
         let case_only_rename = old_name != new_name && old_name.eq_ignore_ascii_case(new_name);
         let rename = repo.rename_branch(&old_name, new_name);
-        let rename = if rename.is_err() && case_only_rename {
-            repo.rename_branch_force(&old_name, new_name)
-        } else {
-            rename
-        };
-        rename.map_err(|error| {
-            FlowError::git(format!("rename branch '{old_name}' to '{new_name}'"), error)
-        })?;
+        let rename =
+            if rename.is_err() && case_only_rename { repo.rename_branch_force(&old_name, new_name) } else { rename };
+        rename.map_err(|error| FlowError::git(format!("rename branch '{old_name}' to '{new_name}'"), error))?;
         println!("✓ Renamed Git branch: {old_name} → {new_name}");
     }
 
-    remove_branch_section(&directory, &repo, &old_name, shared).map_err(|error| {
-        FlowError::git(format!("remove old branch config for '{old_name}'"), error)
-    })?;
+    remove_branch_section(&directory, &repo, &old_name, shared)
+        .map_err(|error| FlowError::git(format!("remove old branch config for '{old_name}'"), error))?;
     config.branches.remove(&old_name);
     config.branches.insert(new_name.to_owned(), branch);
     update_references(&mut config, &old_name, new_name);
-    persist_config(&directory, &repo, &config, shared)
-        .map_err(|error| FlowError::git("save configuration", error))?;
+    persist_config(&directory, &repo, &config, shared).map_err(|error| FlowError::git("save configuration", error))?;
     println!("✓ Renamed base branch: {old_name} → {new_name}");
     Ok(())
 }
@@ -94,38 +77,26 @@ fn rename_topic(matches: &ArgMatches) -> Result<(), FlowError> {
     let old_name = value(matches, "old-name");
     let new_name = value(matches, "new-name");
     let shared = matches.get_flag("shared");
-    let directory = std::env::current_dir()
-        .map_err(|error| FlowError::git("determine current directory", error.to_string()))?;
+    let directory =
+        env::current_dir().map_err(|error| FlowError::git("determine current directory", error.to_string()))?;
     validate_branch_name(&directory, new_name)?;
     let (directory, repo, mut config) = load_config_for_edit(shared)?;
     let old_name = canonical_branch_name(&config, old_name)?;
-    let branch = config
-        .branches
-        .get(&old_name)
-        .expect("resolved branch is present in the configuration")
-        .clone();
+    let branch = config.branches.get(&old_name).ok_or_else(|| FlowError::BranchNotFound(old_name.clone()))?.clone();
     ensure_type(&branch.branch_type, "topic")?;
     ensure_name_available(&config, &old_name, new_name)?;
 
-    remove_branch_section(&directory, &repo, &old_name, shared).map_err(|error| {
-        FlowError::git(format!("remove old branch config for '{old_name}'"), error)
-    })?;
+    remove_branch_section(&directory, &repo, &old_name, shared)
+        .map_err(|error| FlowError::git(format!("remove old branch config for '{old_name}'"), error))?;
     config.branches.remove(&old_name);
     config.branches.insert(new_name.to_owned(), branch);
-    persist_config(&directory, &repo, &config, shared)
-        .map_err(|error| FlowError::git("save configuration", error))?;
+    persist_config(&directory, &repo, &config, shared).map_err(|error| FlowError::git("save configuration", error))?;
     println!("✓ Renamed topic branch type: {old_name} → {new_name}");
     Ok(())
 }
 
 fn ensure_type(actual: &str, expected: &str) -> Result<(), FlowError> {
-    if actual == expected {
-        Ok(())
-    } else {
-        Err(FlowError::InvalidInput(format!(
-            "unknown branch type: {actual}"
-        )))
-    }
+    if actual == expected { Ok(()) } else { Err(FlowError::InvalidInput(format!("unknown branch type: {actual}"))) }
 }
 
 fn ensure_name_available(config: &Config, old_name: &str, new_name: &str) -> Result<(), FlowError> {

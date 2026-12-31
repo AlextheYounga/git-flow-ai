@@ -14,7 +14,8 @@ pub(super) struct InitOptions {
     main_branch: String,
     develop_branch: String,
     feature_prefix: String,
-    bugfix_prefix: String,
+    fix_prefix: String,
+    refactor_prefix: String,
     release_prefix: String,
     hotfix_prefix: String,
     support_prefix: String,
@@ -41,7 +42,8 @@ impl InitOptions {
             main_branch: text("main"),
             develop_branch: text("develop"),
             feature_prefix: text("feature"),
-            bugfix_prefix: text("bugfix"),
+            fix_prefix: text("fix"),
+            refactor_prefix: text("refactor"),
             release_prefix: text("release"),
             hotfix_prefix: text("hotfix"),
             support_prefix: text("support"),
@@ -60,7 +62,8 @@ impl InitOptions {
             &self.main_branch,
             &self.develop_branch,
             &self.feature_prefix,
-            &self.bugfix_prefix,
+            &self.fix_prefix,
+            &self.refactor_prefix,
             &self.release_prefix,
             &self.hotfix_prefix,
             &self.support_prefix,
@@ -79,7 +82,8 @@ impl InitOptions {
             main_branch: self.main_branch.clone(),
             develop_branch: self.develop_branch.clone(),
             feature_prefix: self.feature_prefix.clone(),
-            bugfix_prefix: self.bugfix_prefix.clone(),
+            fix_prefix: self.fix_prefix.clone(),
+            refactor_prefix: self.refactor_prefix.clone(),
             release_prefix: self.release_prefix.clone(),
             hotfix_prefix: self.hotfix_prefix.clone(),
             support_prefix: self.support_prefix.clone(),
@@ -89,16 +93,10 @@ impl InitOptions {
     }
 
     pub(super) fn selected_scope(&self, directory: &Path) -> Result<ConfigScope, FlowError> {
-        let selected = [
-            self.local,
-            self.global,
-            self.system,
-            !self.file.is_empty(),
-            self.shared,
-        ]
-        .into_iter()
-        .filter(|value| *value)
-        .count();
+        let selected = [self.local, self.global, self.system, !self.file.is_empty(), self.shared]
+            .into_iter()
+            .filter(|value| *value)
+            .count();
         if selected > 1 {
             return Err(FlowError::InvalidInput(
                 "cannot use multiple scope options together; specify only one of --shared, --local, --global, --system, or --file"
@@ -120,17 +118,10 @@ impl InitOptions {
         }
 
         let path = PathBuf::from(&self.file);
-        let path = if path.is_absolute() {
-            path
-        } else {
-            directory.join(path)
-        };
+        let path = if path.is_absolute() { path } else { directory.join(path) };
         let parent = path.parent().unwrap_or(directory);
         if !parent.is_dir() {
-            return Err(FlowError::External(format!(
-                "config file directory does not exist: {}",
-                parent.display()
-            )));
+            return Err(FlowError::External(format!("config file directory does not exist: {}", parent.display())));
         }
         Ok(ConfigScope::File(path))
     }
@@ -157,7 +148,7 @@ pub(super) fn command() -> Command {
              non-interactive run fails. The created repository's initial branch is the\n\
              resolved git-flow trunk.\n\n\
              Use --custom for interactive custom configuration.\n\
-             If git-flow-avh configuration exists, it will be imported.",
+             Unset branch settings use global git-flow configuration, then built-in defaults.",
         )
         .arg(
             Arg::new("force")
@@ -171,7 +162,7 @@ pub(super) fn command() -> Command {
                 .long("defaults")
                 .short('d')
                 .action(ArgAction::SetTrue)
-                .help("Use default branch naming conventions"),
+                .help("Use resolved defaults without prompting"),
         )
         .arg(
             Arg::new("no-create-branches")
@@ -213,11 +204,16 @@ pub(super) fn command() -> Command {
                 .help("Feature branch prefix"),
         )
         .arg(
-            Arg::new("bugfix")
-                .long("bugfix")
-                .short('b')
+            Arg::new("fix")
+                .long("fix")
                 .value_name("PREFIX")
-                .help("Bugfix branch prefix"),
+                .help("Fix branch prefix"),
+        )
+        .arg(
+            Arg::new("refactor")
+                .long("refactor")
+                .value_name("PREFIX")
+                .help("Refactor branch prefix"),
         )
         .arg(
             Arg::new("release")
