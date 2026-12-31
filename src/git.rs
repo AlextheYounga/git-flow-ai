@@ -6,6 +6,7 @@ use std::{
 
 mod merge;
 mod notes;
+mod release;
 pub(crate) mod sync;
 mod worktree;
 
