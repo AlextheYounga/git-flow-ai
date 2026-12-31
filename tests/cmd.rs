@@ -6,6 +6,8 @@ mod config;
 mod init;
 #[path = "cmd/list.rs"]
 mod list;
+#[path = "cmd/overview.rs"]
+mod overview;
 #[path = "cmd/publish.rs"]
 mod publish;
 #[path = "cmd/publish_push_option.rs"]
