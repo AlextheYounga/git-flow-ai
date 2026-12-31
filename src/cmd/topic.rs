@@ -8,7 +8,7 @@ use crate::{
     git::Repo,
 };
 
-use super::{checkout, publish, start, track};
+use super::{checkout, list, publish, start, track};
 
 pub(super) fn commands() -> Vec<Command> {
     let mut branch_types = BTreeSet::new();
@@ -48,6 +48,7 @@ fn branch_command(branch_type: String) -> Command {
         .subcommand(publish::command(&branch_type))
         .subcommand(track::command(&branch_type))
         .subcommand(checkout::command(&branch_type))
+        .subcommand(list::command(&branch_type))
 }
 
 pub(super) fn run(branch_type: &str, matches: &ArgMatches) -> Result<(), FlowError> {
@@ -56,6 +57,7 @@ pub(super) fn run(branch_type: &str, matches: &ArgMatches) -> Result<(), FlowErr
         Some(("publish", arguments)) => publish::run(branch_type, arguments),
         Some(("track", arguments)) => track::run(branch_type, arguments),
         Some(("checkout", arguments)) => checkout::run(branch_type, arguments),
+        Some(("list", arguments)) => list::run(branch_type, arguments),
         None => {
             let mut command = branch_command(branch_type.to_owned());
             command

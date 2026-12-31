@@ -4,6 +4,8 @@ mod checkout;
 mod config;
 #[path = "cmd/init.rs"]
 mod init;
+#[path = "cmd/list.rs"]
+mod list;
 #[path = "cmd/publish.rs"]
 mod publish;
 #[path = "cmd/publish_push_option.rs"]
