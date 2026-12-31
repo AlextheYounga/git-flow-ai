@@ -1,3 +1,5 @@
+use crate::config;
+use std::collections;
 use std::{
     collections::BTreeSet,
     io::{self, BufRead, Write},
@@ -11,31 +13,19 @@ use crate::{
     git::{self, ConfigScope, Repo},
 };
 
-pub(super) fn initialized_scope(
-    directory: &Path,
-    requested_scope: &ConfigScope,
-) -> Option<ConfigScope> {
-    let scopes = match requested_scope {
-        ConfigScope::Default => vec![ConfigScope::Local, ConfigScope::Global, ConfigScope::System],
-        scope => vec![scope.clone()],
+pub(super) fn initialized_scope(directory: &Path, requested_scope: &ConfigScope) -> Option<ConfigScope> {
+    let scope = match requested_scope {
+        ConfigScope::Default => ConfigScope::Local,
+        scope => scope.clone(),
     };
-    scopes.into_iter().find(|scope| {
-        git::read_config(directory, "gitflow.version", scope)
-            .is_ok_and(|value| value.is_some_and(|value| !value.is_empty()))
-    })
+    git::read_config(directory, "gitflow.version", &scope)
+        .is_ok_and(|value| value.is_some_and(|value| !value.is_empty()))
+        .then_some(scope)
 }
 
 pub(super) fn configured_message(scope: &ConfigScope, source_scope: &ConfigScope) -> String {
     match (scope, source_scope) {
-        (ConfigScope::Default, ConfigScope::Global) => {
-            "Git-flow is configured via global config. Use --local to create repo-specific config, or --force to reconfigure.".to_owned()
-        }
-        (ConfigScope::Default, ConfigScope::System) => {
-            "Git-flow is configured via system config. Use --local to create repo-specific config, or --force to reconfigure.".to_owned()
-        }
-        (ConfigScope::Default, ConfigScope::Local) => {
-            "Git-flow is already configured in this repository.".to_owned()
-        }
+        (ConfigScope::Default, ConfigScope::Local) => "Git-flow is already configured in this repository.".to_owned(),
         (ConfigScope::Local, _) => "Git-flow is already configured in local config.".to_owned(),
         (ConfigScope::Global, _) => "Git-flow is already configured in global config.".to_owned(),
         (ConfigScope::System, _) => "Git-flow is already configured in system config.".to_owned(),
@@ -55,12 +45,9 @@ pub(super) fn valid_branch_name(directory: &Path, branch: &str) -> bool {
 }
 
 pub(super) fn create_base_branches(repo: &Repo, config: &Config) -> Result<(), FlowError> {
-    let has_commits = repo
-        .has_commits()
-        .map_err(|error| FlowError::git("check if repository has commits", error))?;
+    let has_commits = repo.has_commits().map_err(|error| FlowError::git("check if repository has commits", error))?;
     let current_branch = if has_commits {
-        repo.current_branch()
-            .map_err(|error| FlowError::git("get current branch", error))?
+        repo.current_branch().map_err(|error| FlowError::git("get current branch", error))?
     } else {
         None
     };
@@ -68,9 +55,7 @@ pub(super) fn create_base_branches(repo: &Repo, config: &Config) -> Result<(), F
     let mut pending = Vec::new();
     for (name, branch) in &config.branches {
         if branch.branch_type == "base"
-            && !repo
-                .branch_exists(name)
-                .map_err(|error| FlowError::git("check whether branch exists", error))?
+            && !repo.branch_exists(name).map_err(|error| FlowError::git("check whether branch exists", error))?
         {
             pending.push((name.clone(), branch.parent.clone()));
         }
@@ -85,9 +70,7 @@ pub(super) fn create_base_branches(repo: &Repo, config: &Config) -> Result<(), F
                 continue;
             }
             let parent_ready = parent.is_empty()
-                || repo
-                    .branch_exists(parent)
-                    .map_err(|error| FlowError::git("check parent branch", error))?
+                || repo.branch_exists(parent).map_err(|error| FlowError::git("check parent branch", error))?
                 || added.contains(parent);
             if parent_ready {
                 ordered.push((name.clone(), parent.clone()));
@@ -106,13 +89,9 @@ pub(super) fn create_base_branches(repo: &Repo, config: &Config) -> Result<(), F
     }
 
     if let Some(current_branch) = current_branch {
-        let configured_base = config
-            .branches
-            .get(&current_branch)
-            .is_some_and(|branch| branch.branch_type == "base");
+        let configured_base = config.branches.get(&current_branch).is_some_and(|branch| branch.branch_type == "base");
         if !configured_base {
-            repo.checkout(&current_branch)
-                .map_err(|error| FlowError::git("checkout original branch", error))?;
+            repo.checkout(&current_branch).map_err(|error| FlowError::git("checkout original branch", error))?;
         }
     }
     Ok(())
@@ -120,17 +99,13 @@ pub(super) fn create_base_branches(repo: &Repo, config: &Config) -> Result<(), F
 
 fn prompt_line(reader: &mut impl BufRead, prompt: &str) -> Result<String, FlowError> {
     print!("{prompt}");
-    io::stdout()
-        .flush()
-        .map_err(|error| FlowError::git("write prompt", error.to_string()))?;
+    io::stdout().flush().map_err(|error| FlowError::git("write prompt", error.to_string()))?;
     read_line(reader)
 }
 
 pub(super) fn read_line(reader: &mut impl BufRead) -> Result<String, FlowError> {
     let mut line = String::new();
-    reader
-        .read_line(&mut line)
-        .map_err(|error| FlowError::git("read configuration input", error.to_string()))?;
+    reader.read_line(&mut line).map_err(|error| FlowError::git("read configuration input", error.to_string()))?;
     Ok(line.trim().to_owned())
 }
 
@@ -139,54 +114,71 @@ pub(super) fn confirm_create_repository(reader: &mut impl BufRead) -> Result<boo
     Ok(matches!(answer.to_lowercase().as_str(), "y" | "yes"))
 }
 
-pub(super) fn interactive_overrides(
-    reader: &mut impl BufRead,
-) -> Result<ConfigOverrides, FlowError> {
+pub(super) fn interactive_overrides(reader: &mut impl BufRead, config: &Config) -> Result<ConfigOverrides, FlowError> {
+    let main = config.trunk_branch().unwrap_or("main").to_owned();
+    let develop = development_branch_name(config);
+    let feature = branch_prefix(config, "feature", "feature/");
+    let fix = branch_prefix(config, "fix", "fix/");
+    let refactor = branch_prefix(config, "refactor", "refactor/");
+    let release = branch_prefix(config, "release", "release/");
+    let hotfix = branch_prefix(config, "hotfix", "hotfix/");
+    let support = branch_prefix(config, "support", "support/");
+    let tag = configured_tag_prefix(config);
+
     let mut overrides = ConfigOverrides::default();
     for (label, field) in [
-        (
-            "Branch name for production releases [main]: ",
-            &mut overrides.main_branch,
-        ),
-        (
-            "Branch name for development [develop]: ",
-            &mut overrides.develop_branch,
-        ),
-        (
-            "Feature branch prefix [feature/]: ",
-            &mut overrides.feature_prefix,
-        ),
-        (
-            "Bugfix branch prefix [bugfix/]: ",
-            &mut overrides.bugfix_prefix,
-        ),
-        (
-            "Release branch prefix [release/]: ",
-            &mut overrides.release_prefix,
-        ),
-        (
-            "Hotfix branch prefix [hotfix/]: ",
-            &mut overrides.hotfix_prefix,
-        ),
-        (
-            "Support branch prefix [support/]: ",
-            &mut overrides.support_prefix,
-        ),
-        ("Version tag prefix []: ", &mut overrides.tag_prefix),
+        (format!("Branch name for production releases [{main}]: "), &mut overrides.main_branch),
+        (format!("Branch name for development [{develop}]: "), &mut overrides.develop_branch),
+        (format!("Feature branch prefix [{feature}]: "), &mut overrides.feature_prefix),
+        (format!("Fix branch prefix [{fix}]: "), &mut overrides.fix_prefix),
+        (format!("Refactor branch prefix [{refactor}]: "), &mut overrides.refactor_prefix),
+        (format!("Release branch prefix [{release}]: "), &mut overrides.release_prefix),
+        (format!("Hotfix branch prefix [{hotfix}]: "), &mut overrides.hotfix_prefix),
+        (format!("Support branch prefix [{support}]: "), &mut overrides.support_prefix),
+        (format!("Version tag prefix [{tag}]: "), &mut overrides.tag_prefix),
     ] {
-        *field = prompt_line(reader, label)?;
+        *field = prompt_line(reader, &label)?;
     }
     Ok(overrides)
 }
 
+fn branch_prefix(config: &Config, name: &str, fallback: &str) -> String {
+    config
+        .resolve_branch_name(name)
+        .and_then(|canonical| config.branches.get(canonical))
+        .map_or_else(|| fallback.to_owned(), |branch| branch.prefix.clone())
+}
+
+fn development_branch_name(config: &Config) -> String {
+    if config.branches.contains_key("develop") {
+        return "develop".to_owned();
+    }
+    let trunk = config.trunk_branch();
+    config
+        .branches
+        .iter()
+        .find(|(name, branch)| {
+            branch.branch_type == "base" && Some(name.as_str()) != trunk && Some(branch.parent.as_str()) == trunk
+        })
+        .map_or_else(|| "develop".to_owned(), |(name, _)| name.clone())
+}
+
+fn configured_tag_prefix(config: &Config) -> String {
+    for name in ["release", "hotfix"] {
+        if let Some(branch) = config.resolve_branch_name(name).and_then(|canonical| config.branches.get(canonical))
+            && !branch.tag_prefix.is_empty()
+        {
+            return branch.tag_prefix.clone();
+        }
+    }
+    String::new()
+}
+
 pub(super) fn custom_configuration(reader: &mut impl BufRead) -> Config {
-    let trunk = prompt_line(
-        reader,
-        "? What's your trunk branch (holds production code)? [main] ",
-    )
-    .ok()
-    .filter(|value| !value.is_empty())
-    .unwrap_or_else(|| "main".to_owned());
+    let trunk = prompt_line(reader, "? What's your trunk branch (holds production code)? [main] ")
+        .ok()
+        .filter(|value| !value.is_empty())
+        .unwrap_or_else(|| "main".to_owned());
     println!("✓ Trunk branch: {trunk}\n");
     println!("Configuration commands:");
     println!("  git-flow config add base <name> [<parent>] [options...]");
@@ -200,7 +192,7 @@ pub(super) fn custom_configuration(reader: &mut impl BufRead) -> Config {
     println!("  git-flow config list");
     println!("\nUse these commands to configure your workflow after initialization.");
 
-    let mut branches = std::collections::BTreeMap::new();
+    let mut branches = collections::BTreeMap::new();
     branches.insert(
         trunk,
         BranchConfig {
@@ -214,13 +206,10 @@ pub(super) fn custom_configuration(reader: &mut impl BufRead) -> Config {
         version: "1.0".to_owned(),
         branches,
         remote: "origin".to_owned(),
-        command_config: Default::default(),
+        command_config: config::default_command_config(),
     }
 }
 
 pub(super) fn shared_config_path(directory: &Path, repo: Option<&Repo>) -> PathBuf {
-    repo.map_or_else(
-        || directory.join(".gitflow"),
-        |repo| repo.work_tree().join(".gitflow"),
-    )
+    repo.map_or_else(|| directory.join(".gitflow"), |repo| repo.work_tree().join(".gitflow"))
 }

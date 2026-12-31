@@ -4,19 +4,14 @@ use super::{
     integrate_support::{branch_tip, output_text, setup, tag_message},
     support::{branch_exists, git, git_flow},
 };
+use std::fs;
 
 // A failing pre-finish hook blocks integration and cleanup, leaving the topic
 // branch available for the user to fix the condition and retry.
 #[test]
 fn pre_finish_hook_can_block_branch_completion() {
     let directory = setup();
-    create_topic_commit(
-        directory.path(),
-        "feature",
-        "blocked-finish",
-        "finish.txt",
-        "finish content\n",
-    );
+    create_topic_commit(directory.path(), "feature", "blocked-finish", "finish.txt", "finish content\n");
     let parent_tip = branch_tip(directory.path(), "develop");
     install_hook(
         directory.path(),
@@ -24,16 +19,7 @@ fn pre_finish_hook_can_block_branch_completion() {
         "#!/bin/sh\nprintf 'finish policy blocked\\n' >&2\nexit 1\n",
     );
 
-    let finished = git_flow(
-        directory.path(),
-        &[
-            "feature",
-            "finish",
-            "blocked-finish",
-            "--notag",
-            "--no-fetch",
-        ],
-    );
+    let finished = git_flow(directory.path(), &["feature", "finish", "blocked-finish", "--notag", "--no-fetch"]);
     let output = output_text(&finished);
 
     assert!(!finished.status.success());
@@ -48,13 +34,7 @@ fn pre_finish_hook_can_block_branch_completion() {
 #[test]
 fn post_finish_hook_receives_context_after_successful_completion() {
     let directory = setup();
-    create_topic_commit(
-        directory.path(),
-        "feature",
-        "post-finish",
-        "post-finish.txt",
-        "finished content\n",
-    );
+    create_topic_commit(directory.path(), "feature", "post-finish", "post-finish.txt", "finished content\n");
     let marker = directory.path().join("finish-hook-context.txt");
     install_hook(
         directory.path(),
@@ -65,17 +45,11 @@ fn post_finish_hook_receives_context_after_successful_completion() {
         ),
     );
 
-    let finished = git_flow(
-        directory.path(),
-        &["feature", "finish", "post-finish", "--notag", "--no-fetch"],
-    );
+    let finished = git_flow(directory.path(), &["feature", "finish", "post-finish", "--notag", "--no-fetch"]);
     let output = output_text(&finished);
 
-    assert!(
-        finished.status.success(),
-        "finish failed after post-hook: {output}"
-    );
-    let context = std::fs::read_to_string(marker).expect("read finish hook context");
+    assert!(finished.status.success(), "finish failed after post-hook: {output}");
+    let context = fs::read_to_string(marker).expect("read finish hook context");
     for expected in [
         "BRANCH=feature/post-finish",
         "BRANCH_NAME=post-finish",
@@ -87,17 +61,10 @@ fn post_finish_hook_receives_context_after_successful_completion() {
         "ARG3=feature/post-finish",
         "ARG_COUNT=3",
     ] {
-        assert!(
-            context.contains(expected),
-            "missing {expected:?}: {context}"
-        );
+        assert!(context.contains(expected), "missing {expected:?}: {context}");
     }
     assert!(!branch_exists(directory.path(), "feature/post-finish"));
-    assert!(
-        git(directory.path(), &["show", "develop:post-finish.txt"])
-            .status
-            .success()
-    );
+    assert!(git(directory.path(), &["show", "develop:post-finish.txt"]).status.success());
 }
 
 // Release finish filters the tag message after resolving its version, so the
@@ -105,23 +72,14 @@ fn post_finish_hook_receives_context_after_successful_completion() {
 #[test]
 fn finish_tag_message_filter_changes_the_created_tag() {
     let directory = setup();
-    create_topic_commit(
-        directory.path(),
-        "release",
-        "3.0.0",
-        "release.txt",
-        "release content\n",
-    );
+    create_topic_commit(directory.path(), "release", "3.0.0", "release.txt", "release content\n");
     install_hook(
         directory.path(),
         "filter-flow-release-finish-tag-message",
         "#!/bin/sh\nprintf 'Custom Release: %s - Modified by filter\\n' \"$1\"\n",
     );
 
-    let finished = git_flow(
-        directory.path(),
-        &["release", "finish", "3.0.0", "--no-fetch"],
-    );
+    let finished = git_flow(directory.path(), &["release", "finish", "3.0.0", "--no-fetch"]);
     let output = output_text(&finished);
 
     assert!(finished.status.success(), "release finish failed: {output}");

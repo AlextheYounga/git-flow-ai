@@ -21,10 +21,7 @@ pub(crate) fn copy_shared_to_local(directory: &Path, shared_path: &Path) -> Resu
     sync_shared_to_local(directory, shared_path).map(|_| ())
 }
 
-pub(crate) fn sync_shared_to_local(
-    directory: &Path,
-    shared_path: &Path,
-) -> Result<SharedSyncResult, String> {
+pub(crate) fn sync_shared_to_local(directory: &Path, shared_path: &Path) -> Result<SharedSyncResult, String> {
     let shared_entries = read_shared_entries(directory, shared_path)?;
     let trust_hooks = trust_hooks(directory)?;
     let mut result = SharedSyncResult::default();
@@ -61,10 +58,7 @@ pub(crate) fn sync_shared_to_local(
     Ok(result)
 }
 
-pub(crate) fn shared_status(
-    directory: &Path,
-    shared_path: &Path,
-) -> Result<SharedConfigStatus, String> {
+pub(crate) fn shared_status(directory: &Path, shared_path: &Path) -> Result<SharedConfigStatus, String> {
     let shared_entries = read_shared_entries(directory, shared_path)?;
     let trust_hooks = trust_hooks(directory)?;
     let mut shared_values = BTreeMap::<String, Vec<String>>::new();
@@ -90,42 +84,19 @@ pub(crate) fn shared_status(
     }
 
     let keys: BTreeSet<_> = shared_values.keys().chain(local_values.keys()).collect();
-    let differing_keys: Vec<_> = keys
-        .into_iter()
-        .filter(|key| shared_values.get(*key) != local_values.get(*key))
-        .cloned()
-        .collect();
-    Ok(SharedConfigStatus {
-        in_sync: differing_keys.is_empty(),
-        differing_keys,
-        skipped_hook_key,
-    })
+    let differing_keys: Vec<_> =
+        keys.into_iter().filter(|key| shared_values.get(*key) != local_values.get(*key)).cloned().collect();
+    Ok(SharedConfigStatus { in_sync: differing_keys.is_empty(), differing_keys, skipped_hook_key })
 }
 
-fn read_shared_entries(
-    directory: &Path,
-    shared_path: &Path,
-) -> Result<Vec<(String, String)>, String> {
-    git::read_config_entries(
-        directory,
-        "^gitflow\\.",
-        &ConfigScope::File(shared_path.to_path_buf()),
-    )
-    .map_err(|error| {
-        format!(
-            "shared config file {} is invalid or unparsable: {error}",
-            shared_path.display()
-        )
-    })
+fn read_shared_entries(directory: &Path, shared_path: &Path) -> Result<Vec<(String, String)>, String> {
+    git::read_config_entries(directory, "^gitflow\\.", &ConfigScope::File(shared_path.to_path_buf()))
+        .map_err(|error| format!("shared config file {} is invalid or unparsable: {error}", shared_path.display()))
 }
 
 fn trust_hooks(directory: &Path) -> Result<bool, String> {
-    Ok(git::read_config(
-        directory,
-        "gitflow.shared.trustHooks",
-        &ConfigScope::Default,
-    )?
-    .is_some_and(|value| super::parse_bool(&value)))
+    Ok(git::read_config(directory, "gitflow.shared.trustHooks", &ConfigScope::Default)?
+        .is_some_and(|value| super::parse_bool(&value)))
 }
 
 fn is_shared_managed_key(key: &str) -> bool {

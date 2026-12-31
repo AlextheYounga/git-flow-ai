@@ -1,37 +1,30 @@
 use super::{
     integrate_support::{
-        assert_success, begin_conflicting_integrate, branch_tip, is_ancestor, merge_state_path,
-        output_text, setup, setup_parent_conflict, tag_exists,
+        assert_success, begin_conflicting_integrate, branch_tip, is_ancestor, merge_state_path, output_text, setup,
+        setup_parent_conflict, tag_exists,
     },
     support::{git, git_flow},
 };
+use std::fs;
+use std::path;
 
 // A merge conflict persists integration state until the staged resolution is
 // committed through --continue; the original tag choice and child update survive.
 #[test]
 fn continues_parent_merge_conflict() {
     let directory = setup_parent_conflict();
-    let conflicted =
-        begin_conflicting_integrate(directory.path(), &["integrate", "develop", "--tag", "v2"]);
+    let conflicted = begin_conflicting_integrate(directory.path(), &["integrate", "develop", "--tag", "v2"]);
     assert!(output_text(&conflicted).contains("conflict"));
     assert!(directory.path().join(".git/MERGE_HEAD").is_file());
     assert!(merge_state_path(directory.path()).is_file());
 
-    std::fs::write(
-        directory.path().join("conflict.txt"),
-        "resolved integration\n",
-    )
-    .expect("resolve parent merge conflict");
+    fs::write(directory.path().join("conflict.txt"), "resolved integration\n").expect("resolve parent merge conflict");
     git(directory.path(), &["add", "conflict.txt"]);
     let continued = git_flow(directory.path(), &["integrate", "--continue"]);
     assert_success(&continued, "continue parent merge");
     assert!(!directory.path().join(".git/MERGE_HEAD").exists());
     assert!(tag_exists(directory.path(), "v2"));
-    assert!(is_ancestor(
-        directory.path(),
-        &branch_tip(directory.path(), "main"),
-        "develop"
-    ));
+    assert!(is_ancestor(directory.path(), &branch_tip(directory.path(), "main"), "develop"));
     assert!(!merge_state_path(directory.path()).exists());
     assert_eq!(current_branch(directory.path()), "main");
 }
@@ -61,24 +54,18 @@ fn aborts_parent_merge_conflict() {
 fn continues_parent_rebase_conflict() {
     let directory = setup_parent_conflict();
     let original_source = branch_tip(directory.path(), "develop");
-    let conflicted =
-        begin_conflicting_integrate(directory.path(), &["integrate", "develop", "--rebase"]);
+    let conflicted = begin_conflicting_integrate(directory.path(), &["integrate", "develop", "--rebase"]);
     assert!(output_text(&conflicted).contains("conflict"));
     assert!(directory.path().join(".git/rebase-merge").exists());
     assert!(merge_state_path(directory.path()).is_file());
 
-    std::fs::write(directory.path().join("conflict.txt"), "resolved rebase\n")
-        .expect("resolve rebase conflict");
+    fs::write(directory.path().join("conflict.txt"), "resolved rebase\n").expect("resolve rebase conflict");
     git(directory.path(), &["add", "conflict.txt"]);
     let continued = git_flow(directory.path(), &["integrate", "--continue"]);
     assert_success(&continued, "continue parent rebase");
     assert!(!directory.path().join(".git/rebase-merge").exists());
     assert_ne!(branch_tip(directory.path(), "develop"), original_source);
-    assert!(is_ancestor(
-        directory.path(),
-        &branch_tip(directory.path(), "develop"),
-        "main"
-    ));
+    assert!(is_ancestor(directory.path(), &branch_tip(directory.path(), "develop"), "main"));
     assert!(!merge_state_path(directory.path()).exists());
     assert_eq!(current_branch(directory.path()), "main");
 }
@@ -113,23 +100,18 @@ fn continues_child_merge_conflict_without_reintegrating_parent() {
     let main_at_conflict = branch_tip(directory.path(), "main");
     let tag_at_conflict = branch_tip(directory.path(), "v2");
     let merge_count_at_conflict = super::integrate_support::merge_count(directory.path(), "main");
-    let state: serde_json::Value =
-        serde_json::from_slice(&std::fs::read(merge_state_path(directory.path())).unwrap())
-            .expect("parse integration state");
+    let state: serde_json::Value = serde_json::from_slice(&fs::read(merge_state_path(directory.path())).unwrap())
+        .expect("parse integration state");
     assert_eq!(state["currentStep"], "update_children");
     assert_eq!(state["currentChildBranch"], "staging");
 
-    std::fs::write(directory.path().join("conflict.txt"), "resolved child\n")
-        .expect("resolve child merge conflict");
+    fs::write(directory.path().join("conflict.txt"), "resolved child\n").expect("resolve child merge conflict");
     git(directory.path(), &["add", "conflict.txt"]);
     let continued = git_flow(directory.path(), &["integrate", "--continue"]);
     assert_success(&continued, "continue child merge");
     assert_eq!(branch_tip(directory.path(), "main"), main_at_conflict);
     assert_eq!(branch_tip(directory.path(), "v2"), tag_at_conflict);
-    assert_eq!(
-        super::integrate_support::merge_count(directory.path(), "main"),
-        merge_count_at_conflict
-    );
+    assert_eq!(super::integrate_support::merge_count(directory.path(), "main"), merge_count_at_conflict);
     assert!(is_ancestor(directory.path(), &main_at_conflict, "staging"));
     assert!(!merge_state_path(directory.path()).exists());
 }
@@ -143,8 +125,7 @@ fn aborts_child_rebase_conflict_with_parent_work_preserved() {
     create_child(directory.path(), "staging", "rebase", "staging content\n");
     commit_on_develop_conflict(directory.path());
     let early_before = branch_tip(directory.path(), "early");
-    let conflicted =
-        begin_conflicting_integrate(directory.path(), &["integrate", "develop", "--tag", "v2"]);
+    let conflicted = begin_conflicting_integrate(directory.path(), &["integrate", "develop", "--tag", "v2"]);
     assert!(output_text(&conflicted).contains("conflict"));
     assert!(directory.path().join(".git/rebase-merge").exists());
     let main_at_conflict = branch_tip(directory.path(), "main");
@@ -162,43 +143,24 @@ fn aborts_child_rebase_conflict_with_parent_work_preserved() {
     assert!(!merge_state_path(directory.path()).exists());
 }
 
-fn create_child(directory: &std::path::Path, name: &str, strategy: &str, contents: &str) {
+fn create_child(directory: &path::Path, name: &str, strategy: &str, contents: &str) {
     git(directory, &["checkout", "-b", name, "main"]);
-    for (key, value) in [
-        ("type", "base"),
-        ("parent", "main"),
-        ("autoUpdate", "true"),
-        ("downstreamStrategy", strategy),
-    ] {
-        git(
-            directory,
-            &["config", &format!("gitflow.branch.{name}.{key}"), value],
-        );
+    for (key, value) in [("type", "base"), ("parent", "main"), ("autoUpdate", "true"), ("downstreamStrategy", strategy)]
+    {
+        git(directory, &["config", &format!("gitflow.branch.{name}.{key}"), value]);
     }
     if name == "staging" {
         commit_on_staging_conflict(directory, contents);
     } else {
-        super::integrate_support::commit_on(
-            directory,
-            name,
-            "early.txt",
-            contents,
-            "child-only change",
-        );
+        super::integrate_support::commit_on(directory, name, "early.txt", contents, "child-only change");
     }
 }
 
-fn commit_on_staging_conflict(directory: &std::path::Path, contents: &str) {
-    super::integrate_support::commit_on(
-        directory,
-        "staging",
-        "conflict.txt",
-        contents,
-        "staging conflict change",
-    );
+fn commit_on_staging_conflict(directory: &path::Path, contents: &str) {
+    super::integrate_support::commit_on(directory, "staging", "conflict.txt", contents, "staging conflict change");
 }
 
-fn commit_on_develop_conflict(directory: &std::path::Path) {
+fn commit_on_develop_conflict(directory: &path::Path) {
     super::integrate_support::commit_on(
         directory,
         "develop",
@@ -208,8 +170,6 @@ fn commit_on_develop_conflict(directory: &std::path::Path) {
     );
 }
 
-fn current_branch(directory: &std::path::Path) -> String {
-    String::from_utf8_lossy(&git(directory, &["branch", "--show-current"]).stdout)
-        .trim()
-        .to_owned()
+fn current_branch(directory: &path::Path) -> String {
+    String::from_utf8_lossy(&git(directory, &["branch", "--show-current"]).stdout).trim().to_owned()
 }

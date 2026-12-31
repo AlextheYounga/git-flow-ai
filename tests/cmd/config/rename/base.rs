@@ -9,86 +9,34 @@ fn renames_base_and_rejects_missing_or_colliding_names() {
     let init = run_git_flow(directory.path(), &["init", "--defaults"]);
     assert!(init.status.success());
 
-    let renamed = run_git_flow(
-        directory.path(),
-        &["config", "rename", "base", "develop", "integration"],
-    );
-    assert!(
-        renamed.status.success(),
-        "base rename failed: {}",
-        String::from_utf8_lossy(&renamed.stderr)
-    );
+    let renamed = run_git_flow(directory.path(), &["config", "rename", "base", "develop", "integration"]);
+    assert!(renamed.status.success(), "base rename failed: {}", String::from_utf8_lossy(&renamed.stderr));
     assert_eq!(
         String::from_utf8_lossy(
-            &run_git(
-                directory.path(),
-                &[
-                    "config",
-                    "--local",
-                    "--get",
-                    "gitflow.branch.integration.type"
-                ]
-            )
-            .stdout
+            &run_git(directory.path(), &["config", "--local", "--get", "gitflow.branch.integration.type"]).stdout
         )
         .trim(),
         "base"
     );
     assert_eq!(
         String::from_utf8_lossy(
-            &run_git(
-                directory.path(),
-                &[
-                    "config",
-                    "--local",
-                    "--get",
-                    "gitflow.branch.feature.parent"
-                ]
-            )
-            .stdout
+            &run_git(directory.path(), &["config", "--local", "--get", "gitflow.branch.feature.parent"]).stdout
         )
         .trim(),
         "integration"
     );
     assert!(
-        git_output(
-            directory.path(),
-            &["show-ref", "--verify", "--quiet", "refs/heads/integration"]
-        )
-        .status
-        .success()
+        git_output(directory.path(), &["show-ref", "--verify", "--quiet", "refs/heads/integration"]).status.success()
     );
-    assert!(
-        !git_output(
-            directory.path(),
-            &["show-ref", "--verify", "--quiet", "refs/heads/develop"]
-        )
-        .status
-        .success()
-    );
+    assert!(!git_output(directory.path(), &["show-ref", "--verify", "--quiet", "refs/heads/develop"]).status.success());
 
-    let missing = run_git_flow(
-        directory.path(),
-        &["config", "rename", "base", "nonexistent", "newname"],
-    );
+    let missing = run_git_flow(directory.path(), &["config", "rename", "base", "nonexistent", "newname"]);
     assert_eq!(missing.status.code(), Some(5));
-    let collision = run_git_flow(
-        directory.path(),
-        &["config", "rename", "base", "integration", "main"],
-    );
+    let collision = run_git_flow(directory.path(), &["config", "rename", "base", "integration", "main"]);
     assert_eq!(collision.status.code(), Some(4));
     assert_eq!(
         String::from_utf8_lossy(
-            &run_git(
-                directory.path(),
-                &[
-                    "config",
-                    "--local",
-                    "--get",
-                    "gitflow.branch.integration.type"
-                ]
-            )
-            .stdout
+            &run_git(directory.path(), &["config", "--local", "--get", "gitflow.branch.integration.type"]).stdout
         )
         .trim(),
         "base"
@@ -105,79 +53,39 @@ fn resolves_base_source_canonically_and_updates_children() {
     assert!(init.status.success());
     let first = run_git_flow(directory.path(), &["config", "add", "base", "V9_Release"]);
     assert!(first.status.success());
-    let child = run_git_flow(
-        directory.path(),
-        &["config", "add", "base", "V10_Release", "V9_Release"],
-    );
+    let child = run_git_flow(directory.path(), &["config", "add", "base", "V10_Release", "V9_Release"]);
     assert!(child.status.success());
 
-    let renamed = run_git_flow(
-        directory.path(),
-        &["config", "rename", "base", "v9_release", "V9_Stable"],
-    );
+    let renamed = run_git_flow(directory.path(), &["config", "rename", "base", "v9_release", "V9_Stable"]);
     assert!(
         renamed.status.success(),
         "case-insensitive base rename failed: {}",
         String::from_utf8_lossy(&renamed.stderr)
     );
     assert!(
-        !git_output(
-            directory.path(),
-            &[
-                "config",
-                "--local",
-                "--get-regexp",
-                "^gitflow\\.branch\\.V9_Release\\."
-            ]
-        )
-        .status
-        .success()
+        !git_output(directory.path(), &["config", "--local", "--get-regexp", "^gitflow\\.branch\\.V9_Release\\."])
+            .status
+            .success()
     );
     assert_eq!(
         String::from_utf8_lossy(
-            &run_git(
-                directory.path(),
-                &[
-                    "config",
-                    "--local",
-                    "--get",
-                    "gitflow.branch.V9_Stable.type"
-                ]
-            )
-            .stdout
+            &run_git(directory.path(), &["config", "--local", "--get", "gitflow.branch.V9_Stable.type"]).stdout
         )
         .trim(),
         "base"
     );
     assert_eq!(
         String::from_utf8_lossy(
-            &run_git(
-                directory.path(),
-                &[
-                    "config",
-                    "--local",
-                    "--get",
-                    "gitflow.branch.V10_Release.parent"
-                ]
-            )
-            .stdout
+            &run_git(directory.path(), &["config", "--local", "--get", "gitflow.branch.V10_Release.parent"]).stdout
         )
         .trim(),
         "V9_Stable"
     );
     for (branch, exists) in [("V9_Stable", true), ("V9_Release", false)] {
         assert_eq!(
-            git_output(
-                directory.path(),
-                &[
-                    "show-ref",
-                    "--verify",
-                    "--quiet",
-                    &format!("refs/heads/{branch}")
-                ]
-            )
-            .status
-            .success(),
+            git_output(directory.path(), &["show-ref", "--verify", "--quiet", &format!("refs/heads/{branch}")])
+                .status
+                .success(),
             exists,
             "unexpected ref state for {branch}"
         );
@@ -197,55 +105,28 @@ fn rejects_base_rename_collision_without_changing_config_or_refs() {
         assert!(added.status.success());
     }
 
-    let collision = run_git_flow(
-        directory.path(),
-        &["config", "rename", "base", "Preprod", "v9_release"],
-    );
+    let collision = run_git_flow(directory.path(), &["config", "rename", "base", "Preprod", "v9_release"]);
     assert_eq!(collision.status.code(), Some(4));
     assert!(String::from_utf8_lossy(&collision.stderr).contains("V9_Release"));
     for branch in ["V9_Release", "Preprod"] {
         assert_eq!(
             String::from_utf8_lossy(
-                &run_git(
-                    directory.path(),
-                    &[
-                        "config",
-                        "--local",
-                        "--get",
-                        &format!("gitflow.branch.{branch}.type")
-                    ]
-                )
-                .stdout
+                &run_git(directory.path(), &["config", "--local", "--get", &format!("gitflow.branch.{branch}.type")])
+                    .stdout
             )
             .trim(),
             "base"
         );
         assert!(
-            git_output(
-                directory.path(),
-                &[
-                    "show-ref",
-                    "--verify",
-                    "--quiet",
-                    &format!("refs/heads/{branch}")
-                ]
-            )
-            .status
-            .success()
+            git_output(directory.path(), &["show-ref", "--verify", "--quiet", &format!("refs/heads/{branch}")])
+                .status
+                .success()
         );
     }
     assert!(
-        !git_output(
-            directory.path(),
-            &[
-                "config",
-                "--local",
-                "--get-regexp",
-                "^gitflow\\.branch\\.v9_release\\."
-            ]
-        )
-        .status
-        .success()
+        !git_output(directory.path(), &["config", "--local", "--get-regexp", "^gitflow\\.branch\\.v9_release\\."])
+            .status
+            .success()
     );
 }
 
@@ -260,50 +141,21 @@ fn allows_base_case_only_self_rename() {
     let added = run_git_flow(directory.path(), &["config", "add", "base", "V9_Release"]);
     assert!(added.status.success());
 
-    let renamed = run_git_flow(
-        directory.path(),
-        &["config", "rename", "base", "V9_Release", "v9_release"],
-    );
+    let renamed = run_git_flow(directory.path(), &["config", "rename", "base", "V9_Release", "v9_release"]);
+    assert!(renamed.status.success(), "case-only base rename failed: {}", String::from_utf8_lossy(&renamed.stderr));
     assert!(
-        renamed.status.success(),
-        "case-only base rename failed: {}",
-        String::from_utf8_lossy(&renamed.stderr)
-    );
-    assert!(
-        !git_output(
-            directory.path(),
-            &[
-                "config",
-                "--local",
-                "--get-regexp",
-                "^gitflow\\.branch\\.V9_Release\\."
-            ]
-        )
-        .status
-        .success()
+        !git_output(directory.path(), &["config", "--local", "--get-regexp", "^gitflow\\.branch\\.V9_Release\\."])
+            .status
+            .success()
     );
     assert_eq!(
         String::from_utf8_lossy(
-            &run_git(
-                directory.path(),
-                &[
-                    "config",
-                    "--local",
-                    "--get",
-                    "gitflow.branch.v9_release.type"
-                ]
-            )
-            .stdout
+            &run_git(directory.path(), &["config", "--local", "--get", "gitflow.branch.v9_release.type"]).stdout
         )
         .trim(),
         "base"
     );
     assert!(
-        git_output(
-            directory.path(),
-            &["show-ref", "--verify", "--quiet", "refs/heads/v9_release"]
-        )
-        .status
-        .success()
+        git_output(directory.path(), &["show-ref", "--verify", "--quiet", "refs/heads/v9_release"]).status.success()
     );
 }

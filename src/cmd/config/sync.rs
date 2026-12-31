@@ -19,9 +19,7 @@ pub(super) fn run() -> Result<(), FlowError> {
     let result = config::sync_shared_to_local(&directory, &shared_path)
         .map_err(|error| FlowError::git("sync shared configuration", error))?;
     for key in result.skipped_hook_keys {
-        eprintln!(
-            "Warning: skipped shared hook path {key:?}; set gitflow.shared.trustHooks=true to apply it."
-        );
+        eprintln!("Warning: skipped shared hook path {key:?}; set gitflow.shared.trustHooks=true to apply it.");
     }
     println!("Synced local git-flow configuration from .gitflow.");
     Ok(())

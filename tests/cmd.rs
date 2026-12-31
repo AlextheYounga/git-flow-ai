@@ -80,10 +80,20 @@ mod list_worktree_cli;
 mod list_worktree_markers;
 #[path = "cmd/list_worktrees.rs"]
 mod list_worktrees;
+#[path = "cmd/merge_safety.rs"]
+mod merge_safety;
+#[path = "cmd/notes_inspect.rs"]
+mod notes_inspect;
 #[path = "cmd/notes_lifecycle.rs"]
 mod notes_lifecycle;
+#[path = "cmd/notes_list.rs"]
+mod notes_list;
+#[path = "cmd/notes_remote.rs"]
+mod notes_remote;
 #[path = "cmd/notes_start.rs"]
 mod notes_start;
+#[path = "cmd/notes_support.rs"]
+mod notes_support;
 #[path = "cmd/notes_sync.rs"]
 mod notes_sync;
 #[path = "cmd/overview.rs"]
@@ -96,6 +106,8 @@ mod publish;
 mod publish_push_option;
 #[path = "cmd/recall.rs"]
 mod recall;
+#[path = "cmd/release_ship.rs"]
+mod release_ship;
 #[path = "cmd/remote_feature_support.rs"]
 mod remote_feature_support;
 #[path = "cmd/rename.rs"]
@@ -132,6 +144,8 @@ mod worktree_listing_failures;
 mod worktree_navigation;
 #[path = "cmd/worktree_prune.rs"]
 mod worktree_prune;
+#[path = "cmd/worktree_remove_all.rs"]
+mod worktree_remove_all;
 #[path = "cmd/worktree_shared_config.rs"]
 mod worktree_shared_config;
 #[path = "cmd/worktree_validation.rs"]

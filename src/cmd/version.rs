@@ -1,3 +1,4 @@
+use crate::version;
 use clap::Command;
 
 pub fn command() -> Command {
@@ -7,5 +8,5 @@ pub fn command() -> Command {
 }
 
 pub fn run() {
-    crate::version::print();
+    version::print();
 }

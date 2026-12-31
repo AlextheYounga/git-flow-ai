@@ -13,22 +13,13 @@ fn prints_version_outside_a_repository() {
         .output()
         .expect("run git-flow version");
 
-    assert!(
-        output.status.success(),
-        "version command failed: {}",
-        String::from_utf8_lossy(&output.stderr)
-    );
-    assert_eq!(
-        String::from_utf8_lossy(&output.stdout),
-        format!("{} (git-flow-next)\n", env!("CARGO_PKG_VERSION"))
-    );
+    assert!(output.status.success(), "version command failed: {}", String::from_utf8_lossy(&output.stderr));
+    assert_eq!(String::from_utf8_lossy(&output.stdout), format!("{} (git-flow-next)\n", env!("CARGO_PKG_VERSION")));
     let version = env!("CARGO_PKG_VERSION");
     let segments: Vec<_> = version.split('.').collect();
     assert!(
         segments.len() == 3
-            && segments
-                .iter()
-                .all(|segment| !segment.is_empty() && segment.bytes().all(|b| b.is_ascii_digit())),
+            && segments.iter().all(|segment| !segment.is_empty() && segment.bytes().all(|b| b.is_ascii_digit())),
         "expected a bare semantic version, got {version:?}"
     );
     assert!(output.stderr.is_empty());
@@ -46,11 +37,7 @@ fn prints_version_in_an_uninitialized_repository() {
         .current_dir(directory.path())
         .output()
         .expect("initialize temporary Git repository");
-    assert!(
-        init.status.success(),
-        "git init failed: {}",
-        String::from_utf8_lossy(&init.stderr)
-    );
+    assert!(init.status.success(), "git init failed: {}", String::from_utf8_lossy(&init.stderr));
 
     let output = Command::new(env!("CARGO_BIN_EXE_git-flow"))
         .arg("version")
@@ -58,14 +45,7 @@ fn prints_version_in_an_uninitialized_repository() {
         .output()
         .expect("run git-flow version");
 
-    assert!(
-        output.status.success(),
-        "version command failed: {}",
-        String::from_utf8_lossy(&output.stderr)
-    );
-    assert_eq!(
-        String::from_utf8_lossy(&output.stdout),
-        format!("{} (git-flow-next)\n", env!("CARGO_PKG_VERSION"))
-    );
+    assert!(output.status.success(), "version command failed: {}", String::from_utf8_lossy(&output.stderr));
+    assert_eq!(String::from_utf8_lossy(&output.stdout), format!("{} (git-flow-next)\n", env!("CARGO_PKG_VERSION")));
     assert!(output.stderr.is_empty());
 }

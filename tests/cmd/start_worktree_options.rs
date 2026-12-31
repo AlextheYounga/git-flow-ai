@@ -1,3 +1,4 @@
+use std::fs;
 use std::process::Command;
 
 use super::support::{git, git_flow, initialize, repository, repository_with_remote};
@@ -10,56 +11,23 @@ fn start_worktree_flags_use_the_last_ordered_intent() {
     initialize(directory.path());
     let worktree_root = tempfile::tempdir().expect("create worktree destination");
     let template = format!("{}/{{{{ branch }}}}", worktree_root.path().display());
-    git(
-        directory.path(),
-        &["config", "gitflow.worktreePath", &template],
-    );
+    git(directory.path(), &["config", "gitflow.worktreePath", &template]);
 
     let opted_out = git_flow(
         directory.path(),
-        &[
-            "feature",
-            "start",
-            "without-worktree",
-            "--worktree",
-            "--no-worktree",
-            "--no-fetch",
-            "--quiet",
-        ],
+        &["feature", "start", "without-worktree", "--worktree", "--no-worktree", "--no-fetch", "--quiet"],
     );
-    assert!(
-        opted_out.status.success(),
-        "start failed: {}",
-        String::from_utf8_lossy(&opted_out.stderr)
-    );
-    assert!(
-        !worktree_root
-            .path()
-            .join("feature/without-worktree")
-            .exists()
-    );
+    assert!(opted_out.status.success(), "start failed: {}", String::from_utf8_lossy(&opted_out.stderr));
+    assert!(!worktree_root.path().join("feature/without-worktree").exists());
 
     let opted_in = git_flow(
         directory.path(),
-        &[
-            "feature",
-            "start",
-            "with-worktree",
-            "--no-worktree",
-            "--worktree",
-            "--no-fetch",
-            "--quiet",
-        ],
+        &["feature", "start", "with-worktree", "--no-worktree", "--worktree", "--no-fetch", "--quiet"],
     );
-    assert!(
-        opted_in.status.success(),
-        "start failed: {}",
-        String::from_utf8_lossy(&opted_in.stderr)
-    );
+    assert!(opted_in.status.success(), "start failed: {}", String::from_utf8_lossy(&opted_in.stderr));
     assert!(worktree_root.path().join("feature/with-worktree").is_dir());
     assert_eq!(
-        String::from_utf8_lossy(&git(directory.path(), &["branch", "--show-current"]).stdout)
-            .trim(),
+        String::from_utf8_lossy(&git(directory.path(), &["branch", "--show-current"]).stdout).trim(),
         "feature/without-worktree"
     );
 }
@@ -72,35 +40,15 @@ fn no_worktree_flag_overrides_a_topic_type_default() {
     initialize(directory.path());
     let worktree_root = tempfile::tempdir().expect("create worktree destination");
     let template = format!("{}/{{{{ branch }}}}", worktree_root.path().display());
-    git(
-        directory.path(),
-        &["config", "gitflow.worktreePath", &template],
-    );
-    git(
-        directory.path(),
-        &["config", "gitflow.branch.feature.worktree", "true"],
-    );
+    git(directory.path(), &["config", "gitflow.worktreePath", &template]);
+    git(directory.path(), &["config", "gitflow.branch.feature.worktree", "true"]);
 
-    let started = git_flow(
-        directory.path(),
-        &[
-            "feature",
-            "start",
-            "ordinary",
-            "--no-worktree",
-            "--no-fetch",
-            "--quiet",
-        ],
-    );
-    assert!(
-        started.status.success(),
-        "start failed: {}",
-        String::from_utf8_lossy(&started.stderr)
-    );
+    let started =
+        git_flow(directory.path(), &["feature", "start", "ordinary", "--no-worktree", "--no-fetch", "--quiet"]);
+    assert!(started.status.success(), "start failed: {}", String::from_utf8_lossy(&started.stderr));
     assert!(!worktree_root.path().join("feature/ordinary").exists());
     assert_eq!(
-        String::from_utf8_lossy(&git(directory.path(), &["branch", "--show-current"]).stdout)
-            .trim(),
+        String::from_utf8_lossy(&git(directory.path(), &["branch", "--show-current"]).stdout).trim(),
         "feature/ordinary"
     );
 }
@@ -112,13 +60,10 @@ fn worktree_start_uses_its_explicit_base_without_moving_the_caller() {
     let directory = repository();
     initialize(directory.path());
     git(directory.path(), &["checkout", "main"]);
-    std::fs::write(directory.path().join("main-only.txt"), "main tip")
-        .expect("write main-only content");
+    fs::write(directory.path().join("main-only.txt"), "main tip").expect("write main-only content");
     git(directory.path(), &["add", "main-only.txt"]);
     git(directory.path(), &["commit", "-m", "Advance main"]);
-    let main_tip = String::from_utf8_lossy(&git(directory.path(), &["rev-parse", "main"]).stdout)
-        .trim()
-        .to_owned();
+    let main_tip = String::from_utf8_lossy(&git(directory.path(), &["rev-parse", "main"]).stdout).trim().to_owned();
     git(directory.path(), &["checkout", "develop"]);
     let worktree_root = tempfile::tempdir().expect("create worktree destination");
     let destination = worktree_root.path().join("feature/custom-base");
@@ -133,33 +78,19 @@ fn worktree_start_uses_its_explicit_base_without_moving_the_caller() {
             "--worktree-path",
             destination.to_str().expect("UTF-8 worktree path"),
             "--no-fetch",
+            "--no-note",
             "--quiet",
         ],
     );
-    assert!(
-        started.status.success(),
-        "start failed: {}",
-        String::from_utf8_lossy(&started.stderr)
-    );
+    assert!(started.status.success(), "start failed: {}", String::from_utf8_lossy(&started.stderr));
     assert_eq!(
-        String::from_utf8_lossy(
-            &git(directory.path(), &["rev-parse", "feature/custom-base"]).stdout
-        )
-        .trim(),
+        String::from_utf8_lossy(&git(directory.path(), &["rev-parse", "feature/custom-base"]).stdout).trim(),
         main_tip
     );
+    assert_eq!(String::from_utf8_lossy(&git(&destination, &["rev-parse", "HEAD"]).stdout).trim(), main_tip);
+    assert_eq!(String::from_utf8_lossy(&git(directory.path(), &["branch", "--show-current"]).stdout).trim(), "develop");
     assert_eq!(
-        String::from_utf8_lossy(&git(&destination, &["rev-parse", "HEAD"]).stdout).trim(),
-        main_tip
-    );
-    assert_eq!(
-        String::from_utf8_lossy(&git(directory.path(), &["branch", "--show-current"]).stdout)
-            .trim(),
-        "develop"
-    );
-    assert_eq!(
-        super::support::config_value(directory.path(), "gitflow.branch.feature/custom-base.base")
-            .as_deref(),
+        super::support::config_value(directory.path(), "gitflow.branch.feature/custom-base.base").as_deref(),
         Some("main")
     );
 }
@@ -172,55 +103,26 @@ fn worktree_start_from_a_linked_checkout_uses_the_main_repository_template() {
     initialize(directory.path());
     let worktree_root = tempfile::tempdir().expect("create worktree destination");
     let template = format!("{}/{{{{ branch }}}}", worktree_root.path().display());
-    git(
-        directory.path(),
-        &["config", "gitflow.worktreePath", &template],
-    );
+    git(directory.path(), &["config", "gitflow.worktreePath", &template]);
     git(directory.path(), &["branch", "runner", "develop"]);
     let runner_path = worktree_root.path().join("runner");
-    git(
-        directory.path(),
-        &[
-            "worktree",
-            "add",
-            runner_path.to_str().expect("UTF-8 runner path"),
-            "runner",
-        ],
-    );
+    git(directory.path(), &["worktree", "add", runner_path.to_str().expect("UTF-8 runner path"), "runner"]);
 
     let started = Command::new(env!("CARGO_BIN_EXE_git-flow"))
-        .args([
-            "feature",
-            "start",
-            "from-linked",
-            "--worktree",
-            "--no-fetch",
-            "--quiet",
-        ])
+        .args(["feature", "start", "from-linked", "--worktree", "--no-fetch", "--quiet"])
         .current_dir(&runner_path)
         .output()
         .expect("start a topic from a linked checkout");
-    assert!(
-        started.status.success(),
-        "start failed: {}",
-        String::from_utf8_lossy(&started.stderr)
-    );
+    assert!(started.status.success(), "start failed: {}", String::from_utf8_lossy(&started.stderr));
     let destination = worktree_root.path().join("feature/from-linked");
     assert!(destination.join(".git").exists());
-    assert_eq!(
-        String::from_utf8_lossy(&git(&runner_path, &["branch", "--show-current"]).stdout).trim(),
-        "runner"
-    );
+    assert_eq!(String::from_utf8_lossy(&git(&runner_path, &["branch", "--show-current"]).stdout).trim(), "runner");
     assert_eq!(
         String::from_utf8_lossy(&git(&destination, &["branch", "--show-current"]).stdout).trim(),
         "feature/from-linked"
     );
     assert_eq!(
-        super::support::config_value(
-            directory.path(),
-            "gitflow.worktree.feature/from-linked.managed"
-        )
-        .as_deref(),
+        super::support::config_value(directory.path(), "gitflow.worktree.feature/from-linked.managed").as_deref(),
         Some("true")
     );
 }
@@ -233,39 +135,18 @@ fn worktree_type_default_creates_a_managed_checkout() {
     initialize(directory.path());
     let worktree_root = tempfile::tempdir().expect("create worktree destination");
     let template = format!("{}/{{{{ branch }}}}", worktree_root.path().display());
-    git(
-        directory.path(),
-        &["config", "gitflow.worktreePath", &template],
-    );
-    git(
-        directory.path(),
-        &["config", "gitflow.branch.feature.worktree", "true"],
-    );
+    git(directory.path(), &["config", "gitflow.worktreePath", &template]);
+    git(directory.path(), &["config", "gitflow.branch.feature.worktree", "true"]);
 
-    let started = git_flow(
-        directory.path(),
-        &["feature", "start", "defaulted", "--no-fetch", "--quiet"],
-    );
-    assert!(
-        started.status.success(),
-        "start failed: {}",
-        String::from_utf8_lossy(&started.stderr)
-    );
+    let started = git_flow(directory.path(), &["feature", "start", "defaulted", "--no-fetch", "--quiet"]);
+    assert!(started.status.success(), "start failed: {}", String::from_utf8_lossy(&started.stderr));
     let destination = worktree_root.path().join("feature/defaulted");
     assert!(destination.join(".git").exists());
     assert_eq!(
-        super::support::config_value(
-            directory.path(),
-            "gitflow.worktree.feature/defaulted.managed"
-        )
-        .as_deref(),
+        super::support::config_value(directory.path(), "gitflow.worktree.feature/defaulted.managed").as_deref(),
         Some("true")
     );
-    assert_eq!(
-        String::from_utf8_lossy(&git(directory.path(), &["branch", "--show-current"]).stdout)
-            .trim(),
-        "develop"
-    );
+    assert_eq!(String::from_utf8_lossy(&git(directory.path(), &["branch", "--show-current"]).stdout).trim(), "develop");
 }
 
 // Fetch flags retain their existing precedence when worktree creation is
@@ -287,11 +168,7 @@ fn worktree_start_preserves_fetch_flag_behavior() {
             "--quiet",
         ],
     );
-    assert!(
-        no_fetch.status.success(),
-        "no-fetch start failed: {}",
-        String::from_utf8_lossy(&no_fetch.stderr)
-    );
+    assert!(no_fetch.status.success(), "no-fetch start failed: {}", String::from_utf8_lossy(&no_fetch.stderr));
     assert!(!String::from_utf8_lossy(&no_fetch.stdout).contains("Fetching from"));
     assert!(no_fetch_path.join(".git").exists());
 
@@ -308,11 +185,7 @@ fn worktree_start_preserves_fetch_flag_behavior() {
             "--quiet",
         ],
     );
-    assert!(
-        fetch.status.success(),
-        "fetch start failed: {}",
-        String::from_utf8_lossy(&fetch.stderr)
-    );
+    assert!(fetch.status.success(), "fetch start failed: {}", String::from_utf8_lossy(&fetch.stderr));
     assert!(String::from_utf8_lossy(&fetch.stdout).contains("Fetching from"));
     assert!(fetch_path.join(".git").exists());
 }

@@ -35,19 +35,11 @@ pub(crate) struct CommitInfo {
 }
 
 fn prompts_enabled(repo: &Repo) -> bool {
-    let default = git::read_config(repo.work_tree(), CONFIG_KEY, &ConfigScope::Default)
-        .ok()
-        .flatten();
+    let default = git::read_config(repo.work_tree(), CONFIG_KEY, &ConfigScope::Default).ok().flatten();
     let configured = default.or_else(|| {
         let shared_path = repo.work_tree().join(".gitflow");
         if shared_path.is_file() {
-            git::read_config(
-                repo.work_tree(),
-                CONFIG_KEY,
-                &ConfigScope::File(shared_path),
-            )
-            .ok()
-            .flatten()
+            git::read_config(repo.work_tree(), CONFIG_KEY, &ConfigScope::File(shared_path)).ok().flatten()
         } else {
             None
         }
@@ -83,8 +75,7 @@ fn parse_records(text: &str) -> Vec<PromptRecord> {
 fn encode_records(records: &[PromptRecord]) -> Result<String, String> {
     let mut encoded = String::new();
     for record in records {
-        let line = serde_json::to_string(record)
-            .map_err(|error| format!("could not encode prompt record: {error}"))?;
+        let line = serde_json::to_string(record).map_err(|error| format!("could not encode prompt record: {error}"))?;
         encoded.push_str(&line);
         encoded.push('\n');
     }
@@ -94,22 +85,16 @@ fn encode_records(records: &[PromptRecord]) -> Result<String, String> {
 fn merge_records(existing: &[PromptRecord], incoming: &[PromptRecord]) -> Vec<PromptRecord> {
     let mut merged = BTreeMap::new();
     for record in existing.iter().chain(incoming) {
-        merged
-            .entry(record.message_id.clone())
-            .or_insert_with(|| record.clone());
+        merged.entry(record.message_id.clone()).or_insert_with(|| record.clone());
     }
     let mut records: Vec<_> = merged.into_values().collect();
-    records.sort_by(|left, right| {
-        left.time
-            .cmp(&right.time)
-            .then_with(|| left.message_id.cmp(&right.message_id))
-    });
+    records.sort_by(|left, right| left.time.cmp(&right.time).then_with(|| left.message_id.cmp(&right.message_id)));
     records
 }
 
 fn read_records(repo: &Repo, commit: &str) -> Result<Vec<PromptRecord>, String> {
     let text = repo.read_note(PROMPT_NOTES_REF, commit)?;
-    Ok(text.as_deref().map(parse_records).unwrap_or_default())
+    Ok(text.as_deref().map_or_default(parse_records))
 }
 
 fn persist_records(repo: &Repo, commit: &str, incoming: &[PromptRecord]) -> Result<bool, String> {
@@ -117,10 +102,7 @@ fn persist_records(repo: &Repo, commit: &str, incoming: &[PromptRecord]) -> Resu
         return Ok(false);
     }
     let existing_text = repo.read_note(PROMPT_NOTES_REF, commit)?;
-    let existing = existing_text
-        .as_deref()
-        .map(parse_records)
-        .unwrap_or_default();
+    let existing = existing_text.as_deref().map_or_default(parse_records);
     let merged = merge_records(&existing, incoming);
     let encoded = encode_records(&merged)?;
     if existing_text.as_deref() == Some(encoded.as_str()) {
@@ -131,19 +113,9 @@ fn persist_records(repo: &Repo, commit: &str, incoming: &[PromptRecord]) -> Resu
 }
 
 fn list_commits(repo: &Repo, range: &str) -> Result<Vec<CommitInfo>, String> {
-    let output = repo.output([
-        "log",
-        "--reverse",
-        "--topo-order",
-        "--format=%H%x00%h%x00%ct%x00%s",
-        range,
-        "--",
-    ])?;
+    let output = repo.output(["log", "--reverse", "--topo-order", "--format=%H%x00%h%x00%ct%x00%s", range, "--"])?;
     if !output.status.success() {
-        return Err(format!(
-            "list commits in {range}: {}",
-            String::from_utf8_lossy(&output.stderr).trim()
-        ));
+        return Err(format!("list commits in {range}: {}", String::from_utf8_lossy(&output.stderr).trim()));
     }
     Ok(String::from_utf8_lossy(&output.stdout)
         .lines()
@@ -153,12 +125,7 @@ fn list_commits(repo: &Repo, range: &str) -> Result<Vec<CommitInfo>, String> {
             let short_id = fields.next()?;
             let time = fields.next()?.parse::<i64>().ok()?;
             let subject = fields.next().unwrap_or_default();
-            Some(CommitInfo {
-                id: id.to_owned(),
-                short_id: short_id.to_owned(),
-                time,
-                subject: subject.to_owned(),
-            })
+            Some(CommitInfo { id: id.to_owned(), short_id: short_id.to_owned(), time, subject: subject.to_owned() })
         })
         .collect())
 }
@@ -174,10 +141,8 @@ pub(crate) fn capture_branch(repo: &Repo, parent: &str, branch: &str) -> Vec<Str
     let Ok(commits) = list_commits(repo, &range) else {
         return Vec::new();
     };
-    let commits: Vec<CommitInfo> = commits
-        .into_iter()
-        .filter(|commit| !is_note_anchor_subject(&commit.subject))
-        .collect();
+    let commits: Vec<CommitInfo> =
+        commits.into_iter().filter(|commit| !is_note_anchor_subject(&commit.subject)).collect();
     capture_commits(repo, &commits).unwrap_or_default()
 }
 
@@ -206,20 +171,13 @@ fn capture_commits(repo: &Repo, commits: &[CommitInfo]) -> Result<Vec<String>, S
             }
         }
     }
-    Ok(commits
-        .iter()
-        .filter(|commit| present.contains(&commit.id))
-        .map(|commit| commit.id.clone())
-        .collect())
+    Ok(commits.iter().filter(|commit| present.contains(&commit.id)).map(|commit| commit.id.clone()).collect())
 }
 
 /// Read existing prompt records for the given commits, deriving and persisting
 /// missing ones from OpenCode when prompt recording is enabled. Never fails a
 /// caller because OpenCode or the notes ref is unavailable.
-pub(crate) fn prompts_for_commits(
-    repo: &Repo,
-    commits: &[CommitInfo],
-) -> BTreeMap<String, Vec<PromptRecord>> {
+pub(crate) fn prompts_for_commits(repo: &Repo, commits: &[CommitInfo]) -> BTreeMap<String, Vec<PromptRecord>> {
     let mut result = BTreeMap::new();
     let mut missing = Vec::new();
     for commit in commits {
@@ -251,11 +209,7 @@ pub(crate) fn prompts_for_commits(
 
 /// Copy the union of prompt records from `sources` onto `destination`,
 /// deduplicating by message id.
-pub(crate) fn consolidate_onto(
-    repo: &Repo,
-    destination: &str,
-    sources: &[String],
-) -> Result<bool, String> {
+pub(crate) fn consolidate_onto(repo: &Repo, destination: &str, sources: &[String]) -> Result<bool, String> {
     let mut incoming = Vec::new();
     for source in sources {
         if source == destination {
@@ -276,12 +230,7 @@ struct CapturedCommit {
 /// Commits are matched by patch id first; commits whose content changed while
 /// resolving rebase conflicts fall back to matching by subject. Returns the
 /// number of rebased commits that received prompts.
-pub(crate) fn map_rebased(
-    repo: &Repo,
-    old_commits: &[String],
-    parent: &str,
-    branch: &str,
-) -> Result<usize, String> {
+pub(crate) fn map_rebased(repo: &Repo, old_commits: &[String], parent: &str, branch: &str) -> Result<usize, String> {
     if old_commits.is_empty() {
         return Ok(0);
     }
@@ -308,9 +257,7 @@ pub(crate) fn map_rebased(
     for new_commit in new_commits {
         let new_patch_id = patch_id(repo, &new_commit.id).ok().flatten();
         let position = new_patch_id.as_deref().and_then(|new_patch_id| {
-            remaining_old
-                .iter()
-                .position(|old| old.patch_id.as_deref() == Some(new_patch_id))
+            remaining_old.iter().position(|old| old.patch_id.as_deref() == Some(new_patch_id))
         });
         match position {
             Some(position) => {
@@ -326,9 +273,7 @@ pub(crate) fn map_rebased(
         if new_commit.subject.is_empty() {
             continue;
         }
-        let position = remaining_old
-            .iter()
-            .position(|old| old.subject == new_commit.subject);
+        let position = remaining_old.iter().position(|old| old.subject == new_commit.subject);
         if let Some(position) = position {
             let old = remaining_old.remove(position);
             persist_records(repo, &new_commit.id, &old.records)?;
@@ -342,27 +287,20 @@ fn commit_subject(repo: &Repo, commit: &str) -> String {
     repo.output(["show", "-s", "--format=%s", commit])
         .ok()
         .filter(|output| output.status.success())
-        .map(|output| String::from_utf8_lossy(&output.stdout).trim().to_owned())
-        .unwrap_or_default()
+        .map_or_default(|output| String::from_utf8_lossy(&output.stdout).trim().to_owned())
 }
 
 fn patch_id(repo: &Repo, commit: &str) -> Result<Option<String>, String> {
     let diff = repo.output(["diff-tree", "--root", "-p", "--no-color", commit])?;
     if !diff.status.success() {
-        return Err(format!(
-            "read diff for {commit}: {}",
-            String::from_utf8_lossy(&diff.stderr).trim()
-        ));
+        return Err(format!("read diff for {commit}: {}", String::from_utf8_lossy(&diff.stderr).trim()));
     }
     if diff.stdout.is_empty() {
         return Ok(None);
     }
     let output = repo.output_with_input(["patch-id", "--stable"], &diff.stdout)?;
     if !output.status.success() {
-        return Err(format!(
-            "compute patch id for {commit}: {}",
-            String::from_utf8_lossy(&output.stderr).trim()
-        ));
+        return Err(format!("compute patch id for {commit}: {}", String::from_utf8_lossy(&output.stderr).trim()));
     }
     let text = String::from_utf8_lossy(&output.stdout);
     let first = text.split_whitespace().next().unwrap_or_default();

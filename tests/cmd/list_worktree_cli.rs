@@ -6,32 +6,20 @@ use super::support::{git, git_flow, initialize, repository};
 fn worktree_column_is_opt_in_and_dashes_without_linked_checkouts() {
     let directory = repository();
     initialize(directory.path());
-    let started = git_flow(
-        directory.path(),
-        &["feature", "start", "in-main", "--no-fetch"],
-    );
+    let started = git_flow(directory.path(), &["feature", "start", "in-main", "--no-fetch"]);
     assert!(started.status.success());
-    git(
-        directory.path(),
-        &["branch", "feature/no-worktree", "develop"],
-    );
+    git(directory.path(), &["branch", "feature/no-worktree", "develop"]);
 
     let plain = git_flow(directory.path(), &["feature", "list"]);
     assert!(plain.status.success());
-    assert_eq!(
-        String::from_utf8_lossy(&plain.stdout),
-        "Feature branches:\n  in-main\n  no-worktree\n"
-    );
+    assert_eq!(String::from_utf8_lossy(&plain.stdout), "Feature branches:\n  in-main\n  no-worktree\n");
 
     let with_worktrees = git_flow(directory.path(), &["feature", "list", "--worktrees"]);
     assert!(with_worktrees.status.success());
     let output = String::from_utf8_lossy(&with_worktrees.stdout);
     assert!(output.contains("Feature branches:\n"));
     for name in ["in-main", "no-worktree"] {
-        let row = output
-            .lines()
-            .find(|line| line.contains(name))
-            .expect("branch row");
+        let row = output.lines().find(|line| line.contains(name)).expect("branch row");
         assert!(row.trim_end().ends_with('-'), "{row}");
     }
 }
@@ -64,10 +52,7 @@ fn worktree_column_keeps_the_empty_topic_result() {
 
     let listing = git_flow(directory.path(), &["feature", "list", "--worktrees"]);
     assert!(listing.status.success());
-    assert_eq!(
-        String::from_utf8_lossy(&listing.stdout),
-        "No feature branches found\n"
-    );
+    assert_eq!(String::from_utf8_lossy(&listing.stdout), "No feature branches found\n");
 }
 
 // The generic topic command registration exposes --worktrees to custom topic
@@ -76,22 +61,8 @@ fn worktree_column_keeps_the_empty_topic_result() {
 fn custom_topic_types_can_list_their_worktree_paths() {
     let directory = repository();
     initialize(directory.path());
-    let configured = git_flow(
-        directory.path(),
-        &[
-            "config",
-            "add",
-            "topic",
-            "spike",
-            "develop",
-            "--prefix=spike/",
-        ],
-    );
-    assert!(
-        configured.status.success(),
-        "topic configuration failed: {}",
-        String::from_utf8_lossy(&configured.stderr)
-    );
+    let configured = git_flow(directory.path(), &["config", "add", "topic", "spike", "develop", "--prefix=spike/"]);
+    assert!(configured.status.success(), "topic configuration failed: {}", String::from_utf8_lossy(&configured.stderr));
     git(directory.path(), &["branch", "spike/example", "develop"]);
     let destination = directory.path().join("worktrees/spike-example");
     let added = git_flow(
@@ -109,16 +80,9 @@ fn custom_topic_types_can_list_their_worktree_paths() {
     assert!(added.status.success());
 
     let listing = git_flow(directory.path(), &["spike", "list", "--worktrees"]);
-    assert!(
-        listing.status.success(),
-        "custom topic list failed: {}",
-        String::from_utf8_lossy(&listing.stderr)
-    );
+    assert!(listing.status.success(), "custom topic list failed: {}", String::from_utf8_lossy(&listing.stderr));
     let output = String::from_utf8_lossy(&listing.stdout);
-    let row = output
-        .lines()
-        .find(|line| line.contains("example"))
-        .expect("custom topic branch row");
+    let row = output.lines().find(|line| line.contains("example")).expect("custom topic branch row");
     assert!(row.contains("worktrees/spike-example"), "{row}");
     assert!(!row.contains("(unmanaged)"), "{row}");
 }

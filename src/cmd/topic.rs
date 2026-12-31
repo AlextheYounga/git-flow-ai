@@ -1,4 +1,5 @@
 use std::collections::BTreeSet;
+use std::env;
 use std::io::{self, Write};
 
 use clap::{ArgMatches, Command};
@@ -9,11 +10,11 @@ use crate::{
     git::Repo,
 };
 
-use super::{checkout, delete, finish, list, publish, rename, start, track, update};
+use super::{checkout, delete, finish, list, publish, release, rename, start, track, update};
 
 pub(super) fn commands() -> Vec<Command> {
     let mut branch_types = BTreeSet::new();
-    if let Ok(directory) = std::env::current_dir()
+    if let Ok(directory) = env::current_dir()
         && let Ok(repo) = Repo::open(&directory)
     {
         let config = config::load_config(&directory).unwrap_or_else(|_| config::default_config());
@@ -30,22 +31,14 @@ pub(super) fn commands() -> Vec<Command> {
         branch_types = topic_types(&config::default_config());
     }
 
-    branch_types.into_iter().map(branch_command).collect()
+    branch_types.into_iter().map(|branch_type| branch_command(&branch_type)).collect()
 }
 
 fn topic_types(config: &Config) -> BTreeSet<String> {
-    config
-        .branches
-        .iter()
-        .filter(|(_, branch)| branch.branch_type == "topic")
-        .map(|(name, _)| name.clone())
-        .collect()
+    config.branches.iter().filter(|(_, branch)| branch.branch_type == "topic").map(|(name, _)| name.clone()).collect()
 }
 
-pub(super) fn detect_current_branch_type(
-    repo: &Repo,
-    config: &Config,
-) -> Result<String, FlowError> {
+pub(super) fn detect_current_branch_type(repo: &Repo, config: &Config) -> Result<String, FlowError> {
     let current = repo
         .current_branch()
         .map_err(|error| FlowError::git("get current branch", error))?
@@ -59,10 +52,7 @@ pub(super) fn detect_current_branch_type(
     }
 }
 
-pub(super) fn current_branch_type(
-    current: &str,
-    config: &Config,
-) -> Result<Option<String>, FlowError> {
+pub(super) fn current_branch_type(current: &str, config: &Config) -> Result<Option<String>, FlowError> {
     let matches = config
         .branches
         .iter()
@@ -74,14 +64,9 @@ pub(super) fn current_branch_type(
         [branch_type] => Ok(Some(branch_type.clone())),
         [] => Ok(None),
         _ => {
-            println!(
-                "Ambiguous branch '{current}' matches multiple types: {}",
-                matches.join(", ")
-            );
+            println!("Ambiguous branch '{current}' matches multiple types: {}", matches.join(", "));
             print!("Use explicit command? [Y/n]: ");
-            io::stdout()
-                .flush()
-                .map_err(|error| FlowError::git("write confirmation prompt", error.to_string()))?;
+            io::stdout().flush().map_err(|error| FlowError::git("write confirmation prompt", error.to_string()))?;
             let mut response = String::new();
             io::stdin()
                 .read_line(&mut response)
@@ -89,59 +74,49 @@ pub(super) fn current_branch_type(
             if response.trim().eq_ignore_ascii_case("n") {
                 Err(FlowError::External("operation cancelled".to_owned()))
             } else {
-                Err(FlowError::InvalidInput(
-                    "please use explicit command (e.g., git flow feature finish)".to_owned(),
-                ))
+                Err(FlowError::InvalidInput("please use explicit command (e.g., git flow feature finish)".to_owned()))
             }
         }
     }
 }
 
-pub(super) fn detect_type_from_branch_name(
-    full_name: &str,
-    config: &Config,
-) -> Result<String, FlowError> {
+pub(super) fn detect_type_from_branch_name(full_name: &str, config: &Config) -> Result<String, FlowError> {
     match type_for_branch_name(full_name, config)? {
         Some(branch_type) => Ok(branch_type),
-        None => Err(FlowError::InvalidInput(format!(
-            "branch '{full_name}' is not a valid topic branch"
-        ))),
+        None => Err(FlowError::InvalidInput(format!("branch '{full_name}' is not a valid topic branch"))),
     }
 }
 
-pub(super) fn type_for_branch_name(
-    full_name: &str,
-    config: &Config,
-) -> Result<Option<String>, FlowError> {
+pub(super) fn type_for_branch_name(full_name: &str, config: &Config) -> Result<Option<String>, FlowError> {
     let matches = config
         .branches
         .iter()
-        .filter(|(_, branch)| {
-            branch.branch_type == "topic" && full_name.starts_with(&branch.prefix)
-        })
+        .filter(|(_, branch)| branch.branch_type == "topic" && full_name.starts_with(&branch.prefix))
         .map(|(branch_type, _)| branch_type.clone())
         .collect::<Vec<_>>();
     match matches.as_slice() {
         [branch_type] => Ok(Some(branch_type.clone())),
         [] => Ok(None),
-        _ => Err(FlowError::InvalidInput(format!(
-            "ambiguous branch '{full_name}' matches multiple topic types"
-        ))),
+        _ => Err(FlowError::InvalidInput(format!("ambiguous branch '{full_name}' matches multiple topic types"))),
     }
 }
 
-fn branch_command(branch_type: String) -> Command {
-    Command::new(branch_type.clone())
+fn branch_command(branch_type: &str) -> Command {
+    let mut command = Command::new(branch_type.to_owned())
         .about(format!("Manage {branch_type} branches"))
-        .subcommand(start::command(&branch_type))
-        .subcommand(publish::command(&branch_type))
-        .subcommand(track::command(&branch_type))
-        .subcommand(checkout::command(&branch_type))
-        .subcommand(list::command(&branch_type))
-        .subcommand(rename::command(&branch_type))
-        .subcommand(delete::command(&branch_type))
-        .subcommand(finish::command(&branch_type))
-        .subcommand(update::topic_command(&branch_type))
+        .subcommand(start::command(branch_type))
+        .subcommand(publish::command(branch_type))
+        .subcommand(track::command(branch_type))
+        .subcommand(checkout::command(branch_type))
+        .subcommand(list::command(branch_type))
+        .subcommand(rename::command(branch_type))
+        .subcommand(delete::command(branch_type))
+        .subcommand(finish::command(branch_type))
+        .subcommand(update::topic_command(branch_type));
+    if branch_type == "release" {
+        command = command.subcommand(release::command());
+    }
+    command
 }
 
 pub(super) fn run(branch_type: &str, matches: &ArgMatches) -> Result<(), FlowError> {
@@ -155,16 +130,13 @@ pub(super) fn run(branch_type: &str, matches: &ArgMatches) -> Result<(), FlowErr
         Some(("delete", arguments)) => delete::run(branch_type, arguments),
         Some(("finish", arguments)) => finish::run(branch_type, arguments),
         Some(("update", arguments)) => update::run(Some(branch_type), arguments, false),
+        Some(("ship", arguments)) if branch_type == "release" => release::run(arguments),
         None => {
-            let mut command = branch_command(branch_type.to_owned());
-            command
-                .print_help()
-                .map_err(|error| FlowError::git("print branch help", error.to_string()))?;
+            let mut command = branch_command(branch_type);
+            command.print_help().map_err(|error| FlowError::git("print branch help", error.to_string()))?;
             println!();
             Ok(())
         }
-        Some((name, _)) => Err(FlowError::InvalidInput(format!(
-            "unregistered branch command: {name}"
-        ))),
+        Some((name, _)) => Err(FlowError::InvalidInput(format!("unregistered branch command: {name}"))),
     }
 }

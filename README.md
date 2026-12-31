@@ -5,9 +5,9 @@ It ports the Go implementation command for command, aiming for behavioral parity
 and installs as `git-flow`, so it drops into Git's subcommand lookup and works as
 `git flow` in any repository.
 
-Configuration is compatible out of the box: it reads the same Git config keys and
-committable `.gitflow` file, and it imports existing git-flow-avh configuration on
-`init`. An AI-first orientation shows up in the workflow surface: every topic
+Configuration lives in Git config and an optional committable `.gitflow` file.
+Normal `init` uses globally configured git-flow settings as defaults for the new
+repository. An AI-first orientation shows up in the workflow surface: every topic
 lifecycle command runs pre and post hooks a repository can attach policy to, and
 branch note anchors survive publish, track, rename, update, and finish.
 
@@ -35,10 +35,23 @@ release binary into `./bin/`.
 ## Quick start
 
 ```sh
-git flow init --defaults     # classic layout: main, develop, feature, release, hotfix
+git flow init --defaults     # main, develop, feature, fix, refactor, release, hotfix, support
 git flow feature start login-flow
 git flow feature finish login-flow
 ```
+
+`init` resolves settings with precedence: explicit flags, then global git-flow
+configuration, then built-in defaults. New topic branches create empty
+note-anchor commits by default; `release` is exempt by default, and
+`gitflow.notes.enabled=false` or `--no-note` disables notes when needed. Linked
+worktrees default to `.worktrees/<branch>` under the repository root, and `init`
+adds `/.worktrees/` to `.git/info/exclude`.
+
+Finishing, integrating, and updating check for merge conflicts before changing
+the worktree. A conflicting operation is refused and leaves the branches and
+worktree untouched; set `gitflow.merge.allowUnsafe=true` (for example,
+`git config --global gitflow.merge.allowUnsafe true`) to allow the merge and
+resolve conflicts with `--continue` or `--abort`.
 
 `init` also offers the `classic`, `github`, and `gitlab` presets, interactive
 `--custom` setup, per-scope config targets (`--local`, `--global`, `--system`,
@@ -48,7 +61,7 @@ mirrors it into local Git config. Every clone can verify its copy with
 
 ## Commands
 
-Topic types (`feature`, `bugfix`, `release`, `hotfix`, `support`) share one
+Topic types (`feature`, `fix`, `refactor`, `release`, `hotfix`, `support`) share one
 lifecycle: `start`, `publish`, `track`, `checkout`, `list`, `rename`, `delete`,
 `finish`, and `update`. Top-level `finish`, `delete`, `publish`, `rename`, and
 `rebase` act on the currently checked-out topic without repeating its type.
@@ -61,11 +74,39 @@ lifecycle: `start`, `publish`, `track`, `checkout`, `list`, `rename`, `delete`,
 | `git flow worktree add/remove/list/prune/path` | Linked worktrees for any branch |
 | `git flow update`, `git flow integrate` | Sync a branch from its parent; integrate a base branch upward |
 | `git flow overview` | Show workflow configuration and active topics |
+| `git flow notes` | List, view, push, pull, and sync Git notes |
+| `git flow release ship` | Start, version-bump, commit, and finish a complete release |
 | `git flow recall` | Find relevant project reasoning in commit messages and Git notes |
 | `git flow shell-init` | Print a shell script that lets commands change your directory |
 | `git flow completion` | Emit completions for bash, zsh, fish, and PowerShell |
 
+`git flow worktree remove <branch>` removes a branch's linked checkout while keeping the branch; add `--all` to delete the branch too.
+
 Run `git flow <command> --help` for the full option set of any command.
+
+## Ship a release
+
+`git flow release ship` runs a complete release for the configured `release` topic from its
+configured start point (normally `develop`):
+
+```sh
+git flow release ship --patch          # or --minor, --major, or an explicit VERSION
+git flow release ship 1.2.0 --exclude crates/internal-tool/Cargo.toml
+git flow release ship --minor --push   # also push updated branches and the release tag
+```
+
+It requires a completely clean working tree (including untracked files) and must be run from the
+configured release start point branch. It starts the release branch in the current worktree, updates
+tracked `Cargo.toml`, `package.json`, and `pyproject.toml` versions (and lockfiles where applicable),
+commits the changes as `build: bump version to VERSION`, and then finishes through the normal release
+merge, tag, and auto-update flow. Version bump flags infer the next version from consistent manifests,
+or from stable release tags / release commit subjects reachable from `HEAD` when no manifest provides
+one. A project-specific updater can be provided with `--update-command PATH`.
+
+The default remote policy is local-only: no fetch, no branch or tag push, and the remote release branch
+is kept. Pass `--fetch` to fetch before starting and finishing, and `--push` to push the updated branches
+and tag after finishing. If a step fails after the release branch is started, the release and changes are
+left in place for inspection; no rollback is attempted.
 
 ## Recall
 
@@ -93,6 +134,26 @@ Paths are resolved relative to the caller and searched as repository-relative pa
 Selectors (`--path`, `--scope`, `--changed`) form a union; `--kind`, `--search`, and `--limit` narrow the result. Scope matching checks conventional-commit scopes, legacy scoped context labels, and paths containing the scope term. Each commit reports how it matched and its reachability (`current_branch`, `other_refs`, `both`, or `unreferenced`). Evidence is labelled `commit/context`, `body/<kind>`, `note/<kind>`, or `note/context`.
 
 The default output budget is 12,000 bytes. `--max-bytes 0` disables it. When output is truncated, the footer or JSON coverage reports omitted record and evidence counts; `--format json` also reports the branch window, searched paths, locality levels, and refs searched.
+
+## Notes
+
+Agents looking for project reasoning should run `git flow recall` first; `notes` is for browsing and transferring note text directly.
+
+```sh
+git flow notes list
+git flow notes list --ref review --plain
+git flow notes view HEAD --ref review
+git flow notes push
+git flow notes pull --remote upstream
+git flow notes sync
+```
+
+- `git flow notes list [--ref <REF>] [--plain]` opens an interactive selector and renders the chosen note as Markdown in a human terminal. When piped, with `--plain`, or without an interactive terminal it prints one `<short-hash>  <title>` line per note. An empty or absent ref prints `No notes found.`. If an agent harness is detected on a terminal (a non-empty `OPENCODE`, `OPENCODE_SESSION_ID`, or `CLAUDE_CODE_SESSION_ID` environment variable), it exits with an error that points to `git flow recall` and `--plain` instead of hanging on a prompt.
+- `git flow notes view [OBJECT] [--ref <REF>] [--raw]` shows the note for `OBJECT` (default `HEAD`). It renders Markdown in a human terminal and writes the exact note text when piped, with `--raw`, or when an agent harness is detected.
+- `--ref` accepts either a short name such as `review` or a full path such as `refs/notes/review`, defaults to `commits`, and is validated with `git check-ref-format`.
+- `git flow notes push`, `pull`, and `sync` transfer only `refs/notes/commits` and accept `--remote <REMOTE>`. The remote defaults to `--remote`, then git-flow's configured remote (`gitflow.origin`), then `origin`. `push` is non-force; `pull` fetches and merges with `git notes merge -s manual` and never pushes; `sync` pulls and then pushes, stopping before pushing when a merge conflict occurs and reporting the native `git notes --ref=refs/notes/commits merge --commit` / `--abort` recovery commands.
+
+`list` and `view` are read-only, do not require `git flow init`, and work in linked worktrees. Branch workflow commands (`publish`, `track`, `finish`) continue to synchronize notes tied to topic branch anchors; `notes push`, `pull`, and `sync` never transfer `refs/notes/gitflow-branches` or `refs/notes/gitflow-prompts`.
 
 ## Shell integration
 

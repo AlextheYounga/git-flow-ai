@@ -1,7 +1,5 @@
 use super::{
-    finish_push_support::{
-        branch_matches_remote, create_topic_commit, setup_single_track_with_remote,
-    },
+    finish_push_support::{branch_matches_remote, create_topic_commit, setup_single_track_with_remote},
     integrate_support::{branch_tip, commit_on, output_text, setup},
     support::{branch_exists, git, git_flow, git_flow_with_input},
 };
@@ -12,21 +10,12 @@ use super::{
 #[test]
 fn finish_shorthand_forwards_push_flag() {
     let (directory, _remote) = setup_single_track_with_remote();
-    create_topic_commit(
-        directory.path(),
-        "feature",
-        "login",
-        "login.txt",
-        "login content\n",
-    );
+    create_topic_commit(directory.path(), "feature", "login", "login.txt", "login content\n");
 
     let finished = git_flow(directory.path(), &["finish", "--push", "--no-fetch"]);
     let output = output_text(&finished);
 
-    assert!(
-        finished.status.success(),
-        "shorthand finish with push failed: {output}"
-    );
+    assert!(finished.status.success(), "shorthand finish with push failed: {output}");
     assert!(branch_matches_remote(directory.path(), "main"));
     assert!(output.contains("Pushing to remote 'origin'..."));
     assert!(output.contains("  main -> origin/main"));
@@ -38,19 +27,9 @@ fn finish_shorthand_forwards_push_flag() {
 #[test]
 fn finish_shorthand_detects_custom_topic_prefix() {
     let directory = setup();
-    git(
-        directory.path(),
-        &["config", "gitflow.branch.feature.prefix", "feat/"],
-    );
-    let started = git_flow(
-        directory.path(),
-        &["feature", "start", "custom-prefix", "--no-fetch"],
-    );
-    assert!(
-        started.status.success(),
-        "custom-prefix topic start failed: {}",
-        output_text(&started)
-    );
+    git(directory.path(), &["config", "gitflow.branch.feature.prefix", "feat/"]);
+    let started = git_flow(directory.path(), &["feature", "start", "custom-prefix", "--no-fetch"]);
+    assert!(started.status.success(), "custom-prefix topic start failed: {}", output_text(&started));
     let topic_tip = commit_on(
         directory.path(),
         "feat/custom-prefix",
@@ -61,11 +40,7 @@ fn finish_shorthand_detects_custom_topic_prefix() {
 
     let finished = git_flow(directory.path(), &["finish", "--notag", "--no-fetch"]);
 
-    assert!(
-        finished.status.success(),
-        "custom-prefix shorthand finish failed: {}",
-        output_text(&finished)
-    );
+    assert!(finished.status.success(), "custom-prefix shorthand finish failed: {}", output_text(&finished));
     assert_eq!(branch_tip(directory.path(), "develop"), topic_tip);
     assert!(!branch_exists(directory.path(), "feat/custom-prefix"));
 }
@@ -76,35 +51,14 @@ fn finish_shorthand_detects_custom_topic_prefix() {
 #[test]
 fn finish_shorthand_forwards_keep_and_notag_flags() {
     let directory = setup();
-    create_topic_commit(
-        directory.path(),
-        "feature",
-        "kept",
-        "kept.txt",
-        "kept content\n",
-    );
+    create_topic_commit(directory.path(), "feature", "kept", "kept.txt", "kept content\n");
 
-    let finished = git_flow(
-        directory.path(),
-        &["finish", "--keep", "--notag", "--no-fetch"],
-    );
+    let finished = git_flow(directory.path(), &["finish", "--keep", "--notag", "--no-fetch"]);
 
-    assert!(
-        finished.status.success(),
-        "shorthand finish with retention options failed: {}",
-        output_text(&finished)
-    );
+    assert!(finished.status.success(), "shorthand finish with retention options failed: {}", output_text(&finished));
     assert!(branch_exists(directory.path(), "feature/kept"));
-    assert!(
-        git(directory.path(), &["show", "develop:kept.txt"])
-            .status
-            .success()
-    );
-    assert!(
-        String::from_utf8_lossy(&git(directory.path(), &["tag", "--list"]).stdout)
-            .trim()
-            .is_empty()
-    );
+    assert!(git(directory.path(), &["show", "develop:kept.txt"]).status.success());
+    assert!(String::from_utf8_lossy(&git(directory.path(), &["tag", "--list"]).stdout).trim().is_empty());
 }
 
 // Finishing from a base branch is rejected as a topic-detection error rather
@@ -126,10 +80,7 @@ fn finish_shorthand_rejects_non_topic_current_branch() {
 #[test]
 fn finish_shorthand_requires_initialization_before_detecting_branch_type() {
     let directory = super::support::repository();
-    git(
-        directory.path(),
-        &["checkout", "-b", "feature/uninitialized"],
-    );
+    git(directory.path(), &["checkout", "-b", "feature/uninitialized"]);
 
     let finished = git_flow(directory.path(), &["finish"]);
     let output = output_text(&finished);
@@ -145,14 +96,8 @@ fn finish_shorthand_requires_initialization_before_detecting_branch_type() {
 #[test]
 fn finish_shorthand_cancels_when_topic_type_is_ambiguous() {
     let directory = setup();
-    git(
-        directory.path(),
-        &["config", "gitflow.branch.feature.prefix", "feat/"],
-    );
-    git(
-        directory.path(),
-        &["config", "gitflow.branch.hotfix.prefix", "feat/"],
-    );
+    git(directory.path(), &["config", "gitflow.branch.feature.prefix", "feat/"]);
+    git(directory.path(), &["config", "gitflow.branch.hotfix.prefix", "feat/"]);
     git(directory.path(), &["checkout", "-b", "feat/ambiguous"]);
 
     let finished = git_flow_with_input(directory.path(), &["finish"], "n\n");
@@ -163,8 +108,7 @@ fn finish_shorthand_cancels_when_topic_type_is_ambiguous() {
     assert!(output.contains("operation cancelled"), "{output}");
     assert!(branch_exists(directory.path(), "feat/ambiguous"));
     assert_eq!(
-        String::from_utf8_lossy(&git(directory.path(), &["branch", "--show-current"]).stdout)
-            .trim(),
+        String::from_utf8_lossy(&git(directory.path(), &["branch", "--show-current"]).stdout).trim(),
         "feat/ambiguous"
     );
 }
@@ -175,36 +119,14 @@ fn finish_shorthand_cancels_when_topic_type_is_ambiguous() {
 #[test]
 fn finish_shorthand_forwards_custom_merge_message() {
     let directory = setup();
-    create_topic_commit(
-        directory.path(),
-        "feature",
-        "merge-message",
-        "merge-message.txt",
-        "merge message content\n",
-    );
+    create_topic_commit(directory.path(), "feature", "merge-message", "merge-message.txt", "merge message content\n");
     let message = "feat: shorthand merge message";
 
-    let finished = git_flow(
-        directory.path(),
-        &[
-            "finish",
-            "--no-ff",
-            "--merge-message",
-            message,
-            "--no-fetch",
-        ],
-    );
+    let finished = git_flow(directory.path(), &["finish", "--no-ff", "--merge-message", message, "--no-fetch"]);
 
-    assert!(
-        finished.status.success(),
-        "shorthand finish with custom message failed: {}",
-        output_text(&finished)
-    );
+    assert!(finished.status.success(), "shorthand finish with custom message failed: {}", output_text(&finished));
     assert_eq!(
-        String::from_utf8_lossy(
-            &git(directory.path(), &["log", "-1", "--format=%s", "develop"]).stdout
-        )
-        .trim(),
+        String::from_utf8_lossy(&git(directory.path(), &["log", "-1", "--format=%s", "develop"]).stdout).trim(),
         message
     );
 }

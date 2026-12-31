@@ -1,3 +1,4 @@
+use std::fs;
 use std::process::Command;
 
 use super::hooks_support::install_hook;
@@ -15,43 +16,18 @@ fn worktree_path_creates_a_managed_worktree_without_moving_main_head() {
 
     let started = git_flow(
         directory.path(),
-        &[
-            "feature",
-            "start",
-            "example",
-            "--worktree-path",
-            destination_arg,
-            "--no-fetch",
-            "--quiet",
-        ],
+        &["feature", "start", "example", "--worktree-path", destination_arg, "--no-fetch", "--quiet"],
     );
-    assert!(
-        started.status.success(),
-        "start failed: {}",
-        String::from_utf8_lossy(&started.stderr)
-    );
+    assert!(started.status.success(), "start failed: {}", String::from_utf8_lossy(&started.stderr));
     assert!(branch_exists(directory.path(), "feature/example"));
-    assert_eq!(
-        String::from_utf8_lossy(&git(directory.path(), &["branch", "--show-current"]).stdout)
-            .trim(),
-        "develop"
-    );
+    assert_eq!(String::from_utf8_lossy(&git(directory.path(), &["branch", "--show-current"]).stdout).trim(), "develop");
     assert_eq!(
         String::from_utf8_lossy(&git(&destination, &["branch", "--show-current"]).stdout).trim(),
         "feature/example"
     );
     assert_eq!(
         String::from_utf8_lossy(
-            &git(
-                directory.path(),
-                &[
-                    "config",
-                    "--local",
-                    "--get",
-                    "gitflow.worktree.feature/example.managed"
-                ]
-            )
-            .stdout
+            &git(directory.path(), &["config", "--local", "--get", "gitflow.worktree.feature/example.managed"]).stdout
         )
         .trim(),
         "true"
@@ -82,13 +58,9 @@ fn worktree_start_writes_its_destination_to_the_calling_shell() {
         .env("GIT_FLOW_CD_FILE", &cd_file)
         .output()
         .expect("run git-flow start");
-    assert!(
-        started.status.success(),
-        "start failed: {}",
-        String::from_utf8_lossy(&started.stderr)
-    );
+    assert!(started.status.success(), "start failed: {}", String::from_utf8_lossy(&started.stderr));
     assert_eq!(
-        std::fs::read_to_string(cd_file).expect("read navigation destination"),
+        fs::read_to_string(cd_file).expect("read navigation destination"),
         format!("{}\n", destination.display())
     );
 }
@@ -102,10 +74,10 @@ fn occupied_worktree_path_leaves_no_start_artifacts() {
     initialize(directory.path());
     let worktree_root = tempfile::tempdir().expect("create worktree destination");
     let destination = worktree_root.path().join("feature/example");
-    std::fs::create_dir_all(&destination).expect("create occupied destination");
-    std::fs::write(destination.join("keep.txt"), "preserve").expect("write obstruction");
+    fs::create_dir_all(&destination).expect("create occupied destination");
+    fs::write(destination.join("keep.txt"), "preserve").expect("write obstruction");
     let cd_file = worktree_root.path().join("destination");
-    std::fs::write(&cd_file, "").expect("create empty navigation file");
+    fs::write(&cd_file, "").expect("create empty navigation file");
     let hook_marker = worktree_root.path().join("pre-hook-ran");
     install_hook(
         directory.path(),
@@ -137,23 +109,12 @@ fn occupied_worktree_path_leaves_no_start_artifacts() {
             .any(|window| window == b"refs/heads/feature/example")
     );
     let marker = Command::new("git")
-        .args([
-            "config",
-            "--local",
-            "--get",
-            "gitflow.worktree.feature/example.managed",
-        ])
+        .args(["config", "--local", "--get", "gitflow.worktree.feature/example.managed"])
         .current_dir(directory.path())
         .output()
         .expect("read absent worktree marker");
     assert_eq!(marker.status.code(), Some(1));
-    assert_eq!(
-        std::fs::read_to_string(cd_file).expect("read empty navigation file"),
-        ""
-    );
-    assert_eq!(
-        std::fs::read_to_string(destination.join("keep.txt")).expect("read obstruction"),
-        "preserve"
-    );
+    assert_eq!(fs::read_to_string(cd_file).expect("read empty navigation file"), "");
+    assert_eq!(fs::read_to_string(destination.join("keep.txt")).expect("read obstruction"), "preserve");
     assert!(!hook_marker.exists());
 }

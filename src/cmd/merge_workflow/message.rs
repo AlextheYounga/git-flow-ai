@@ -15,12 +15,11 @@ pub(super) fn expand_message(message: &str, branch: &str, parent: &str) -> Strin
             Some('B') => expanded.push_str(&format!("refs/heads/{branch}")),
             Some('p') => expanded.push_str(parent),
             Some('P') => expanded.push_str(&format!("refs/heads/{parent}")),
-            Some('%') => expanded.push('%'),
+            Some('%') | None => expanded.push('%'),
             Some(other) => {
                 expanded.push('%');
                 expanded.push(other);
             }
-            None => expanded.push('%'),
         }
     }
     expanded

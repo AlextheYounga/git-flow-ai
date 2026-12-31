@@ -23,9 +23,7 @@ pub(crate) struct BranchComparison {
 
 impl Repo {
     pub(crate) fn fetch_branch(&self, remote: &str, branch: &str) -> Result<(), FetchBranchError> {
-        let output = self
-            .output(["fetch", remote, branch])
-            .map_err(FetchBranchError::Failed)?;
+        let output = self.output(["fetch", remote, branch]).map_err(FetchBranchError::Failed)?;
         if output.status.success() {
             return Ok(());
         }
@@ -37,24 +35,13 @@ impl Repo {
         }
     }
 
-    pub(crate) fn delete_remote_tracking_ref(
-        &self,
-        remote: &str,
-        branch: &str,
-    ) -> Result<(), String> {
+    pub(crate) fn delete_remote_tracking_ref(&self, remote: &str, branch: &str) -> Result<(), String> {
         let reference = format!("refs/remotes/{remote}/{branch}");
         let output = self.output(["update-ref", "-d", &reference])?;
-        if output.status.success() {
-            Ok(())
-        } else {
-            Err(output_detail(&output))
-        }
+        if output.status.success() { Ok(()) } else { Err(output_detail(&output)) }
     }
 
-    pub(crate) fn compare_branch_with_remote(
-        &self,
-        branch: &str,
-    ) -> Result<Option<BranchComparison>, String> {
+    pub(crate) fn compare_branch_with_remote(&self, branch: &str) -> Result<Option<BranchComparison>, String> {
         let remote_key = format!("branch.{branch}.remote");
         if read_config(self.work_tree(), &remote_key, &ConfigScope::Default)?.is_none() {
             return Ok(None);
@@ -89,10 +76,6 @@ impl Repo {
             (0, behind) => (BranchSyncStatus::Behind, behind),
             (ahead, behind) => (BranchSyncStatus::Diverged, ahead + behind),
         };
-        Ok(Some(BranchComparison {
-            tracking_branch,
-            status,
-            commit_count,
-        }))
+        Ok(Some(BranchComparison { tracking_branch, status, commit_count }))
     }
 }

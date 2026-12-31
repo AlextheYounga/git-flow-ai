@@ -1,21 +1,22 @@
+use std::path;
 mod message;
 mod recovery;
 
 use crate::{
+    cmd::merge_preflight::{self, Strategy as MergeStrategy},
     config::Config,
     errors::FlowError,
     git::Repo,
     hooks::{self, FilterContext},
     merge_state::{self, MergeState},
+    prompts::{consolidate_onto, map_rebased},
 };
 
 use self::message::{expand_message, nonempty_message};
 pub(super) use recovery::{abort, continue_operation};
 
 pub(super) fn can_resume_without_git_operation(state: &MergeState, terminal_step: &str) -> bool {
-    state.current_step == "preserve_note"
-        || state.current_step == "create_tag"
-        || state.current_step == terminal_step
+    state.current_step == "preserve_note" || state.current_step == "create_tag" || state.current_step == terminal_step
 }
 
 pub(super) fn execute(
@@ -29,12 +30,8 @@ pub(super) fn execute(
         match state.current_step.as_str() {
             "merge" => {
                 run_parent_integration(repo, &mut state)?;
-                state.current_step = if state.note_destination.is_empty() {
-                    "create_tag"
-                } else {
-                    "preserve_note"
-                }
-                .to_owned();
+                state.current_step =
+                    if state.note_destination.is_empty() { "create_tag" } else { "preserve_note" }.to_owned();
                 save_state(repo, &state)?;
             }
             "preserve_note" => {
@@ -72,11 +69,7 @@ pub(super) fn execute(
 }
 
 fn operation_name(state: &MergeState) -> &'static str {
-    if state.action == "finish" {
-        "finish"
-    } else {
-        "integrate"
-    }
+    if state.action == "finish" { "finish" } else { "integrate" }
 }
 
 fn run_parent_integration(repo: &Repo, state: &mut MergeState) -> Result<(), FlowError> {
@@ -85,20 +78,12 @@ fn run_parent_integration(repo: &Repo, state: &mut MergeState) -> Result<(), Flo
         repo.checkout(&state.full_branch_name)
             .map_err(|error| FlowError::git("checkout source branch for rebase", error))?;
         if let Err(error) = repo.rebase_with_options(&state.parent_branch, state.preserve_merges) {
-            return conflict_or_git_error(
-                repo,
-                &format!("rebase source branch during {operation}"),
-                error,
-            );
+            return conflict_or_git_error(repo, &format!("rebase source branch during {operation}"), error);
         }
         record_prompts_after_rebase(repo, state);
         if !state.note_anchor.is_empty() {
             state.note_destination = repo
-                .rebased_note_anchor(
-                    &state.full_branch_name,
-                    &state.parent_branch,
-                    &state.note_anchor,
-                )
+                .rebased_note_anchor(&state.full_branch_name, &state.parent_branch, &state.note_anchor)
                 .map_err(|error| FlowError::git("find rebased note anchor", error))?;
             save_state(repo, state)?;
         }
@@ -106,24 +91,19 @@ fn run_parent_integration(repo: &Repo, state: &mut MergeState) -> Result<(), Flo
             .map_err(|error| FlowError::git("checkout parent branch after rebase", error))?;
         merge_rebased_source(repo, state)?;
     } else {
-        repo.checkout(&state.parent_branch)
-            .map_err(|error| FlowError::git("checkout parent branch", error))?;
+        repo.checkout(&state.parent_branch).map_err(|error| FlowError::git("checkout parent branch", error))?;
         let result = if state.merge_strategy == "squash" {
             let result = if state.note_anchor.is_empty() {
                 repo.squash_merge_with_message(&state.full_branch_name, &state.squash_message)
             } else {
-                repo.squash_merge_allow_empty_with_message(
-                    &state.full_branch_name,
-                    &state.squash_message,
-                )
+                repo.squash_merge_allow_empty_with_message(&state.full_branch_name, &state.squash_message)
             };
             if result.is_ok() {
                 record_prompts_after_squash(repo, state);
             }
             if result.is_ok() && !state.note_anchor.is_empty() {
-                state.note_destination = repo
-                    .commit_id("HEAD")
-                    .map_err(|error| FlowError::git("find squash note destination", error))?;
+                state.note_destination =
+                    repo.commit_id("HEAD").map_err(|error| FlowError::git("find squash note destination", error))?;
             }
             result
         } else {
@@ -137,9 +117,7 @@ fn run_parent_integration(repo: &Repo, state: &mut MergeState) -> Result<(), Flo
                 state.no_fast_forward,
                 state.require_fast_forward,
                 nonempty_message(&state.merge_message)
-                    .map(|message| {
-                        expand_message(message, &state.full_branch_name, &state.parent_branch)
-                    })
+                    .map(|message| expand_message(message, &state.full_branch_name, &state.parent_branch))
                     .as_deref(),
             )
         };
@@ -150,29 +128,18 @@ fn run_parent_integration(repo: &Repo, state: &mut MergeState) -> Result<(), Flo
                         &format!("refs/heads/{}", state.parent_branch),
                         &format!("refs/heads/{}", state.full_branch_name),
                     )
-                    .map_err(|check_error| {
-                        FlowError::git("check fast-forward precondition", check_error)
-                    })?
+                    .map_err(|check_error| FlowError::git("check fast-forward precondition", check_error))?
             {
-                merge_state::clear(repo)
-                    .map_err(|clear_error| FlowError::git("clear merge state", clear_error))?;
-                repo.checkout(&state.full_branch_name)
-                    .map_err(|checkout_error| {
-                        FlowError::git(
-                            format!("checkout source branch '{}'", state.full_branch_name),
-                            checkout_error,
-                        )
-                    })?;
+                merge_state::clear(repo).map_err(|clear_error| FlowError::git("clear merge state", clear_error))?;
+                repo.checkout(&state.full_branch_name).map_err(|checkout_error| {
+                    FlowError::git(format!("checkout source branch '{}'", state.full_branch_name), checkout_error)
+                })?;
                 return Err(FlowError::NotFastForwardable {
                     parent: state.parent_branch.clone(),
                     topic: state.full_branch_name.clone(),
                 });
             }
-            return conflict_or_git_error(
-                repo,
-                &format!("merge source branch during {operation}"),
-                error,
-            );
+            return conflict_or_git_error(repo, &format!("merge source branch during {operation}"), error);
         }
     }
     Ok(())
@@ -182,33 +149,21 @@ fn merge_rebased_source(repo: &Repo, state: &MergeState) -> Result<(), FlowError
     let operation = operation_name(state);
     let message = nonempty_message(&state.merge_message)
         .map(|message| expand_message(message, &state.full_branch_name, &state.parent_branch));
-    if let Err(error) = repo.merge_ref(
-        &state.full_branch_name,
-        state.no_fast_forward,
-        state.require_fast_forward,
-        message.as_deref(),
-    ) {
-        return conflict_or_git_error(
-            repo,
-            &format!("merge rebased source branch during {operation}"),
-            error,
-        );
+    if let Err(error) =
+        repo.merge_ref(&state.full_branch_name, state.no_fast_forward, state.require_fast_forward, message.as_deref())
+    {
+        return conflict_or_git_error(repo, &format!("merge rebased source branch during {operation}"), error);
     }
     Ok(())
 }
 
 fn commit_parent_merge(repo: &Repo, state: &MergeState) -> Result<(), FlowError> {
     let operation = operation_name(state);
-    let message = nonempty_message(&state.merge_message)
-        .map(|message| expand_message(message, &state.full_branch_name, &state.parent_branch))
-        .unwrap_or_else(|| {
-            format!(
-                "Merge branch '{}' into {}",
-                state.full_branch_name, state.parent_branch
-            )
-        });
-    repo.commit_with_message(&message)
-        .map_err(|error| FlowError::git(format!("commit {operation} merge"), error))
+    let message = nonempty_message(&state.merge_message).map_or_else(
+        || format!("Merge branch '{}' into {}", state.full_branch_name, state.parent_branch),
+        |message| expand_message(message, &state.full_branch_name, &state.parent_branch),
+    );
+    repo.commit_with_message(&message).map_err(|error| FlowError::git(format!("commit {operation} merge"), error))
 }
 
 fn create_tag(repo: &Repo, config: &Config, state: &MergeState) -> Result<(), FlowError> {
@@ -235,45 +190,25 @@ fn create_tag(repo: &Repo, config: &Config, state: &MergeState) -> Result<(), Fl
     } else {
         state.tag_message.clone()
     };
-    let message_file =
-        (!state.tag_message_file.is_empty()).then(|| std::path::Path::new(&state.tag_message_file));
-    repo.create_annotated_tag(
-        &state.tag_name,
-        &tag_message,
-        message_file,
-        state.should_sign,
-        &state.signing_key,
-    )
-    .map_err(|error| FlowError::git(format!("create tag '{}'", state.tag_name), error))
+    let message_file = (!state.tag_message_file.is_empty()).then(|| path::Path::new(&state.tag_message_file));
+    repo.create_annotated_tag(&state.tag_name, &tag_message, message_file, state.should_sign, &state.signing_key)
+        .map_err(|error| FlowError::git(format!("create tag '{}'", state.tag_name), error))
 }
 
-fn update_child(
-    repo: &Repo,
-    config: &Config,
-    state: &mut MergeState,
-    child: &str,
-) -> Result<(), FlowError> {
-    println!(
-        "Updating child base branch '{child}' from '{}'...",
-        state.parent_branch
-    );
-    state.current_child_branch = child.to_owned();
-    save_state(repo, state)?;
+fn update_child(repo: &Repo, config: &Config, state: &mut MergeState, child: &str) -> Result<(), FlowError> {
     let strategy = state
         .child_strategies
         .get(child)
         .filter(|strategy| !strategy.is_empty())
         .cloned()
-        .or_else(|| {
-            config
-                .branches
-                .get(child)
-                .map(|branch| branch.downstream_strategy.clone())
-        })
+        .or_else(|| config.branches.get(child).map(|branch| branch.downstream_strategy.clone()))
         .unwrap_or_else(|| "merge".to_owned());
+    merge_preflight::check(repo, config, &state.parent_branch, child, MergeStrategy::from_name(&strategy))?;
+    println!("Updating child base branch '{child}' from '{}'...", state.parent_branch);
+    state.current_child_branch = child.to_owned();
+    save_state(repo, state)?;
     let strategy_name = strategy.to_ascii_lowercase();
-    repo.checkout(child)
-        .map_err(|error| FlowError::git(format!("checkout child branch '{child}'"), error))?;
+    repo.checkout(child).map_err(|error| FlowError::git(format!("checkout child branch '{child}'"), error))?;
     let result = match strategy_name.as_str() {
         "rebase" => repo.rebase_branch(&state.parent_branch),
         "squash" => {
@@ -287,12 +222,7 @@ fn update_child(
         _ => {
             let message = nonempty_message(&state.update_message)
                 .map(|message| expand_message(message, child, &state.parent_branch));
-            repo.merge_ref(
-                &state.parent_branch,
-                message.is_some(),
-                false,
-                message.as_deref(),
-            )
+            repo.merge_ref(&state.parent_branch, message.is_some(), false, message.as_deref())
         }
     };
     if let Err(error) = result {
@@ -303,19 +233,11 @@ fn update_child(
 }
 
 fn next_child(state: &MergeState) -> Option<String> {
-    state
-        .child_branches
-        .iter()
-        .find(|child| !state.updated_branches.contains(child))
-        .cloned()
+    state.child_branches.iter().find(|child| !state.updated_branches.contains(child)).cloned()
 }
 
 fn mark_child_updated(state: &mut MergeState, child: &str) {
-    if !state
-        .updated_branches
-        .iter()
-        .any(|updated| updated == child)
-    {
+    if !state.updated_branches.iter().any(|updated| updated == child) {
         state.updated_branches.push(child.to_owned());
     }
     state.current_child_branch.clear();
@@ -325,12 +247,7 @@ pub(super) fn record_prompts_after_rebase(repo: &Repo, state: &MergeState) {
     if state.prompt_commits.is_empty() {
         return;
     }
-    let _ = crate::prompts::map_rebased(
-        repo,
-        &state.prompt_commits,
-        &state.parent_branch,
-        &state.full_branch_name,
-    );
+    let _ = map_rebased(repo, &state.prompt_commits, &state.parent_branch, &state.full_branch_name);
 }
 
 pub(super) fn record_prompts_after_squash(repo: &Repo, state: &MergeState) {
@@ -340,7 +257,7 @@ pub(super) fn record_prompts_after_squash(repo: &Repo, state: &MergeState) {
     let Ok(destination) = repo.commit_id("HEAD") else {
         return;
     };
-    let _ = crate::prompts::consolidate_onto(repo, &destination, &state.prompt_commits);
+    let _ = consolidate_onto(repo, &destination, &state.prompt_commits);
 }
 
 fn save_state(repo: &Repo, state: &MergeState) -> Result<(), FlowError> {

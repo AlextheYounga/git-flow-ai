@@ -15,7 +15,13 @@ static PATTERNS: LazyLock<Vec<Regex>> = LazyLock::new(|| {
         r"\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b",
     ]
     .into_iter()
-    .map(|pattern| Regex::new(pattern).expect("static redaction pattern must compile"))
+    .filter_map(|pattern| match Regex::new(pattern) {
+        Ok(regex) => Some(regex),
+        Err(error) => {
+            eprintln!("invalid static redaction pattern: {error}");
+            None
+        }
+    })
     .collect()
 });
 

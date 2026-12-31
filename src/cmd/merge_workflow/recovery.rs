@@ -1,3 +1,4 @@
+use crate::cmd::worktree_cleanup;
 use crate::{
     config::Config,
     errors::FlowError,
@@ -18,10 +19,7 @@ pub(in crate::cmd) fn continue_operation(
     terminal_step: &str,
 ) -> Result<MergeState, FlowError> {
     let operation = operation_name(&state);
-    if repo
-        .has_unmerged_paths()
-        .map_err(|error| FlowError::git("inspect merge conflicts", error))?
-    {
+    if repo.has_unmerged_paths().map_err(|error| FlowError::git("inspect merge conflicts", error))? {
         return Err(FlowError::UnresolvedConflicts);
     }
     match state.current_step.as_str() {
@@ -37,19 +35,12 @@ pub(in crate::cmd) fn continue_operation(
                 record_prompts_after_rebase(repo, &state);
                 if !state.note_anchor.is_empty() {
                     state.note_destination = repo
-                        .rebased_note_anchor(
-                            &state.full_branch_name,
-                            &state.parent_branch,
-                            &state.note_anchor,
-                        )
+                        .rebased_note_anchor(&state.full_branch_name, &state.parent_branch, &state.note_anchor)
                         .map_err(|error| FlowError::git("find rebased note anchor", error))?;
                     save_state(repo, &state)?;
                 }
                 repo.checkout(&state.parent_branch).map_err(|error| {
-                    FlowError::git(
-                        format!("checkout parent branch after {operation} rebase"),
-                        error,
-                    )
+                    FlowError::git(format!("checkout parent branch after {operation} rebase"), error)
                 })?;
                 merge_rebased_source(repo, &state)?;
             } else if repo.is_merge_in_progress() {
@@ -70,12 +61,8 @@ pub(in crate::cmd) fn continue_operation(
             } else {
                 return Err(FlowError::NoMergeInProgress);
             }
-            state.current_step = if state.note_destination.is_empty() {
-                "create_tag"
-            } else {
-                "preserve_note"
-            }
-            .to_owned();
+            state.current_step =
+                if state.note_destination.is_empty() { "create_tag" } else { "preserve_note" }.to_owned();
             save_state(repo, &state)?;
         }
         "update_children" => {
@@ -88,24 +75,17 @@ pub(in crate::cmd) fn continue_operation(
                     state.current_child_branch.clone()
                 };
                 if child.is_empty() {
-                    return Err(FlowError::git(
-                        "continue child update",
-                        "could not determine the child branch",
-                    ));
+                    return Err(FlowError::git("continue child update", "could not determine the child branch"));
                 }
                 continue_child_update(repo, &state, &child)?;
                 mark_child_updated(&mut state, &child);
                 save_state(repo, &state)?;
             }
         }
-        "create_tag" => {}
-        "preserve_note" => {}
+        "create_tag" | "preserve_note" => {}
         step if step == terminal_step => {}
         step => {
-            return Err(FlowError::git(
-                format!("continue {operation}"),
-                format!("unknown {operation} step '{step}'"),
-            ));
+            return Err(FlowError::git(format!("continue {operation}"), format!("unknown {operation} step '{step}'")));
         }
     }
     execute(repo, config, state, terminal_step)
@@ -115,8 +95,7 @@ pub(in crate::cmd) fn abort(repo: &Repo, state: &MergeState) -> Result<(), FlowE
     let operation = operation_name(state);
     if state.current_step == "preserve_note" {
         return Err(FlowError::InvalidInput(
-            "the branch rewrite has completed; resolve the note conflict and use --continue"
-                .to_owned(),
+            "the branch rewrite has completed; resolve the note conflict and use --continue".to_owned(),
         ));
     }
     let abort_result = if repo.is_rebase_in_progress() {
@@ -129,52 +108,34 @@ pub(in crate::cmd) fn abort(repo: &Repo, state: &MergeState) -> Result<(), FlowE
         Ok(())
     };
     abort_result.map_err(|error| FlowError::git(format!("abort {operation}"), error))?;
-    let source_has_separate_worktree =
-        crate::cmd::worktree_cleanup::topic_has_separate_worktree(repo, &state.full_branch_name)?;
+    let source_has_separate_worktree = worktree_cleanup::topic_has_separate_worktree(repo, &state.full_branch_name)?;
     if !source_has_separate_worktree
-        && repo
-            .branch_exists(&state.full_branch_name)
-            .map_err(|error| FlowError::git("check source branch", error))?
+        && repo.branch_exists(&state.full_branch_name).map_err(|error| FlowError::git("check source branch", error))?
     {
-        repo.checkout(&state.full_branch_name).map_err(|error| {
-            FlowError::git(
-                format!("checkout source branch '{}'", state.full_branch_name),
-                error,
-            )
-        })?;
+        repo.checkout(&state.full_branch_name)
+            .map_err(|error| FlowError::git(format!("checkout source branch '{}'", state.full_branch_name), error))?;
     }
     merge_state::clear(repo).map_err(|error| FlowError::git("clear merge state", error))?;
     Ok(())
 }
 
 fn continue_child_update(repo: &Repo, state: &MergeState, child: &str) -> Result<(), FlowError> {
-    let strategy = state
-        .child_strategies
-        .get(child)
-        .map(String::as_str)
-        .unwrap_or("merge");
+    let strategy = state.child_strategies.get(child).map_or("merge", String::as_str);
     match strategy.to_ascii_lowercase().as_str() {
         "rebase" => repo.continue_rebase().map_err(|error| {
             if has_unresolved_conflicts(repo) {
                 FlowError::UnresolvedConflicts
             } else {
-                FlowError::git(
-                    format!("continue {} child rebase", operation_name(state)),
-                    error,
-                )
+                FlowError::git(format!("continue {} child rebase", operation_name(state)), error)
             }
         }),
         "squash" => {
             let message = if state.update_message.is_empty() {
-                format!(
-                    "Update {child}: squashed changes from {}",
-                    state.parent_branch
-                )
+                format!("Update {child}: squashed changes from {}", state.parent_branch)
             } else {
                 expand_message(&state.update_message, child, &state.parent_branch)
             };
-            repo.commit_with_message(&message)
-                .map_err(|error| FlowError::git("commit squashed child update", error))
+            repo.commit_with_message(&message).map_err(|error| FlowError::git("commit squashed child update", error))
         }
         _ => {
             let message = if state.update_message.is_empty() {
@@ -182,8 +143,7 @@ fn continue_child_update(repo: &Repo, state: &MergeState, child: &str) -> Result
             } else {
                 expand_message(&state.update_message, child, &state.parent_branch)
             };
-            repo.commit_with_message(&message)
-                .map_err(|error| FlowError::git("commit child update", error))
+            repo.commit_with_message(&message).map_err(|error| FlowError::git("commit child update", error))
         }
     }
 }

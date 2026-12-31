@@ -3,7 +3,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use rusqlite::{Connection, params_from_iter};
+use rusqlite::{Connection, params_from_iter, types::Value};
 
 use super::sessions::{SESSION_BATCH, SessionRow, path_in_roots};
 
@@ -48,12 +48,9 @@ pub(super) fn load_shell_calls(
         let Ok(mut statement) = connection.prepare(&sql) else {
             continue;
         };
-        let mut parameters: Vec<rusqlite::types::Value> = batch
-            .iter()
-            .map(|id| rusqlite::types::Value::Text((*id).clone()))
-            .collect();
-        parameters.push(rusqlite::types::Value::Integer(min_time_ms));
-        parameters.push(rusqlite::types::Value::Integer(max_time_ms));
+        let mut parameters: Vec<Value> = batch.iter().map(|id| Value::Text((*id).clone())).collect();
+        parameters.push(Value::Integer(min_time_ms));
+        parameters.push(Value::Integer(max_time_ms));
         let Ok(rows) = statement.query_map(params_from_iter(parameters), |row| {
             Ok((
                 row.get::<_, String>(0)?,
@@ -69,18 +66,7 @@ pub(super) fn load_shell_calls(
         }) else {
             continue;
         };
-        for (
-            session_id,
-            message_id,
-            ordinal,
-            start_ms,
-            end_ms,
-            command,
-            workdir,
-            exit_code,
-            error,
-        ) in rows.flatten()
-        {
+        for (session_id, message_id, ordinal, start_ms, end_ms, command, workdir, exit_code, error) in rows.flatten() {
             let Some(command) = command else {
                 continue;
             };
@@ -112,11 +98,7 @@ pub(super) fn effective_directory(session_directory: &str, workdir: Option<Strin
     match workdir.filter(|value| !value.trim().is_empty()) {
         Some(workdir) => {
             let workdir = Path::new(&workdir);
-            if workdir.is_absolute() {
-                workdir.to_path_buf()
-            } else {
-                Path::new(session_directory).join(workdir)
-            }
+            if workdir.is_absolute() { workdir.to_path_buf() } else { Path::new(session_directory).join(workdir) }
         }
         None => PathBuf::from(session_directory),
     }
@@ -150,11 +132,8 @@ pub(super) fn previous_commit_call_start(
         let Ok(mut statement) = connection.prepare(&sql) else {
             continue;
         };
-        let mut parameters: Vec<rusqlite::types::Value> = batch
-            .iter()
-            .map(|id| rusqlite::types::Value::Text((*id).clone()))
-            .collect();
-        parameters.push(rusqlite::types::Value::Integer(before_ms));
+        let mut parameters: Vec<Value> = batch.iter().map(|id| Value::Text((*id).clone())).collect();
+        parameters.push(Value::Integer(before_ms));
         let Ok(mut rows) = statement.query(params_from_iter(parameters)) else {
             continue;
         };
@@ -190,11 +169,7 @@ pub(super) fn previous_commit_call_start(
     None
 }
 
-pub(super) fn part_output_contains(
-    connection: &Connection,
-    call: &ShellCall,
-    needle: &str,
-) -> Result<bool, String> {
+pub(super) fn part_output_contains(connection: &Connection, call: &ShellCall, needle: &str) -> Result<bool, String> {
     let output: String = connection
         .query_row(
             "SELECT COALESCE(json_extract(data, '$.state.output'), '') || \
@@ -212,20 +187,14 @@ pub(super) fn part_output_contains(
 pub(super) fn command_may_create_commit(command: &str) -> bool {
     for segment in command.split([';', '&', '|', '\n']) {
         let tokens: Vec<&str> = segment.split_whitespace().collect();
-        let Some(mut index) = tokens
-            .iter()
-            .position(|token| *token == "git" || token.ends_with("/git"))
-        else {
+        let Some(mut index) = tokens.iter().position(|token| *token == "git" || token.ends_with("/git")) else {
             continue;
         };
         index += 1;
         while index < tokens.len() {
             let token = tokens[index];
             if token.starts_with('-') {
-                if matches!(
-                    token,
-                    "-C" | "-c" | "--git-dir" | "--work-tree" | "--namespace"
-                ) {
+                if matches!(token, "-C" | "-c" | "--git-dir" | "--work-tree" | "--namespace") {
                     index += 2;
                 } else {
                     index += 1;
@@ -235,12 +204,9 @@ pub(super) fn command_may_create_commit(command: &str) -> bool {
             match token {
                 "commit" | "merge" | "cherry-pick" | "rebase" | "revert" => return true,
                 "flow" => {
-                    return tokens[index + 1..].iter().any(|token| {
-                        matches!(
-                            *token,
-                            "finish" | "integrate" | "update" | "rebase" | "ship"
-                        )
-                    });
+                    return tokens[index + 1..]
+                        .iter()
+                        .any(|token| matches!(*token, "finish" | "integrate" | "update" | "rebase" | "ship"));
                 }
                 _ => break,
             }

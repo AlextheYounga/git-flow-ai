@@ -1,3 +1,4 @@
+use std::io;
 use std::io::Write;
 
 use clap::{Arg, ArgMatches, Command};
@@ -50,7 +51,7 @@ pub fn command() -> Command {
 pub fn run(matches: &ArgMatches, root: &mut Command) -> Result<(), FlowError> {
     let shell = matches
         .get_one::<String>("shell")
-        .expect("required by the command");
+        .ok_or_else(|| FlowError::InvalidCommandArgument("required shell argument".to_owned()))?;
     let mut output = Vec::new();
 
     match shell.as_str() {
@@ -60,8 +61,7 @@ pub fn run(matches: &ArgMatches, root: &mut Command) -> Result<(), FlowError> {
         }
         "zsh" => {
             generate(Zsh, root, "git-flow", &mut output);
-            let script = String::from_utf8(output)
-                .map_err(|error| FlowError::External(error.to_string()))?;
+            let script = String::from_utf8(output).map_err(|error| FlowError::External(error.to_string()))?;
             let script = script.replacen("_git-flow() {\n", ZSH_BRIDGE, 1);
             if !script.contains("words[1]=git-flow") {
                 return Err(FlowError::External(
@@ -84,35 +84,20 @@ pub fn run(matches: &ArgMatches, root: &mut Command) -> Result<(), FlowError> {
             let mut git = Command::new("git").subcommand(flow);
             let mut git_output = Vec::new();
             generate(Fish, &mut git, "git", &mut git_output);
-            let git_script = String::from_utf8(git_output)
-                .map_err(|error| FlowError::External(error.to_string()))?;
+            let git_script = String::from_utf8(git_output).map_err(|error| FlowError::External(error.to_string()))?;
             // Fish already defines generic __fish_git_* helpers. Keep this
             // generated bridge in its own namespace instead of replacing them.
             let git_script = git_script
-                .replace(
-                    "__fish_git_global_optspecs",
-                    "__fish_git_flow_subcommand_global_optspecs",
-                )
-                .replace(
-                    "__fish_git_needs_command",
-                    "__fish_git_flow_subcommand_needs_command",
-                )
-                .replace(
-                    "__fish_git_using_subcommand",
-                    "__fish_git_flow_subcommand_using_subcommand",
-                );
+                .replace("__fish_git_global_optspecs", "__fish_git_flow_subcommand_global_optspecs")
+                .replace("__fish_git_needs_command", "__fish_git_flow_subcommand_needs_command")
+                .replace("__fish_git_using_subcommand", "__fish_git_flow_subcommand_using_subcommand");
             output.extend_from_slice(git_script.as_bytes());
         }
         "powershell" => generate(PowerShell, root, "git-flow", &mut output),
         _ => {
-            return Err(FlowError::InvalidInput(format!(
-                "unsupported shell '{shell}'"
-            )));
+            return Err(FlowError::InvalidInput(format!("unsupported shell '{shell}'")));
         }
     }
 
-    std::io::stdout()
-        .lock()
-        .write_all(&output)
-        .map_err(|error| FlowError::External(error.to_string()))
+    io::stdout().lock().write_all(&output).map_err(|error| FlowError::External(error.to_string()))
 }

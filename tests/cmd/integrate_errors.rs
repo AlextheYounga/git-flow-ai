@@ -10,11 +10,7 @@ use super::{
 fn rejects_topic_branch_without_mutating_parent() {
     let directory = setup();
     let started = git_flow(directory.path(), &["feature", "start", "foo", "--no-fetch"]);
-    assert!(
-        started.status.success(),
-        "start failed: {}",
-        output_text(&started)
-    );
+    assert!(started.status.success(), "start failed: {}", output_text(&started));
     let parent_before = branch_tip(directory.path(), "main");
 
     let integrated = git_flow(directory.path(), &["integrate", "feature/foo"]);
@@ -23,11 +19,7 @@ fn rejects_topic_branch_without_mutating_parent() {
     assert!(output.contains("base branch"), "{output}");
     assert!(output.contains("finish"), "{output}");
     assert_eq!(branch_tip(directory.path(), "main"), parent_before);
-    assert!(
-        String::from_utf8_lossy(&git(directory.path(), &["tag", "--list"]).stdout)
-            .trim()
-            .is_empty()
-    );
+    assert!(String::from_utf8_lossy(&git(directory.path(), &["tag", "--list"]).stdout).trim().is_empty());
 }
 
 // A trunk has no integration target; the validation must run before any branch
@@ -48,10 +40,7 @@ fn rejects_base_without_parent() {
 #[test]
 fn rejects_self_parent() {
     let directory = setup();
-    git(
-        directory.path(),
-        &["config", "gitflow.branch.develop.parent", "develop"],
-    );
+    git(directory.path(), &["config", "gitflow.branch.develop.parent", "develop"]);
     let before = branch_tip(directory.path(), "develop");
 
     let integrated = git_flow(directory.path(), &["integrate", "develop"]);
@@ -65,10 +54,7 @@ fn rejects_self_parent() {
 #[test]
 fn rejects_disabled_upstream_strategy() {
     let directory = setup();
-    git(
-        directory.path(),
-        &["config", "gitflow.branch.develop.upstreamStrategy", "none"],
-    );
+    git(directory.path(), &["config", "gitflow.branch.develop.upstreamStrategy", "none"]);
     let before = branch_tip(directory.path(), "main");
 
     let integrated = git_flow(directory.path(), &["integrate", "develop"]);
@@ -92,11 +78,7 @@ fn rejects_unknown_branch() {
 fn rejects_current_topic_branch() {
     let directory = setup();
     let started = git_flow(directory.path(), &["feature", "start", "foo", "--no-fetch"]);
-    assert!(
-        started.status.success(),
-        "start failed: {}",
-        output_text(&started)
-    );
+    assert!(started.status.success(), "start failed: {}", output_text(&started));
 
     let integrated = git_flow(directory.path(), &["integrate"]);
     assert!(!integrated.status.success());

@@ -1,5 +1,6 @@
 use std::{
     collections::{BTreeMap, BTreeSet},
+    fs,
     path::{Component, Path, PathBuf},
 };
 
@@ -28,7 +29,7 @@ pub(super) fn worktree_paths(repo: &Repo) -> Vec<PathBuf> {
 }
 
 fn canonical_or_lexical(path: &Path) -> PathBuf {
-    std::fs::canonicalize(path).unwrap_or_else(|_| normalize_lexical(path))
+    fs::canonicalize(path).unwrap_or_else(|_| normalize_lexical(path))
 }
 
 fn normalize_lexical(path: &Path) -> PathBuf {
@@ -49,9 +50,7 @@ fn normalize_lexical(path: &Path) -> PathBuf {
 
 pub(super) fn path_in_roots(path: &Path, roots: &[PathBuf]) -> bool {
     let path = canonical_or_lexical(path);
-    roots
-        .iter()
-        .any(|root| path == *root || path.starts_with(root))
+    roots.iter().any(|root| path == *root || path.starts_with(root))
 }
 
 pub(super) fn project_ids(connection: &Connection, worktrees: &[PathBuf]) -> Vec<String> {
@@ -63,8 +62,7 @@ pub(super) fn project_ids(connection: &Connection, worktrees: &[PathBuf]) -> Vec
         {
             ids.extend(rows.flatten());
         }
-        if let Ok(mut statement) =
-            connection.prepare("SELECT project_id FROM project_directory WHERE directory = ?1")
+        if let Ok(mut statement) = connection.prepare("SELECT project_id FROM project_directory WHERE directory = ?1")
             && let Ok(rows) = statement.query_map([root.as_ref()], |row| row.get::<_, String>(0))
         {
             ids.extend(rows.flatten());
@@ -81,18 +79,10 @@ pub(super) fn load_sessions(
     let mut sessions = BTreeMap::new();
     if !project_ids.is_empty() {
         let placeholders = vec!["?"; project_ids.len()].join(",");
-        let sql = format!(
-            "SELECT id, parent_id, directory FROM session_v2 WHERE project_id IN ({placeholders})"
-        );
+        let sql = format!("SELECT id, parent_id, directory FROM session_v2 WHERE project_id IN ({placeholders})");
         if let Ok(mut statement) = connection.prepare(&sql)
             && let Ok(rows) = statement.query_map(params_from_iter(project_ids.iter()), |row| {
-                Ok((
-                    row.get::<_, String>(0)?,
-                    SessionRow {
-                        parent_id: row.get(1)?,
-                        directory: row.get(2)?,
-                    },
-                ))
+                Ok((row.get::<_, String>(0)?, SessionRow { parent_id: row.get(1)?, directory: row.get(2)? }))
             })
         {
             for (id, session) in rows.flatten() {
@@ -102,16 +92,10 @@ pub(super) fn load_sessions(
     }
     for root in worktrees {
         let root = root.to_string_lossy();
-        if let Ok(mut statement) = connection
-            .prepare("SELECT id, parent_id, directory FROM session_v2 WHERE directory = ?1")
+        if let Ok(mut statement) =
+            connection.prepare("SELECT id, parent_id, directory FROM session_v2 WHERE directory = ?1")
             && let Ok(rows) = statement.query_map([root.as_ref()], |row| {
-                Ok((
-                    row.get::<_, String>(0)?,
-                    SessionRow {
-                        parent_id: row.get(1)?,
-                        directory: row.get(2)?,
-                    },
-                ))
+                Ok((row.get::<_, String>(0)?, SessionRow { parent_id: row.get(1)?, directory: row.get(2)? }))
             })
         {
             for (id, session) in rows.flatten() {
@@ -125,10 +109,7 @@ pub(super) fn load_sessions(
 pub(super) fn root_session_id(sessions: &BTreeMap<String, SessionRow>, session_id: &str) -> String {
     let mut current = session_id;
     for _ in 0..32 {
-        match sessions
-            .get(current)
-            .and_then(|session| session.parent_id.as_deref())
-        {
+        match sessions.get(current).and_then(|session| session.parent_id.as_deref()) {
             Some(parent) if sessions.contains_key(parent) => current = parent,
             _ => break,
         }
@@ -136,10 +117,7 @@ pub(super) fn root_session_id(sessions: &BTreeMap<String, SessionRow>, session_i
     current.to_owned()
 }
 
-pub(super) fn session_user_messages(
-    connection: &Connection,
-    session_id: &str,
-) -> Vec<(i64, String, String)> {
+pub(super) fn session_user_messages(connection: &Connection, session_id: &str) -> Vec<(i64, String, String)> {
     let Ok(mut statement) = connection.prepare(
         "SELECT id, time_created, json_extract(data, '$.text') \
          FROM session_message \
@@ -149,11 +127,7 @@ pub(super) fn session_user_messages(
         return Vec::new();
     };
     let Ok(rows) = statement.query_map([session_id], |row| {
-        Ok((
-            row.get::<_, String>(0)?,
-            row.get::<_, i64>(1)?,
-            row.get::<_, Option<String>>(2)?,
-        ))
+        Ok((row.get::<_, String>(0)?, row.get::<_, i64>(1)?, row.get::<_, Option<String>>(2)?))
     }) else {
         return Vec::new();
     };

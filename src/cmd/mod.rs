@@ -6,10 +6,13 @@ mod finish;
 mod init;
 mod integrate;
 mod list;
+mod merge_preflight;
 mod merge_workflow;
+mod notes;
 mod overview;
 mod publish;
 mod recall;
+mod release;
 mod rename;
 mod shell_init;
 mod start;
@@ -35,6 +38,7 @@ pub fn execute() -> ExitCode {
         Some(("completion", arguments)) => completion::run(arguments, &mut root),
         Some(("delete", arguments)) => delete::run_shorthand(arguments),
         Some(("integrate", arguments)) => integrate::run(arguments),
+        Some(("notes", arguments)) => notes::run(arguments),
         Some(("overview", _)) => overview::run(),
         Some(("publish", arguments)) => publish::run_shorthand(arguments),
         Some(("recall", arguments)) => recall::run(arguments),
@@ -69,8 +73,8 @@ fn root_command() -> Command {
     let mut root = Command::new("git-flow")
         .about("git-flow-next is a modern reimplementation of git-flow")
         .long_about(
-            "git-flow-next is a modern reimplementation of git-flow in Rust that offers \
-             greater flexibility while maintaining backward compatibility with git-flow-avh.\n\n\
+            "git-flow-next is a modern reimplementation of git-flow in Rust with an \
+             opinionated default workflow.\n\n\
              It provides commands for working with Git branches according to the git-flow model.",
         )
         .arg(
@@ -86,6 +90,7 @@ fn root_command() -> Command {
         .subcommand(completion::command())
         .subcommand(delete::shorthand_command())
         .subcommand(integrate::command())
+        .subcommand(notes::command())
         .subcommand(finish::shorthand_command())
         .subcommand(overview::command())
         .subcommand(publish::shorthand_command())

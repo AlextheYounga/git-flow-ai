@@ -1,6 +1,7 @@
 use super::support::git_flow;
+use std::process;
 
-fn completion(shell: &str) -> std::process::Output {
+fn completion(shell: &str) -> process::Output {
     let directory = tempfile::tempdir().expect("create command directory");
     git_flow(directory.path(), &["completion", shell])
 }
@@ -10,11 +11,7 @@ fn completion(shell: &str) -> std::process::Output {
 #[test]
 fn generates_bash_completion_and_git_subcommand_bridge() {
     let output = completion("bash");
-    assert!(
-        output.status.success(),
-        "completion failed: {}",
-        String::from_utf8_lossy(&output.stderr)
-    );
+    assert!(output.status.success(), "completion failed: {}", String::from_utf8_lossy(&output.stderr));
     let script = String::from_utf8_lossy(&output.stdout);
     assert!(script.contains("complete -F _git__flow"));
     assert!(script.contains("_git_flow()"));
@@ -26,11 +23,7 @@ fn generates_bash_completion_and_git_subcommand_bridge() {
 #[test]
 fn generates_zsh_completion_and_git_subcommand_bridge() {
     let output = completion("zsh");
-    assert!(
-        output.status.success(),
-        "completion failed: {}",
-        String::from_utf8_lossy(&output.stderr)
-    );
+    assert!(output.status.success(), "completion failed: {}", String::from_utf8_lossy(&output.stderr));
     let script = String::from_utf8_lossy(&output.stdout);
     assert!(script.contains("_git-flow()"));
     assert!(script.contains("words[1]=git-flow"));
@@ -41,11 +34,7 @@ fn generates_zsh_completion_and_git_subcommand_bridge() {
 #[test]
 fn generates_fish_completion_for_both_invocation_forms() {
     let output = completion("fish");
-    assert!(
-        output.status.success(),
-        "completion failed: {}",
-        String::from_utf8_lossy(&output.stderr)
-    );
+    assert!(output.status.success(), "completion failed: {}", String::from_utf8_lossy(&output.stderr));
     let script = String::from_utf8_lossy(&output.stdout);
     assert!(script.contains("complete -c git-flow"));
     assert!(script.contains("complete -c git"));
@@ -59,11 +48,7 @@ fn generates_fish_completion_for_both_invocation_forms() {
 #[test]
 fn generates_powershell_completion_for_git_flow() {
     let output = completion("powershell");
-    assert!(
-        output.status.success(),
-        "completion failed: {}",
-        String::from_utf8_lossy(&output.stderr)
-    );
+    assert!(output.status.success(), "completion failed: {}", String::from_utf8_lossy(&output.stderr));
     assert!(String::from_utf8_lossy(&output.stdout).contains("git-flow"));
 }
 

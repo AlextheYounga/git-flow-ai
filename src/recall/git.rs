@@ -3,6 +3,8 @@ use std::env;
 use std::fs;
 use std::path::{Component, Path, PathBuf};
 use std::process::Command;
+use std::result;
+use std::str;
 
 use anyhow::{Context, Result, bail};
 use git2::{ErrorCode, ObjectType, Oid, Repository, Sort, StatusOptions};
@@ -28,10 +30,7 @@ impl GitRepository {
     }
 
     pub fn work_dir(&self) -> Result<PathBuf> {
-        self.repo
-            .workdir()
-            .map(Path::to_path_buf)
-            .context("recall requires a repository with a working tree")
+        self.repo.workdir().map(Path::to_path_buf).context("recall requires a repository with a working tree")
     }
 
     pub fn branch_name(&self) -> Option<String> {
@@ -43,19 +42,11 @@ impl GitRepository {
         let workdir = self.canonical_workdir()?;
         let cwd = env::current_dir()?;
         let cwd = fs::canonicalize(&cwd).unwrap_or_else(|_| normalize_lexical(&cwd));
-        let absolute = if input.is_absolute() {
-            input.to_path_buf()
-        } else {
-            cwd.join(input)
-        };
+        let absolute = if input.is_absolute() { input.to_path_buf() } else { cwd.join(input) };
         let absolute = fs::canonicalize(&absolute).unwrap_or_else(|_| normalize_lexical(&absolute));
-        let relative = absolute.strip_prefix(&workdir).with_context(|| {
-            format!(
-                "path {:?} is outside repository working tree {}",
-                input,
-                workdir.display()
-            )
-        })?;
+        let relative = absolute
+            .strip_prefix(&workdir)
+            .with_context(|| format!("path {:?} is outside repository working tree {}", input, workdir.display()))?;
         let relative = path_to_git_string(relative);
         self.classify_relative(&relative)
     }
@@ -63,61 +54,39 @@ impl GitRepository {
     pub fn resolve_repo_path(&self, relative: &str) -> Result<ResolvedPath> {
         let relative = relative.replace('\\', "/");
         let relative = relative.strip_prefix("./").unwrap_or(&relative);
-        let relative = if relative.is_empty() || relative == "." {
-            ".".to_owned()
-        } else {
-            relative.to_owned()
-        };
+        let relative = if relative.is_empty() || relative == "." { ".".to_owned() } else { relative.to_owned() };
         self.classify_relative(&relative)
     }
 
     fn classify_relative(&self, relative: &str) -> Result<ResolvedPath> {
         if relative == "." {
-            return Ok(ResolvedPath {
-                relative: ".".to_owned(),
-                kind: PathKind::Directory,
-            });
+            return Ok(ResolvedPath { relative: ".".to_owned(), kind: PathKind::Directory });
         }
 
         let workdir = self.canonical_workdir()?;
         if let Ok(metadata) = fs::metadata(workdir.join(relative)) {
             return Ok(ResolvedPath {
                 relative: relative.to_owned(),
-                kind: if metadata.is_dir() {
-                    PathKind::Directory
-                } else {
-                    PathKind::File
-                },
+                kind: if metadata.is_dir() { PathKind::Directory } else { PathKind::File },
             });
         }
 
         if let Some(is_directory) = self.head_tree_entry_is_directory(relative)? {
             return Ok(ResolvedPath {
                 relative: relative.to_owned(),
-                kind: if is_directory {
-                    PathKind::Directory
-                } else {
-                    PathKind::File
-                },
+                kind: if is_directory { PathKind::Directory } else { PathKind::File },
             });
         }
 
         let is_directory = self.history_path_is_directory(relative)?;
         Ok(ResolvedPath {
             relative: relative.to_owned(),
-            kind: if is_directory {
-                PathKind::Directory
-            } else {
-                PathKind::File
-            },
+            kind: if is_directory { PathKind::Directory } else { PathKind::File },
         })
     }
 
     fn canonical_workdir(&self) -> Result<PathBuf> {
-        let workdir = self
-            .repo
-            .workdir()
-            .context("path queries require a repository with a working tree")?;
+        let workdir = self.repo.workdir().context("path queries require a repository with a working tree")?;
         Ok(fs::canonicalize(workdir).unwrap_or_else(|_| normalize_lexical(workdir)))
     }
 
@@ -158,10 +127,7 @@ impl GitRepository {
         let statuses = self.repo.statuses(Some(&mut options))?;
         let mut paths = Vec::with_capacity(statuses.len());
         for entry in statuses.iter() {
-            paths.push(ChangedPath {
-                path: entry.path()?.to_owned(),
-                status: format!("{:?}", entry.status()),
-            });
+            paths.push(ChangedPath { path: entry.path()?.to_owned(), status: format!("{:?}", entry.status()) });
         }
         Ok(paths)
     }
@@ -173,13 +139,11 @@ impl GitRepository {
     pub fn path_scope_commits(&self, scope: &str) -> Result<Vec<Oid>> {
         let escaped = scope
             .chars()
-            .map(|character| {
-                if "\\*?[]".contains(character) {
-                    format!("\\{character}")
-                } else {
-                    character.to_string()
-                }
-            })
+            .map(
+                |character| {
+                    if "\\*?[]".contains(character) { format!("\\{character}") } else { character.to_string() }
+                },
+            )
             .collect::<String>();
         let file_pathspec = format!(":(glob)**/*{escaped}*");
         let directory_pathspec = format!(":(glob)**/*{escaped}*/**");
@@ -202,14 +166,9 @@ impl GitRepository {
         }
         command.args(["--format=%H", "--"]).args(pathspecs);
         command.current_dir(workdir);
-        let output = command
-            .output()
-            .with_context(|| format!("could not run git log for pathspecs {pathspecs:?}"))?;
+        let output = command.output().with_context(|| format!("could not run git log for pathspecs {pathspecs:?}"))?;
         if !output.status.success() {
-            bail!(
-                "git log failed for pathspecs {pathspecs:?}: {}",
-                String::from_utf8_lossy(&output.stderr).trim()
-            );
+            bail!("git log failed for pathspecs {pathspecs:?}: {}", String::from_utf8_lossy(&output.stderr).trim());
         }
         parse_commit_ids(&output.stdout)
     }
@@ -229,10 +188,7 @@ impl GitRepository {
         }
         let mut searched_refs = refs;
         searched_refs.push("HEAD".to_owned());
-        Ok((
-            walk.collect::<std::result::Result<Vec<_>, _>>()?,
-            searched_refs,
-        ))
+        Ok((walk.collect::<result::Result<Vec<_>, _>>()?, searched_refs))
     }
 
     pub fn branch_history(&self, branch: &str, head: Oid) -> Result<(Vec<Oid>, Option<Oid>)> {
@@ -263,10 +219,7 @@ impl GitRepository {
         let commit = self.repo.find_commit(oid)?;
         let message = commit.message()?;
         let subject = commit.summary()?.unwrap_or_default().to_owned();
-        let body = message
-            .split_once('\n')
-            .map(|(_, body)| body.trim().to_owned())
-            .unwrap_or_default();
+        let body = message.split_once('\n').map_or_default(|(_, body)| body.trim().to_owned());
         let note = match self.repo.find_note(Some(NOTES_REF), oid) {
             Ok(note) => Some(note.message()?.to_owned()),
             Err(error) if error.code() == ErrorCode::NotFound => None,
@@ -285,10 +238,8 @@ impl GitRepository {
     }
 
     pub fn resolve_commit(&self, revision: &str) -> Result<Oid> {
-        let object = self
-            .repo
-            .revparse_single(revision)
-            .with_context(|| format!("could not resolve revision {revision:?}"))?;
+        let object =
+            self.repo.revparse_single(revision).with_context(|| format!("could not resolve revision {revision:?}"))?;
         Ok(object.peel_to_commit()?.id())
     }
 
@@ -307,10 +258,7 @@ impl GitRepository {
         for reference in self.repo.references()? {
             let reference = reference?;
             let name = reference.name()?;
-            if name.starts_with("refs/heads/")
-                || name.starts_with("refs/remotes/")
-                || name.starts_with("refs/tags/")
-            {
+            if name.starts_with("refs/heads/") || name.starts_with("refs/remotes/") || name.starts_with("refs/tags/") {
                 refs.insert(name.to_owned());
             }
         }
@@ -335,15 +283,9 @@ fn normalize_lexical(path: &Path) -> PathBuf {
 }
 
 fn path_to_git_string(path: &Path) -> String {
-    let parts = path
-        .components()
-        .map(|component| component.as_os_str().to_string_lossy().into_owned())
-        .collect::<Vec<_>>();
-    if parts.is_empty() {
-        ".".to_owned()
-    } else {
-        parts.join("/")
-    }
+    let parts =
+        path.components().map(|component| component.as_os_str().to_string_lossy().into_owned()).collect::<Vec<_>>();
+    if parts.is_empty() { ".".to_owned() } else { parts.join("/") }
 }
 
 fn parse_commit_ids(output: &[u8]) -> Result<Vec<Oid>> {
@@ -351,7 +293,7 @@ fn parse_commit_ids(output: &[u8]) -> Result<Vec<Oid>> {
         .split(|byte| *byte == b'\n')
         .filter(|line| !line.is_empty())
         .map(|line| {
-            let text = std::str::from_utf8(line).context("git returned a non-UTF-8 object ID")?;
+            let text = str::from_utf8(line).context("git returned a non-UTF-8 object ID")?;
             Oid::from_str(text).context("git returned an invalid object ID")
         })
         .collect()

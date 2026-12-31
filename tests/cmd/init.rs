@@ -1,5 +1,5 @@
-#[path = "init/avh.rs"]
-mod avh;
+#[path = "init/configured_defaults.rs"]
+mod configured_defaults;
 #[path = "init/creation.rs"]
 mod creation;
 #[path = "init/defaults.rs"]

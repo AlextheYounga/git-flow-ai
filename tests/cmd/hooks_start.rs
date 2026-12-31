@@ -2,6 +2,7 @@ use super::{
     hooks_support::install_hook,
     support::{branch_exists, git, git_flow, initialize, repository},
 };
+use std::fs;
 
 // A nonzero pre-start hook blocks branch creation, preserving the hook's role
 // as a policy gate before start changes repository state.
@@ -15,15 +16,8 @@ fn pre_start_hook_can_block_topic_creation() {
         "#!/bin/sh\nprintf 'pre-hook blocked start\\n' >&2\nexit 1\n",
     );
 
-    let start = git_flow(
-        directory.path(),
-        &["feature", "start", "blocked", "--no-fetch"],
-    );
-    let output = format!(
-        "{}{}",
-        String::from_utf8_lossy(&start.stdout),
-        String::from_utf8_lossy(&start.stderr)
-    );
+    let start = git_flow(directory.path(), &["feature", "start", "blocked", "--no-fetch"]);
+    let output = format!("{}{}", String::from_utf8_lossy(&start.stdout), String::from_utf8_lossy(&start.stderr));
 
     assert!(!start.status.success());
     assert!(output.contains("pre-hook"), "{output}");
@@ -47,16 +41,9 @@ fn start_hooks_receive_branch_context_and_compatibility_arguments() {
         ),
     );
 
-    let start = git_flow(
-        directory.path(),
-        &["feature", "start", "hooked", "--no-fetch"],
-    );
-    assert!(
-        start.status.success(),
-        "topic start failed: {}",
-        String::from_utf8_lossy(&start.stderr)
-    );
-    let context = std::fs::read_to_string(marker).expect("read post-start hook context");
+    let start = git_flow(directory.path(), &["feature", "start", "hooked", "--no-fetch"]);
+    assert!(start.status.success(), "topic start failed: {}", String::from_utf8_lossy(&start.stderr));
+    let context = fs::read_to_string(marker).expect("read post-start hook context");
 
     for expected in [
         "BRANCH=feature/hooked",
@@ -71,10 +58,7 @@ fn start_hooks_receive_branch_context_and_compatibility_arguments() {
         "ARG4=develop",
         "ARG_COUNT=4",
     ] {
-        assert!(
-            context.contains(expected),
-            "missing {expected:?}: {context}"
-        );
+        assert!(context.contains(expected), "missing {expected:?}: {context}");
     }
     assert!(branch_exists(directory.path(), "feature/hooked"));
 }
@@ -86,11 +70,7 @@ fn start_version_filter_changes_the_created_branch_name() {
     let directory = repository();
     initialize(directory.path());
     let marker = directory.path().join("filter-hook-context.txt");
-    install_hook(
-        directory.path(),
-        "filter-flow-release-start-version",
-        "#!/bin/sh\nprintf 'v%s\\n' \"$1\"\n",
-    );
+    install_hook(directory.path(), "filter-flow-release-start-version", "#!/bin/sh\nprintf 'v%s\\n' \"$1\"\n");
     install_hook(
         directory.path(),
         "post-flow-release-start",
@@ -101,21 +81,14 @@ fn start_version_filter_changes_the_created_branch_name() {
         ),
     );
 
-    let start = git_flow(
-        directory.path(),
-        &["release", "start", "1.2.3", "--no-fetch"],
-    );
+    let start = git_flow(directory.path(), &["release", "start", "1.2.3", "--no-fetch"]);
     let output = String::from_utf8_lossy(&start.stdout);
 
-    assert!(
-        start.status.success(),
-        "filtered release start failed: {}",
-        String::from_utf8_lossy(&start.stderr)
-    );
+    assert!(start.status.success(), "filtered release start failed: {}", String::from_utf8_lossy(&start.stderr));
     assert!(output.contains("Version filter changed '1.2.3' to 'v1.2.3'"));
     assert!(branch_exists(directory.path(), "release/v1.2.3"));
     assert!(!branch_exists(directory.path(), "release/1.2.3"));
-    let context = std::fs::read_to_string(marker).expect("read filter hook context");
+    let context = fs::read_to_string(marker).expect("read filter hook context");
     assert!(context.contains("VERSION=v1.2.3"), "{context}");
     assert!(context.contains("BRANCH_NAME=v1.2.3"), "{context}");
 }
@@ -136,11 +109,7 @@ fn start_version_filter_can_derive_an_omitted_branch_name() {
     let start = git_flow(directory.path(), &["release", "start", "--no-fetch"]);
     let output = String::from_utf8_lossy(&start.stdout);
 
-    assert!(
-        start.status.success(),
-        "filter-derived start failed: {}",
-        String::from_utf8_lossy(&start.stderr)
-    );
+    assert!(start.status.success(), "filter-derived start failed: {}", String::from_utf8_lossy(&start.stderr));
     assert!(output.contains("Version filter derived name '1.4.0'"));
     assert!(branch_exists(directory.path(), "release/1.4.0"));
 }
@@ -151,11 +120,7 @@ fn start_version_filter_can_derive_an_omitted_branch_name() {
 fn empty_version_filter_output_keeps_empty_name_validation() {
     let directory = repository();
     initialize(directory.path());
-    install_hook(
-        directory.path(),
-        "filter-flow-release-start-version",
-        "#!/bin/sh\nexit 0\n",
-    );
+    install_hook(directory.path(), "filter-flow-release-start-version", "#!/bin/sh\nexit 0\n");
 
     let start = git_flow(directory.path(), &["release", "start", "--no-fetch"]);
 
@@ -177,11 +142,7 @@ fn failing_version_filter_reports_hook_failure_without_creating_a_branch() {
     );
 
     let start = git_flow(directory.path(), &["release", "start", "--no-fetch"]);
-    let output = format!(
-        "{}{}",
-        String::from_utf8_lossy(&start.stdout),
-        String::from_utf8_lossy(&start.stderr)
-    );
+    let output = format!("{}{}", String::from_utf8_lossy(&start.stdout), String::from_utf8_lossy(&start.stderr));
 
     assert_eq!(start.status.code(), Some(3));
     assert!(output.contains("version filter"), "{output}");
@@ -195,23 +156,12 @@ fn failing_version_filter_reports_hook_failure_without_creating_a_branch() {
 fn hotfix_version_filter_changes_the_created_branch_name() {
     let directory = repository();
     initialize(directory.path());
-    install_hook(
-        directory.path(),
-        "filter-flow-hotfix-start-version",
-        "#!/bin/sh\nprintf 'hotfix-%s\\n' \"$1\"\n",
-    );
+    install_hook(directory.path(), "filter-flow-hotfix-start-version", "#!/bin/sh\nprintf 'hotfix-%s\\n' \"$1\"\n");
 
-    let start = git_flow(
-        directory.path(),
-        &["hotfix", "start", "1.0.1", "--no-fetch"],
-    );
+    let start = git_flow(directory.path(), &["hotfix", "start", "1.0.1", "--no-fetch"]);
     let output = String::from_utf8_lossy(&start.stdout);
 
-    assert!(
-        start.status.success(),
-        "filtered hotfix start failed: {}",
-        String::from_utf8_lossy(&start.stderr)
-    );
+    assert!(start.status.success(), "filtered hotfix start failed: {}", String::from_utf8_lossy(&start.stderr));
     assert!(output.contains("Version filter changed '1.0.1' to 'hotfix-1.0.1'"));
     assert!(branch_exists(directory.path(), "hotfix/hotfix-1.0.1"));
     assert!(!branch_exists(directory.path(), "hotfix/1.0.1"));
@@ -223,14 +173,8 @@ fn hotfix_version_filter_changes_the_created_branch_name() {
 fn custom_branch_type_hook_receives_its_configured_context() {
     let directory = repository();
     initialize(directory.path());
-    git(
-        directory.path(),
-        &["config", "gitflow.branch.support.prefix", "sup/"],
-    );
-    git(
-        directory.path(),
-        &["config", "gitflow.branch.support.parent", "main"],
-    );
+    git(directory.path(), &["config", "gitflow.branch.support.prefix", "sup/"]);
+    git(directory.path(), &["config", "gitflow.branch.support.parent", "main"]);
     let marker = directory.path().join("custom-hook-context.txt");
     install_hook(
         directory.path(),
@@ -241,27 +185,12 @@ fn custom_branch_type_hook_receives_its_configured_context() {
         ),
     );
 
-    let start = git_flow(
-        directory.path(),
-        &["support", "start", "lts-1.0", "--no-fetch"],
-    );
+    let start = git_flow(directory.path(), &["support", "start", "lts-1.0", "--no-fetch"]);
 
-    assert!(
-        start.status.success(),
-        "custom branch start failed: {}",
-        String::from_utf8_lossy(&start.stderr)
-    );
+    assert!(start.status.success(), "custom branch start failed: {}", String::from_utf8_lossy(&start.stderr));
     assert!(branch_exists(directory.path(), "sup/lts-1.0"));
-    let context = std::fs::read_to_string(marker).expect("read custom hook context");
-    for expected in [
-        "BRANCH=sup/lts-1.0",
-        "BRANCH_NAME=lts-1.0",
-        "BRANCH_TYPE=support",
-        "BASE_BRANCH=main",
-    ] {
-        assert!(
-            context.contains(expected),
-            "missing {expected:?}: {context}"
-        );
+    let context = fs::read_to_string(marker).expect("read custom hook context");
+    for expected in ["BRANCH=sup/lts-1.0", "BRANCH_NAME=lts-1.0", "BRANCH_TYPE=support", "BASE_BRANCH=main"] {
+        assert!(context.contains(expected), "missing {expected:?}: {context}");
     }
 }

@@ -3,6 +3,7 @@ use crate::{
     git::{BranchSyncStatus, FetchBranchError, Repo},
 };
 
+#[derive(Clone, Copy)]
 pub(super) struct SyncPreflightRequest<'a> {
     pub remote: &'a str,
     pub branch_type: &'a str,
@@ -36,26 +37,18 @@ pub(super) fn run(repo: &Repo, request: SyncPreflightRequest<'_>) -> Result<(), 
     let mut topic_ref_found = true;
     let mut parent_ref_found = true;
 
-    if should_fetch
-        && repo
-            .remote_exists(remote)
-            .map_err(|error| FlowError::git("check configured remote", error))?
-    {
+    if should_fetch && repo.remote_exists(remote).map_err(|error| FlowError::git("check configured remote", error))? {
         println!("Fetching from remote '{remote}'...");
 
         if !parent_branch.is_empty() {
             match repo.fetch_branch(remote, parent_branch) {
                 Err(FetchBranchError::MissingRemoteRef) if check_parent_sync => {
-                    println!(
-                        "Note: Remote branch for base '{parent_branch}' not found; skipping parent sync check"
-                    );
+                    println!("Note: Remote branch for base '{parent_branch}' not found; skipping parent sync check");
                     parent_ref_found = false;
                     prune_tracking_ref(repo, remote, parent_branch);
                 }
                 Err(FetchBranchError::MissingRemoteRef) => {
-                    println!(
-                        "Note: Could not fetch base branch '{parent_branch}': remote ref not found"
-                    );
+                    println!("Note: Could not fetch base branch '{parent_branch}': remote ref not found");
                     prune_tracking_ref(repo, remote, parent_branch);
                 }
                 Err(FetchBranchError::Failed(error)) => {
@@ -99,33 +92,18 @@ pub(super) fn run(repo: &Repo, request: SyncPreflightRequest<'_>) -> Result<(), 
 
     if !force
         && topic_ref_found
-        && let Some(comparison) =
-            repo.compare_branch_with_remote(topic_branch)
-                .map_err(|error| {
-                    FlowError::git(
-                        format!("determine sync status for branch '{topic_branch}'"),
-                        error,
-                    )
-                })?
+        && let Some(comparison) = repo
+            .compare_branch_with_remote(topic_branch)
+            .map_err(|error| FlowError::git(format!("determine sync status for branch '{topic_branch}'"), error))?
     {
         match comparison.status {
-            BranchSyncStatus::Behind | BranchSyncStatus::Diverged => {
-                return Err(SyncPreflightError::TopicNotInSync {
-                    branch: topic_branch.to_owned(),
-                    tracking_branch: comparison.tracking_branch,
-                    status: comparison.status,
-                    commit_count: comparison.commit_count,
-                    branch_type: branch_type.to_owned(),
-                    short_name: short_name.to_owned(),
-                    operation: operation.to_owned(),
-                }
-                .into());
+            BranchSyncStatus::Ahead if tolerate_topic_ahead => {
+                println!(
+                    "Note: Local branch '{topic_branch}' is {} commit(s) ahead of remote",
+                    comparison.commit_count
+                );
             }
-            BranchSyncStatus::Ahead if tolerate_topic_ahead => println!(
-                "Note: Local branch '{topic_branch}' is {} commit(s) ahead of remote",
-                comparison.commit_count
-            ),
-            BranchSyncStatus::Ahead => {
+            BranchSyncStatus::Behind | BranchSyncStatus::Diverged | BranchSyncStatus::Ahead => {
                 return Err(SyncPreflightError::TopicNotInSync {
                     branch: topic_branch.to_owned(),
                     tracking_branch: comparison.tracking_branch,
@@ -145,18 +123,10 @@ pub(super) fn run(repo: &Repo, request: SyncPreflightRequest<'_>) -> Result<(), 
         && check_parent_sync
         && !parent_branch.is_empty()
         && parent_ref_found
-        && let Some(comparison) =
-            repo.compare_branch_with_remote(parent_branch)
-                .map_err(|error| {
-                    FlowError::git(
-                        format!("determine sync status for branch '{parent_branch}'"),
-                        error,
-                    )
-                })?
-        && matches!(
-            comparison.status,
-            BranchSyncStatus::Behind | BranchSyncStatus::Diverged
-        )
+        && let Some(comparison) = repo
+            .compare_branch_with_remote(parent_branch)
+            .map_err(|error| FlowError::git(format!("determine sync status for branch '{parent_branch}'"), error))?
+        && matches!(comparison.status, BranchSyncStatus::Behind | BranchSyncStatus::Diverged)
     {
         return Err(SyncPreflightError::ParentNotInSync {
             branch: parent_branch.to_owned(),

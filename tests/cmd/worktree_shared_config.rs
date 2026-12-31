@@ -1,4 +1,5 @@
 use super::support::{branch_exists, config_value, git, git_flow, repository};
+use std::fs;
 
 // Managed-worktree provenance belongs only to local Git config. Shared config
 // status and sync must ignore it so another clone neither adopts nor deletes a
@@ -28,15 +29,8 @@ fn worktree_marker_stays_local_during_shared_config_sync() {
         ],
     );
     assert!(added.status.success());
-    assert_eq!(
-        config_value(directory.path(), "gitflow.worktree.feature/example.managed").as_deref(),
-        Some("true")
-    );
-    assert!(
-        !std::fs::read_to_string(directory.path().join(".gitflow"))
-            .expect("read shared config")
-            .contains("worktree.")
-    );
+    assert_eq!(config_value(directory.path(), "gitflow.worktree.feature/example.managed").as_deref(), Some("true"));
+    assert!(!fs::read_to_string(directory.path().join(".gitflow")).expect("read shared config").contains("worktree."));
 
     let before_sync = git_flow(directory.path(), &["config", "status"]);
     assert!(
@@ -45,15 +39,8 @@ fn worktree_marker_stays_local_during_shared_config_sync() {
         String::from_utf8_lossy(&before_sync.stderr)
     );
     let synced = git_flow(directory.path(), &["config", "sync"]);
-    assert!(
-        synced.status.success(),
-        "config sync failed: {}",
-        String::from_utf8_lossy(&synced.stderr)
-    );
-    assert_eq!(
-        config_value(directory.path(), "gitflow.worktree.feature/example.managed").as_deref(),
-        Some("true")
-    );
+    assert!(synced.status.success(), "config sync failed: {}", String::from_utf8_lossy(&synced.stderr));
+    assert_eq!(config_value(directory.path(), "gitflow.worktree.feature/example.managed").as_deref(), Some("true"));
     assert!(branch_exists(directory.path(), "feature/example"));
     let after_sync = git_flow(directory.path(), &["config", "status"]);
     assert!(

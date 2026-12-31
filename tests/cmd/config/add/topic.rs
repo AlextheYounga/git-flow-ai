@@ -23,11 +23,7 @@ fn adds_topic_type_with_explicit_and_default_settings() {
             "--downstream-strategy=merge",
         ],
     );
-    assert!(
-        added.status.success(),
-        "config add topic failed: {}",
-        String::from_utf8_lossy(&added.stderr)
-    );
+    assert!(added.status.success(), "config add topic failed: {}", String::from_utf8_lossy(&added.stderr));
     for (key, expected) in [
         ("type", "topic"),
         ("parent", "develop"),
@@ -39,20 +35,9 @@ fn adds_topic_type_with_explicit_and_default_settings() {
     ] {
         let key = format!("gitflow.branch.epic.{key}");
         let actual = run_git(directory.path(), &["config", "--local", "--get", &key]);
-        assert_eq!(
-            String::from_utf8_lossy(&actual.stdout).trim(),
-            expected,
-            "{key}"
-        );
+        assert_eq!(String::from_utf8_lossy(&actual.stdout).trim(), expected, "{key}");
     }
-    assert!(
-        !git_output(
-            directory.path(),
-            &["show-ref", "--verify", "--quiet", "refs/heads/epic"]
-        )
-        .status
-        .success()
-    );
+    assert!(!git_output(directory.path(), &["show-ref", "--verify", "--quiet", "refs/heads/epic"]).status.success());
 
     let explicit = run_git_flow(
         directory.path(),
@@ -69,11 +54,7 @@ fn adds_topic_type_with_explicit_and_default_settings() {
             "--tag=true",
         ],
     );
-    assert!(
-        explicit.status.success(),
-        "explicit topic add failed: {}",
-        String::from_utf8_lossy(&explicit.stderr)
-    );
+    assert!(explicit.status.success(), "explicit topic add failed: {}", String::from_utf8_lossy(&explicit.stderr));
     for (key, expected) in [
         ("parent", "main"),
         ("startPoint", "main"),
@@ -84,39 +65,19 @@ fn adds_topic_type_with_explicit_and_default_settings() {
     ] {
         let key = format!("gitflow.branch.experiment.{key}");
         let actual = run_git(directory.path(), &["config", "--local", "--get", &key]);
-        assert_eq!(
-            String::from_utf8_lossy(&actual.stdout).trim(),
-            expected,
-            "{key}"
-        );
+        assert_eq!(String::from_utf8_lossy(&actual.stdout).trim(), expected, "{key}");
     }
 
-    let duplicate = run_git_flow(
-        directory.path(),
-        &["config", "add", "topic", "feature", "develop"],
-    );
-    assert!(
-        !duplicate.status.success(),
-        "duplicate topic add unexpectedly succeeded"
-    );
+    let duplicate = run_git_flow(directory.path(), &["config", "add", "topic", "feature", "develop"]);
+    assert!(!duplicate.status.success(), "duplicate topic add unexpectedly succeeded");
     assert_eq!(duplicate.status.code(), Some(4));
 
-    let missing_parent = run_git_flow(
-        directory.path(),
-        &["config", "add", "topic", "invalid-parent", "nonexistent"],
-    );
+    let missing_parent = run_git_flow(directory.path(), &["config", "add", "topic", "invalid-parent", "nonexistent"]);
     assert_eq!(missing_parent.status.code(), Some(5));
 
     let missing_starting_point = run_git_flow(
         directory.path(),
-        &[
-            "config",
-            "add",
-            "topic",
-            "invalid-start",
-            "develop",
-            "--starting-point=nonexistent",
-        ],
+        &["config", "add", "topic", "invalid-start", "develop", "--starting-point=nonexistent"],
     );
     assert_eq!(missing_starting_point.status.code(), Some(5));
 }

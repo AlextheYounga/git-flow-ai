@@ -5,6 +5,7 @@ use super::{
         setup_base_update_conflict, setup_topic_conflict,
     },
 };
+use std::fs;
 
 // Abort without an active update is intentionally harmless and must not leave
 // an empty continuation record behind.
@@ -14,11 +15,7 @@ fn abort_without_an_in_progress_update_is_a_no_op() {
     initialize(directory.path());
 
     let aborted = git_flow(directory.path(), &["update", "--abort"]);
-    assert!(
-        aborted.status.success(),
-        "abort failed: {}",
-        output_text(&aborted)
-    );
+    assert!(aborted.status.success(), "abort failed: {}", output_text(&aborted));
     assert!(!merge_state_path(directory.path()).exists());
 }
 
@@ -42,8 +39,7 @@ fn saves_self_describing_topic_update_state() {
     git(directory.path(), &["checkout", "feature/x"]);
     begin_topic_update_conflict(directory.path(), &["feature", "update", "x"]);
 
-    let state =
-        std::fs::read_to_string(merge_state_path(directory.path())).expect("read update state");
+    let state = fs::read_to_string(merge_state_path(directory.path())).expect("read update state");
     for field in [
         r#""action":"update""#,
         r#""branchType":"feature""#,
@@ -62,8 +58,7 @@ fn saves_self_describing_topic_update_state() {
 fn saves_self_describing_base_update_state() {
     let directory = setup_base_update_conflict();
 
-    let state =
-        std::fs::read_to_string(merge_state_path(directory.path())).expect("read update state");
+    let state = fs::read_to_string(merge_state_path(directory.path())).expect("read update state");
     for field in [
         r#""action":"update""#,
         r#""branchType":"develop""#,
@@ -84,15 +79,8 @@ fn abort_takes_precedence_over_continue() {
     begin_topic_update_conflict(directory.path(), &["feature", "update", "x"]);
     let feature_tip = branch_tip(directory.path(), "feature/x");
 
-    let aborted = git_flow(
-        directory.path(),
-        &["feature", "update", "--continue", "--abort", "x"],
-    );
-    assert!(
-        aborted.status.success(),
-        "abort failed: {}",
-        output_text(&aborted)
-    );
+    let aborted = git_flow(directory.path(), &["feature", "update", "--continue", "--abort", "x"]);
+    assert!(aborted.status.success(), "abort failed: {}", output_text(&aborted));
     assert!(!merge_in_progress(directory.path()));
     assert!(!merge_state_path(directory.path()).exists());
     assert_eq!(branch_tip(directory.path(), "feature/x"), feature_tip);
@@ -106,14 +94,11 @@ fn refuses_to_restart_an_update_that_is_already_in_progress() {
     git(directory.path(), &["checkout", "feature/x"]);
     begin_topic_update_conflict(directory.path(), &["feature", "update", "x"]);
     let state_path = merge_state_path(directory.path());
-    let state_before = std::fs::read(&state_path).expect("read update state");
+    let state_before = fs::read(&state_path).expect("read update state");
 
     let repeated = git_flow(directory.path(), &["feature", "update", "x"]);
     assert_eq!(repeated.status.code(), Some(3));
     assert!(output_text(&repeated).contains("update"));
     assert!(merge_in_progress(directory.path()));
-    assert_eq!(
-        std::fs::read(state_path).expect("read unchanged state"),
-        state_before
-    );
+    assert_eq!(fs::read(state_path).expect("read unchanged state"), state_before);
 }
