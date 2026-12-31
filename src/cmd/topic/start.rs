@@ -6,7 +6,7 @@ use crate::{
     errors::FlowError,
     git::{self, ConfigScope, Repo},
     hooks::{self, HookAction, HookContext},
-    worktree,
+    note_reminders, worktree,
 };
 use clap::{Arg, ArgAction, ArgMatches, Command};
 
@@ -203,18 +203,25 @@ pub(in crate::cmd) fn run_with_request(branch_type: &str, request: StartRequest)
             eprintln!("Warning: Failed to store base branch: {error}");
         }
         println!("Created branch '{full_branch_name}' from '{start_point}'");
+        let mut reminder = None;
         if create_worktree {
             let target = worktree::create_at(&directory, &config, &repo, &full_branch_name, &worktree_path, false)?;
             if create_note {
                 let worktree_repo = Repo::open(&target).map_err(|error| FlowError::git("open new worktree", error))?;
-                worktree_repo
+                let anchor = worktree_repo
                     .create_note_anchor(&full_branch_name, note_template.as_deref())
                     .map_err(|error| FlowError::git("create note anchor", error))?;
+                reminder = Some(note_reminders::start_reminder(&full_branch_name, &anchor));
             }
             println!("Created worktree for branch '{full_branch_name}' at {}", target.display());
         } else if create_note {
-            repo.create_note_anchor(&full_branch_name, note_template.as_deref())
+            let anchor = repo
+                .create_note_anchor(&full_branch_name, note_template.as_deref())
                 .map_err(|error| FlowError::git("create note anchor", error))?;
+            reminder = Some(note_reminders::start_reminder(&full_branch_name, &anchor));
+        }
+        if let Some(reminder) = reminder {
+            println!("{reminder}");
         }
         Ok(StartedBranch { short_name: name.clone(), full_branch_name: full_branch_name.clone() })
     })

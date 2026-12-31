@@ -82,8 +82,9 @@ impl Repo {
         if current != branch {
             return Err(format!("cannot recreate note anchor: {branch} is not checked out"));
         }
-        self.create_note_anchor(branch, None).map_err(|error| format!("recreate dropped note anchor: {error}"))?;
-        self.commit_id("HEAD")
+        let anchor =
+            self.create_note_anchor(branch, None).map_err(|error| format!("recreate dropped note anchor: {error}"))?;
+        Ok(anchor)
     }
 
     pub(crate) fn rename_note_anchor(&self, anchor: &str, new_branch: &str) -> Result<(), String> {

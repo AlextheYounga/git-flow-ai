@@ -52,6 +52,10 @@ standalone planning note.
   `git flow recall --search "note anchor for <topic>"` before creating a
   `docs(git): note anchor for <topic>` anchor on the development branch
   allowed by the repository.
+- Start and finish print note-anchor reminders. Ordinary commits also print a
+  reminder when a known agent harness is detected and the branch already has a
+  planning note; respond by updating the note with genuinely supported context,
+  not by inventing content.
 
 ## Write the note
 

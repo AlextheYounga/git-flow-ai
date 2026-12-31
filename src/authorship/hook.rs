@@ -41,7 +41,8 @@ fn hook_script(executable: &Path) -> String {
          if [ -x \"$original\" ]; then\n\
            \"$original\" \"$@\" || exit $?\n\
          fi\n\
-         {executable} authorship hook \"$1\" >/dev/null 2>&1 || true\n"
+         {executable} authorship hook \"$1\" >/dev/null 2>&1 || true\n\
+         {executable} notes commit-hook 2>/dev/null || true\n"
     )
 }
 

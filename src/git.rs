@@ -494,7 +494,7 @@ impl Repo {
         if output.status.success() { Ok(()) } else { Err(output_detail(&output)) }
     }
 
-    pub fn create_note_anchor(&self, branch: &str, template: Option<&Path>) -> Result<(), String> {
+    pub fn create_note_anchor(&self, branch: &str, template: Option<&Path>) -> Result<String, String> {
         let subject = format!("docs(git): note anchor for branch {branch}");
         let output = self.output(["commit", "--allow-empty", "--only", "-m", &subject])?;
         if !output.status.success() {
@@ -515,7 +515,7 @@ impl Repo {
                 return Err(format!("failed to attach note template: {}", output_detail(&output)));
             }
         }
-        Ok(())
+        self.commit_id("HEAD")
     }
 
     pub fn checkout(&self, branch: &str) -> Result<(), String> {

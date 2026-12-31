@@ -5,7 +5,7 @@ use std::env;
 
 use clap::{Arg, ArgAction, ArgMatches, Command};
 
-use crate::errors::FlowError;
+use crate::{errors::FlowError, note_reminders};
 
 pub(super) const DEFAULT_NOTES_REF: &str = "commits";
 
@@ -86,6 +86,7 @@ pub(super) fn command() -> Command {
                 .long_about(REMOTE_ABOUT)
                 .arg(remote_arg()),
         )
+        .subcommand(Command::new("commit-hook").hide(true))
 }
 
 fn notes_ref_arg() -> Arg {
@@ -112,6 +113,12 @@ pub(super) fn run(matches: &ArgMatches) -> Result<(), FlowError> {
         Some(("push", arguments)) => sync::push(&directory, arguments),
         Some(("pull", arguments)) => sync::pull(&directory, arguments),
         Some(("sync", arguments)) => sync::sync(&directory, arguments),
+        Some(("commit-hook", _)) => {
+            if let Some(reminder) = note_reminders::commit_hook_reminder() {
+                println!("{reminder}");
+            }
+            Ok(())
+        }
         None => print_help(),
         Some((name, _)) => Err(FlowError::InvalidInput(format!("unregistered notes command: {name}"))),
     }
