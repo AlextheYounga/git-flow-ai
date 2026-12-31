@@ -4,6 +4,7 @@ use crate::{
     config::{self, Config},
     errors::FlowError,
     git::{self, ConfigScope, Repo},
+    hooks::{self, HookAction, HookContext},
 };
 
 pub(super) fn command(branch_type: &str) -> Command {
@@ -63,7 +64,15 @@ pub(super) fn run(branch_type: &str, matches: &ArgMatches) -> Result<(), FlowErr
         return Err(FlowError::NotInitialized);
     }
 
-    let name = matches.get_one::<String>("name").map_or("", String::as_str);
+    let requested_name = matches.get_one::<String>("name").map_or("", String::as_str);
+    let name = hooks::run_version_filter(&repo, branch_type, requested_name)?;
+    if name != requested_name {
+        if requested_name.is_empty() {
+            println!("Version filter derived name '{name}'");
+        } else {
+            println!("Version filter changed '{requested_name}' to '{name}'");
+        }
+    }
     if name.is_empty() {
         return Err(FlowError::InvalidInput(
             "branch name cannot be empty".to_owned(),
@@ -107,43 +116,58 @@ pub(super) fn run(branch_type: &str, matches: &ArgMatches) -> Result<(), FlowErr
         .filter(|base| !base.is_empty())
         .map_or(configured_start_point.as_str(), String::as_str);
 
-    let should_fetch = resolve_fetch(&config, branch_type, matches);
-    if should_fetch
-        && repo
-            .remote_exists(&config.remote)
-            .map_err(|error| FlowError::git("check configured remote", error))?
-    {
-        println!("Fetching from {}...", config.remote);
-        if let Err(error) = repo.fetch(&config.remote) {
-            eprintln!("Warning: {error}");
+    let hook_context = HookContext {
+        branch_type: branch_type.to_owned(),
+        branch_name: name.clone(),
+        full_branch: full_branch_name.clone(),
+        base_branch: start_point.to_owned(),
+        origin: config.remote.clone(),
+        version: if branch_config.tag {
+            name.clone()
+        } else {
+            String::new()
+        },
+    };
+    hooks::with_hooks(&repo, HookAction::Start, hook_context, || {
+        let should_fetch = resolve_fetch(&config, branch_type, matches);
+        if should_fetch
+            && repo
+                .remote_exists(&config.remote)
+                .map_err(|error| FlowError::git("check configured remote", error))?
+        {
+            println!("Fetching from {}...", config.remote);
+            if let Err(error) = repo.fetch(&config.remote) {
+                eprintln!("Warning: {error}");
+            }
         }
-    }
 
-    if repo
-        .branch_exists(&full_branch_name)
-        .map_err(|error| FlowError::git("check branch", error))?
-    {
-        return Err(FlowError::BranchExists(full_branch_name));
-    }
-    if !repo
-        .ref_exists(start_point)
-        .map_err(|error| FlowError::git("check start point", error))?
-    {
-        return Err(FlowError::BranchNotFound(start_point.to_owned()));
-    }
+        if repo
+            .branch_exists(&full_branch_name)
+            .map_err(|error| FlowError::git("check branch", error))?
+        {
+            return Err(FlowError::BranchExists(full_branch_name));
+        }
+        if !repo
+            .ref_exists(start_point)
+            .map_err(|error| FlowError::git("check start point", error))?
+        {
+            return Err(FlowError::BranchNotFound(start_point.to_owned()));
+        }
 
-    repo.create_branch(&full_branch_name, start_point)
-        .map_err(|error| FlowError::git("create branch", error))?;
-    let key = git::base_branch_key(&full_branch_name);
-    if let Err(error) = git::write_config(&directory, &key, start_point, &ConfigScope::Default) {
-        eprintln!("Warning: Failed to store base branch: {error}");
-    }
-    println!("Created branch '{full_branch_name}' from '{start_point}'");
-    if create_note {
-        repo.create_note_anchor(&full_branch_name, note_template.as_deref())
-            .map_err(|error| FlowError::git("create note anchor", error))?;
-    }
-    Ok(())
+        repo.create_branch(&full_branch_name, start_point)
+            .map_err(|error| FlowError::git("create branch", error))?;
+        let key = git::base_branch_key(&full_branch_name);
+        if let Err(error) = git::write_config(&directory, &key, start_point, &ConfigScope::Default)
+        {
+            eprintln!("Warning: Failed to store base branch: {error}");
+        }
+        println!("Created branch '{full_branch_name}' from '{start_point}'");
+        if create_note {
+            repo.create_note_anchor(&full_branch_name, note_template.as_deref())
+                .map_err(|error| FlowError::git("create note anchor", error))?;
+        }
+        Ok(())
+    })
 }
 
 fn note_template(repo: &Repo) -> Result<Option<std::path::PathBuf>, FlowError> {

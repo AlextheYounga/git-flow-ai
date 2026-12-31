@@ -1,0 +1,242 @@
+use std::{
+    io,
+    path::{Path, PathBuf},
+    process::{Command, Output},
+};
+
+use crate::{
+    errors::FlowError,
+    git::{self, ConfigScope, Repo},
+};
+
+#[derive(Clone, Copy)]
+pub(crate) enum HookAction {
+    Start,
+}
+
+impl HookAction {
+    fn name(self) -> &'static str {
+        match self {
+            Self::Start => "start",
+        }
+    }
+
+    fn arguments(self, context: &HookContext) -> Vec<&str> {
+        vec![
+            context.branch_name.as_str(),
+            context.origin.as_str(),
+            context.full_branch.as_str(),
+            context.base_branch.as_str(),
+        ]
+    }
+}
+
+pub(crate) struct HookContext {
+    pub branch_type: String,
+    pub branch_name: String,
+    pub full_branch: String,
+    pub base_branch: String,
+    pub origin: String,
+    pub version: String,
+}
+
+pub(crate) fn run_version_filter(
+    repo: &Repo,
+    branch_type: &str,
+    version: &str,
+) -> Result<String, FlowError> {
+    let name = format!("filter-flow-{branch_type}-start-version");
+    let Some(path) = hook_path(repo, &name)? else {
+        return Ok(version.to_owned());
+    };
+    let output = run_script(repo, &path, &[version], &[]).map_err(|error| {
+        FlowError::git(
+            "run version filter",
+            format!("version filter '{name}' failed: {error}"),
+        )
+    })?;
+    if !output.status.success() {
+        return Err(FlowError::git(
+            "run version filter",
+            format!(
+                "version filter '{name}' failed: exit code {}: {}",
+                exit_code(&output),
+                String::from_utf8_lossy(&output.stderr).trim()
+            ),
+        ));
+    }
+    let filtered = String::from_utf8_lossy(&output.stdout).trim().to_owned();
+    Ok(if filtered.is_empty() {
+        version.to_owned()
+    } else {
+        filtered
+    })
+}
+
+pub(crate) fn with_hooks(
+    repo: &Repo,
+    action: HookAction,
+    context: HookContext,
+    operation: impl FnOnce() -> Result<(), FlowError>,
+) -> Result<(), FlowError> {
+    run_pre_hook(repo, action, &context)?;
+    let result = operation();
+    let exit_code = if result.is_ok() { "0" } else { "1" };
+    if let Some(output) = run_post_hook(repo, action, &context, exit_code) {
+        print!("{output}");
+    }
+    result
+}
+
+fn run_pre_hook(repo: &Repo, action: HookAction, context: &HookContext) -> Result<(), FlowError> {
+    let name = format!("pre-flow-{}-{}", context.branch_type, action.name());
+    let Some(path) = hook_path(repo, &name)? else {
+        return Ok(());
+    };
+    let args = action.arguments(context);
+    let output =
+        run_script(repo, &path, &args, &hook_environment(context, None)).map_err(|error| {
+            FlowError::git("run pre-hook", format!("pre-hook '{name}' failed: {error}"))
+        })?;
+    if output.status.success() {
+        return Ok(());
+    }
+    let detail = combined_output(&output);
+    Err(FlowError::git(
+        "run pre-hook",
+        if detail.is_empty() {
+            format!(
+                "pre-hook '{name}' failed with exit code {}",
+                exit_code(&output)
+            )
+        } else {
+            format!(
+                "pre-hook '{name}' failed with exit code {}:\n{detail}",
+                exit_code(&output)
+            )
+        },
+    ))
+}
+
+fn run_post_hook(
+    repo: &Repo,
+    action: HookAction,
+    context: &HookContext,
+    exit_code: &str,
+) -> Option<String> {
+    let name = format!("post-flow-{}-{}", context.branch_type, action.name());
+    let path = hook_path(repo, &name).ok().flatten()?;
+    let args = action.arguments(context);
+    let output = run_script(
+        repo,
+        &path,
+        &args,
+        &hook_environment(context, Some(exit_code)),
+    )
+    .ok()?;
+    Some(combined_output(&output))
+}
+
+fn hook_path(repo: &Repo, name: &str) -> Result<Option<PathBuf>, FlowError> {
+    let hooks_dir = git::read_config(
+        repo.work_tree(),
+        "gitflow.path.hooks",
+        &ConfigScope::Default,
+    )
+    .ok()
+    .flatten()
+    .filter(|path| !path.is_empty())
+    .or_else(|| {
+        git::read_config(repo.work_tree(), "core.hooksPath", &ConfigScope::Default)
+            .ok()
+            .flatten()
+            .filter(|path| !path.is_empty())
+    });
+    let hooks_dir = match hooks_dir {
+        Some(path) => {
+            let path = PathBuf::from(path);
+            if path.is_absolute() {
+                path
+            } else {
+                repo.work_tree().join(path)
+            }
+        }
+        None => repo
+            .common_git_dir()
+            .map_err(|error| FlowError::git("locate Git hooks directory", error))?
+            .join("hooks"),
+    };
+    let path = hooks_dir.join(name);
+    match std::fs::metadata(&path) {
+        Ok(metadata) if is_executable(&metadata) && metadata.is_file() => Ok(Some(path)),
+        Ok(_) => Ok(None),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
+        Err(error) => Err(FlowError::git(
+            "inspect Git hook",
+            format!("{}: {error}", path.display()),
+        )),
+    }
+}
+
+fn run_script(
+    repo: &Repo,
+    path: &Path,
+    args: &[&str],
+    environment: &[(String, String)],
+) -> Result<Output, String> {
+    #[cfg(windows)]
+    let mut command = {
+        let mut command = Command::new("sh");
+        command.arg(path);
+        command
+    };
+    #[cfg(not(windows))]
+    let mut command = Command::new(path);
+
+    command
+        .args(args)
+        .current_dir(repo.work_tree())
+        .envs(environment.iter().map(|(key, value)| (key, value)));
+    command
+        .output()
+        .map_err(|error| format!("could not execute {}: {error}", path.display()))
+}
+
+fn hook_environment(context: &HookContext, exit_code: Option<&str>) -> Vec<(String, String)> {
+    let mut environment = vec![
+        ("BRANCH".to_owned(), context.full_branch.clone()),
+        ("BRANCH_NAME".to_owned(), context.branch_name.clone()),
+        ("BRANCH_TYPE".to_owned(), context.branch_type.clone()),
+        ("BASE_BRANCH".to_owned(), context.base_branch.clone()),
+        ("ORIGIN".to_owned(), context.origin.clone()),
+    ];
+    if !context.version.is_empty() {
+        environment.push(("VERSION".to_owned(), context.version.clone()));
+    }
+    if let Some(exit_code) = exit_code {
+        environment.push(("EXIT_CODE".to_owned(), exit_code.to_owned()));
+    }
+    environment
+}
+
+fn combined_output(output: &Output) -> String {
+    let mut combined = String::from_utf8_lossy(&output.stdout).into_owned();
+    combined.push_str(&String::from_utf8_lossy(&output.stderr));
+    combined
+}
+
+fn exit_code(output: &Output) -> i32 {
+    output.status.code().unwrap_or(1)
+}
+
+#[cfg(unix)]
+fn is_executable(metadata: &std::fs::Metadata) -> bool {
+    use std::os::unix::fs::PermissionsExt;
+
+    metadata.permissions().mode() & 0o111 != 0
+}
+
+#[cfg(not(unix))]
+fn is_executable(_metadata: &std::fs::Metadata) -> bool {
+    true
+}

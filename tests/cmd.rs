@@ -28,6 +28,8 @@ mod finish_push_support;
 mod finish_shorthand;
 #[path = "cmd/finish_sync.rs"]
 mod finish_sync;
+#[path = "cmd/hooks_start.rs"]
+mod hooks_start;
 #[path = "cmd/init.rs"]
 mod init;
 #[path = "cmd/integrate.rs"]
