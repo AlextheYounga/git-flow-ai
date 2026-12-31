@@ -6,6 +6,4 @@ constraint: Do not delete any interactive features. In particular, `git flow not
 
 rejected: Removing interactive `notes list` selection or Markdown rendering, and removing `inquire`/`termimad` on the grounds that agents should use `recall` or `--plain`. The user explicitly values the interactive browsing experience.
 
-## Open questions
-
-Which non-interactive legacy items to cut (suggestions discussed, not yet all approved): `shell-init` and `GIT_FLOW_CD_FILE` navigation plumbing, `completion` and `clap_complete`, unused `--verbose` flag, the non-functional ambiguous-branch confirmation prompt, `init`/`finish` interactive prompts (kept unless user approves), and stale `git-flow-next` branding in help/version output.
+decision: The non-interactive legacy items previously listed here as open questions were approved for removal: `shell-init` and `GIT_FLOW_CD_FILE` navigation plumbing, `completion` and `clap_complete`, the unused `--verbose` flag, and stale `git-flow-next` branding. They are implemented on this branch. The ambiguous-branch confirmation prompt is an interactive feature; it was reported as a separate issue and left untouched.
