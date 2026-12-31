@@ -28,12 +28,16 @@ decision: With no `gitflow.worktreePath` and no `--path`, linked worktrees are p
 
 decision: `git flow init` ensures `.git/info/exclude` contains the root-anchored pattern `/.worktrees/`, preserving existing entries and avoiding duplicates. This rule covers the default `.worktrees` directory even when a custom worktree path overrides where worktrees are placed.
 
+## Note anchors
+
+decision: Notes mode is on by default (`gitflow.notes.enabled=true`), persisted by init so new topic branches create an empty commit anchor carrying the branch note. `release` defaults to `note=false`; an explicit branch-level `gitflow.branch.release.note=true` or `--note` re-enables it. `gitflow.notes.enabled=false` or `--no-note` disables notes, preserving precedence global config → branch note → CLI.
+
 ## Status
 
-Implemented in commit `0d4f0a2` on `feature/defaults`.
+Implemented in commits `0d4f0a2` and `432fa7f` on `feature/defaults`.
 
 decision: A global/system git-flow layout containing `gitflow.version` plus at least one base and one topic is treated as a complete layout and replaces the built-in branch set; otherwise configured branch properties overlay built-ins and typed custom branches are added. Stale branch entries without a valid type are ignored.
 
-verification: `cargo fmt --check` passed; `cargo test --quiet` reported 437 passed across 4 suites; `cargo clippy --all-targets -- -D warnings` reported no issues. Behavioral tests cover partial and complete global layouts, interactive prompt defaults, explicit flag precedence, fix/refactor topic starts, removed bugfix command, and `.worktrees` exclusion preservation and deduplication.
+verification: `cargo fmt --check` passed; `cargo test --quiet` reported 441 passed across 4 suites; `cargo clippy --all-targets -- -D warnings` reported no issues. Behavioral tests cover partial and complete global layouts, interactive prompt defaults, explicit flag precedence, fix/refactor topic starts, removed bugfix command, `.worktrees` exclusion preservation and deduplication, default-on note anchors, the release exception, note override precedence, and notes persistence.
 
 No known gaps remain between this note and the implementation.
