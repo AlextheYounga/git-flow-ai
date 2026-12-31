@@ -7,6 +7,8 @@ pub enum FlowError {
     NotInitialized,
     BranchExists(String),
     BranchNotFound(String),
+    LocalBranchNotFound(String),
+    RemoteBranchExists { remote: String, branch: String },
     RemoteBranchNotFound { remote: String, branch: String },
     RemoteNotConfigured { remote: String, operation: String },
     CircularDependency(String),
@@ -24,7 +26,9 @@ impl FlowError {
         match self {
             Self::InvalidInput(_) => 2,
             Self::BranchExists(_) => 4,
+            Self::RemoteBranchExists { .. } => 4,
             Self::BranchNotFound(_) => 5,
+            Self::LocalBranchNotFound(_) => 5,
             Self::RemoteBranchNotFound { .. } => 5,
             Self::RemoteNotConfigured { .. } => 3,
             Self::NotInitialized => 1,
@@ -58,6 +62,12 @@ impl fmt::Display for FlowError {
             Self::BranchExists(name) => write!(formatter, "branch '{name}' already exists"),
             Self::BranchNotFound(name) => {
                 write!(formatter, "start point branch '{name}' does not exist")
+            }
+            Self::LocalBranchNotFound(name) => {
+                write!(formatter, "local branch '{name}' does not exist")
+            }
+            Self::RemoteBranchExists { remote, branch } => {
+                write!(formatter, "branch '{branch}' already exists on remote '{remote}'")
             }
             Self::RemoteBranchNotFound { remote, branch } => {
                 write!(formatter, "branch '{branch}' not found on remote '{remote}'")

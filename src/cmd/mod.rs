@@ -1,6 +1,7 @@
 mod checkout;
 mod config;
 mod init;
+mod publish;
 mod start;
 mod topic;
 mod track;

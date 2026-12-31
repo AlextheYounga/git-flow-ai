@@ -4,6 +4,10 @@ mod checkout;
 mod config;
 #[path = "cmd/init.rs"]
 mod init;
+#[path = "cmd/publish.rs"]
+mod publish;
+#[path = "cmd/publish_push_option.rs"]
+mod publish_push_option;
 #[path = "cmd/start.rs"]
 mod start;
 #[path = "cmd/support.rs"]

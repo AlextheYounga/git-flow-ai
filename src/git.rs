@@ -74,6 +74,30 @@ pub fn read_config(
     Err(output_detail(&output))
 }
 
+pub fn read_config_values(
+    directory: &Path,
+    key: &str,
+    scope: &ConfigScope,
+) -> Result<Vec<String>, String> {
+    let mut args = vec![OsString::from("config")];
+    args.extend(scope_args(scope));
+    args.push("--null".into());
+    args.push("--get-all".into());
+    args.push(key.into());
+
+    let output = output_at(directory, args)?;
+    if output.status.code() == Some(1) {
+        return Ok(Vec::new());
+    }
+    if !output.status.success() {
+        return Err(output_detail(&output));
+    }
+    Ok(String::from_utf8_lossy(&output.stdout)
+        .split_terminator('\0')
+        .map(str::to_owned)
+        .collect())
+}
+
 pub fn write_config(
     directory: &Path,
     key: &str,
@@ -267,6 +291,35 @@ impl Repo {
         } else {
             Err(format!(
                 "failed to fetch from remote '{remote}': {}",
+                output_detail(&output)
+            ))
+        }
+    }
+
+    pub fn push_branch(
+        &self,
+        remote: &str,
+        branch: &str,
+        push_options: &[String],
+    ) -> Result<(), String> {
+        let mut args = vec![
+            OsString::from("push"),
+            OsString::from("--set-upstream"),
+            OsString::from(remote),
+        ];
+        args.extend(
+            push_options
+                .iter()
+                .map(|option| OsString::from(format!("--push-option={option}"))),
+        );
+        args.push(OsString::from(branch));
+
+        let output = self.output(args)?;
+        if output.status.success() {
+            Ok(())
+        } else {
+            Err(format!(
+                "failed to push branch '{branch}' to '{remote}': {}",
                 output_detail(&output)
             ))
         }

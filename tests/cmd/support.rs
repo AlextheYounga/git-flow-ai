@@ -65,6 +65,20 @@ pub(super) fn initialize(directory: &Path) {
     );
 }
 
+pub(super) fn repository_with_remote(remote_name: &str) -> (tempfile::TempDir, tempfile::TempDir) {
+    let directory = repository();
+    initialize(directory.path());
+    let remote = tempfile::tempdir().expect("create bare remote directory");
+    git(remote.path(), &["init", "--bare", "--initial-branch=main"]);
+    let remote_path = remote.path().to_str().expect("UTF-8 temporary path");
+    git(
+        directory.path(),
+        &["remote", "add", remote_name, remote_path],
+    );
+    git(directory.path(), &["push", remote_name, "main", "develop"]);
+    (directory, remote)
+}
+
 pub(super) fn branch_exists(directory: &Path, branch: &str) -> bool {
     let reference = format!("refs/heads/{branch}");
     command(
