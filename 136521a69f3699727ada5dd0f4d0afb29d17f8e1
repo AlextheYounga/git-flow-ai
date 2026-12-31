@@ -9,3 +9,11 @@ rejected: Keeping shared top-level verbs under `cmd/topic/` and adding CLI helpe
 constraint: Preserve command names, dynamic topic-type registration, initialization exceptions, navigation behavior, and all existing black-box CLI behavior. Verify with the existing functional test suite, formatting, and Clippy; do not add unit tests for implementation internals.
 
 supersedes: 5eef62f (the earlier `cmd/topic/` grouping for shared top-level verbs)
+
+## Verification
+
+Verified on `develop` after the migration: `cargo test --offline --quiet` passed 499 tests across 4 suites; `cargo test --offline --all-targets --quiet` passed 499 tests across 3 suites; `cargo fmt --all -- --check` and `cargo clippy --offline --all-targets -- -D warnings` passed.
+
+constraint: `Workspace::open_initialized` is used only where setup order is identical. `start` and `track` retain validation before config loading, while init, config, notes, checkout, and worktree retain their distinct initialization flows.
+
+learned: The remaining clap derives outside `src/cmd` are `ValueEnum` derivations for domain flag values in `recall/model.rs`, `recall/path.rs`, and `recall/render.rs`; they do not define commands or handle `ArgMatches`.
