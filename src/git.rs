@@ -193,6 +193,7 @@ pub fn read_config_entries(
 pub struct Repo {
     work_tree: PathBuf,
     git_dir: PathBuf,
+    bare: bool,
 }
 
 impl Repo {
@@ -206,7 +207,26 @@ impl Repo {
         let work_tree = values.first().ok_or_else(|| "git did not report a work-tree path".to_owned())?;
         let git_dir = values.get(1).ok_or_else(|| "git did not report an absolute Git directory".to_owned())?;
 
-        Ok(Self { work_tree: PathBuf::from(work_tree), git_dir: PathBuf::from(git_dir) })
+        Ok(Self { work_tree: PathBuf::from(work_tree), git_dir: PathBuf::from(git_dir), bare: false })
+    }
+
+    pub(crate) fn open_bare(directory: &Path) -> Result<Self, String> {
+        let output = output_at(directory, ["rev-parse", "--is-bare-repository", "--absolute-git-dir"])?;
+        if !output.status.success() {
+            return Err(output_detail(&output));
+        }
+        let values: Vec<_> = String::from_utf8_lossy(&output.stdout).lines().map(str::to_owned).collect();
+        let is_bare = values.first().ok_or_else(|| "git did not report whether the repository is bare".to_owned())?;
+        if is_bare != "true" {
+            return Err("repository is not bare".to_owned());
+        }
+        let git_dir = values.get(1).ok_or_else(|| "git did not report an absolute Git directory".to_owned())?;
+        let git_dir = PathBuf::from(git_dir);
+        Ok(Self { work_tree: git_dir.clone(), git_dir, bare: true })
+    }
+
+    pub(crate) fn is_bare(&self) -> bool {
+        self.bare
     }
 
     pub fn work_tree(&self) -> &Path {
