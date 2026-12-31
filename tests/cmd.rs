@@ -8,6 +8,12 @@ mod config;
 mod delete;
 #[path = "cmd/finish.rs"]
 mod finish;
+#[path = "cmd/finish_parent_sync.rs"]
+mod finish_parent_sync;
+#[path = "cmd/finish_sync.rs"]
+mod finish_sync;
+#[path = "cmd/finish_sync_support.rs"]
+mod finish_sync_support;
 #[path = "cmd/init.rs"]
 mod init;
 #[path = "cmd/integrate.rs"]

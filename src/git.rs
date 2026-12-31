@@ -5,6 +5,9 @@ use std::{
 };
 
 mod merge;
+pub(crate) mod sync;
+
+pub(crate) use sync::{BranchSyncStatus, FetchBranchError};
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum ConfigScope {

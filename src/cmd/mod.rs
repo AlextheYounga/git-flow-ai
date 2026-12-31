@@ -11,6 +11,7 @@ mod overview;
 mod publish;
 mod rename;
 mod start;
+mod sync_preflight;
 mod topic;
 mod track;
 mod update;

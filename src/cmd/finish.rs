@@ -138,11 +138,17 @@ pub(super) fn run(branch_type: &str, matches: &ArgMatches) -> Result<(), FlowErr
         matches,
         &directory,
     )?;
-    fetch_before_finish(
+    super::sync_preflight::finish(
         &repo,
-        &config,
-        options.should_fetch,
-        matches.get_flag("force"),
+        super::sync_preflight::FinishRequest {
+            remote: &config.remote,
+            branch_type,
+            topic_branch: &full_name,
+            short_name: &short_name,
+            parent_branch: &branch_config.parent,
+            should_fetch: options.should_fetch,
+            force: matches.get_flag("force"),
+        },
     )?;
     if options.require_fast_forward
         && !repo
@@ -288,33 +294,6 @@ fn confirm_nonstandard_branch(
             "operation cancelled by user".to_owned(),
         ))
     }
-}
-
-fn fetch_before_finish(
-    repo: &Repo,
-    config: &Config,
-    should_fetch: bool,
-    force: bool,
-) -> Result<(), FlowError> {
-    if !should_fetch
-        || !repo
-            .remote_exists(&config.remote)
-            .map_err(|error| FlowError::git("check configured remote", error))?
-    {
-        return Ok(());
-    }
-    println!("Fetching from remote '{}'...", config.remote);
-    if let Err(error) = repo.fetch(&config.remote) {
-        if force {
-            eprintln!("Warning: Could not fetch from '{}': {error}", config.remote);
-        } else {
-            return Err(FlowError::git(
-                format!("fetch from remote '{}'", config.remote),
-                error,
-            ));
-        }
-    }
-    Ok(())
 }
 
 fn auto_update_children(
