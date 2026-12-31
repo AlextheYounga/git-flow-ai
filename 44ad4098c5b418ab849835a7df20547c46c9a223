@@ -13,3 +13,9 @@ decision: `git flow skills add` leaves any existing entry untouched unless `--fo
 rejected: Bundling `conventional-commits` alongside the four workflow skills; the user chose to keep the bundle to contextual-commits, git-flow, git-planning, and git-recall.
 
 rejected: A `remove` subcommand; deleting the directory is trivial and the surface stays minimal.
+
+decision: Ship two skills, not four: `contextual-commits` remains its own skill, while the branch workflow, planning, and recall guidance form one `git-flow` skill directory whose `SKILL.md` points at `references/planning.md` and `references/recall.md`. OpenCode's skill documentation specifies supporting files beside `SKILL.md` belong to the same skill and are read only when the entry document directs the agent to them; a directory containing `SKILL.md` is exactly one skill. The user rejected shipping multiple git-flow* skills that all relate to one tool. This replaces the four-skill bundle and the git-planning and git-recall skill names in the earlier decision.
+
+decision: Keep `contextual-commits` as a separate skill. It defines commit-message and Git-note conventions that are orthogonal to the branch workflow and apply to plain git commits in any repository; the workflow skills refer to it.
+
+decision: Embed the whole `skills/` tree with rust-embed and install every file under each skill directory, creating `references/` as needed; compare the complete installed file tree against the bundle for up-to-date and differs status. Replaces the `include_str!` bundling in the earlier decision, after rust-embed was added in 6941167.
