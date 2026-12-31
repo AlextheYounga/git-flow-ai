@@ -29,11 +29,11 @@ pub enum VersionSelection {
     Major,
 }
 
-pub(super) fn command() -> ClapCommand {
+pub(in crate::cmd) fn command() -> ClapCommand {
     cli::command()
 }
 
-pub(super) fn run(matches: &ArgMatches) -> Result<(), FlowError> {
+pub(in crate::cmd) fn run(matches: &ArgMatches) -> Result<(), FlowError> {
     let directory =
         env::current_dir().map_err(|error| FlowError::git("determine current directory", error.to_string()))?;
     let repo = Repo::open(&directory).map_err(|error| FlowError::git("open repository", error))?;
@@ -233,7 +233,7 @@ fn ensure_tag_available(repo: &Repo, branch_config: &BranchConfig, version: &str
     Ok(())
 }
 
-pub(super) fn output<I, S>(root: &Path, program: impl AsRef<OsStr>, args: I) -> Result<String, FlowError>
+pub(in crate::cmd) fn output<I, S>(root: &Path, program: impl AsRef<OsStr>, args: I) -> Result<String, FlowError>
 where
     I: IntoIterator<Item = S>,
     S: AsRef<OsStr>,
@@ -252,7 +252,7 @@ where
         .map_err(|_| FlowError::External(format!("{} returned non-UTF-8 output", program.as_ref().to_string_lossy())))
 }
 
-pub(super) fn run_command<I, S>(root: &Path, program: impl AsRef<OsStr>, args: I) -> Result<(), FlowError>
+pub(in crate::cmd) fn run_command<I, S>(root: &Path, program: impl AsRef<OsStr>, args: I) -> Result<(), FlowError>
 where
     I: IntoIterator<Item = S>,
     S: AsRef<OsStr>,

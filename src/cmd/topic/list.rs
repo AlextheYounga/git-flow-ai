@@ -4,7 +4,7 @@ use std::env;
 
 use crate::{config, errors::FlowError, git::Repo, worktree};
 
-pub(super) fn command(branch_type: &str) -> Command {
+pub(in crate::cmd) fn command(branch_type: &str) -> Command {
     Command::new("list").about(format!("List all {branch_type} branches")).arg(
         Arg::new("worktrees")
             .long("worktrees")
@@ -13,7 +13,7 @@ pub(super) fn command(branch_type: &str) -> Command {
     )
 }
 
-pub(super) fn run(branch_type: &str, matches: &ArgMatches) -> Result<(), FlowError> {
+pub(in crate::cmd) fn run(branch_type: &str, matches: &ArgMatches) -> Result<(), FlowError> {
     let directory =
         env::current_dir().map_err(|error| FlowError::git("determine current directory", error.to_string()))?;
     let repo = Repo::open(&directory).map_err(|error| FlowError::git("open repository", error))?;

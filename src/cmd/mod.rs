@@ -1,25 +1,16 @@
-mod checkout;
 mod completion;
 mod config;
-mod delete;
-mod finish;
 mod init;
 mod integrate;
-mod list;
 mod notes;
 mod overview;
-mod publish;
 mod recall;
-mod release;
-mod rename;
 mod shell_init;
-mod start;
 mod topic;
-mod track;
-mod update;
 mod version;
 mod worktree;
 
+use self::topic::{delete, finish, publish, rename, update};
 use std::process::ExitCode;
 
 use clap::{Arg, ArgAction, Command};

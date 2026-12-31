@@ -12,7 +12,7 @@ use clap::{Arg, ArgAction, ArgMatches, Command};
 
 use self::options::{note_template, resolve_worktree_overrides};
 
-pub(super) fn command(branch_type: &str) -> Command {
+pub(in crate::cmd) fn command(branch_type: &str) -> Command {
     Command::new("start")
         .about(format!("Start a new {branch_type} branch"))
         .arg(Arg::new("name").index(1).value_name("NAME").help("Name of the new branch"))
@@ -85,7 +85,7 @@ pub(super) fn command(branch_type: &str) -> Command {
         )
 }
 
-pub(super) struct StartRequest {
+pub(in crate::cmd) struct StartRequest {
     pub name: String,
     pub base: Option<String>,
     pub fetch: Option<bool>,
@@ -96,12 +96,12 @@ pub(super) struct StartRequest {
     pub quiet: bool,
 }
 
-pub(super) struct StartedBranch {
+pub(in crate::cmd) struct StartedBranch {
     pub short_name: String,
     pub full_branch_name: String,
 }
 
-pub(super) fn run(branch_type: &str, matches: &ArgMatches) -> Result<(), FlowError> {
+pub(in crate::cmd) fn run(branch_type: &str, matches: &ArgMatches) -> Result<(), FlowError> {
     let (worktree, worktree_path) = resolve_worktree_overrides(matches);
     let request = StartRequest {
         name: matches.get_one::<String>("name").cloned().unwrap_or_default(),
@@ -122,7 +122,7 @@ pub(super) fn run(branch_type: &str, matches: &ArgMatches) -> Result<(), FlowErr
     run_with_request(branch_type, request).map(|_| ())
 }
 
-pub(super) fn run_with_request(branch_type: &str, request: StartRequest) -> Result<StartedBranch, FlowError> {
+pub(in crate::cmd) fn run_with_request(branch_type: &str, request: StartRequest) -> Result<StartedBranch, FlowError> {
     let directory =
         env::current_dir().map_err(|error| FlowError::git("determine current directory", error.to_string()))?;
     let repo = Repo::open(&directory).map_err(|error| FlowError::git("open repository", error))?;

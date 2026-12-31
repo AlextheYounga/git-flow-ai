@@ -2,6 +2,17 @@ use std::collections::BTreeSet;
 use std::env;
 use std::io::{self, Write};
 
+mod checkout;
+pub(super) mod delete;
+pub(super) mod finish;
+mod list;
+pub(super) mod publish;
+mod release;
+pub(super) mod rename;
+mod start;
+mod track;
+pub(super) mod update;
+
 use clap::{ArgMatches, Command};
 
 use crate::{
@@ -9,8 +20,6 @@ use crate::{
     errors::FlowError,
     git::Repo,
 };
-
-use super::{checkout, delete, finish, list, publish, release, rename, start, track, update};
 
 pub(super) fn commands() -> Vec<Command> {
     let mut branch_types = BTreeSet::new();

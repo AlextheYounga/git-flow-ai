@@ -8,11 +8,11 @@ use crate::{
     worktree,
 };
 
-pub(super) fn command(branch_type: &str) -> Command {
+pub(in crate::cmd) fn command(branch_type: &str) -> Command {
     build_command(format!("Rename a {branch_type} branch"), true)
 }
 
-pub(super) fn shorthand_command() -> Command {
+pub(in crate::cmd) fn shorthand_command() -> Command {
     build_command("Rename the current topic branch".to_owned(), false)
 }
 
@@ -32,11 +32,11 @@ fn build_command(about: String, include_old_name: bool) -> Command {
     )
 }
 
-pub(super) fn run(branch_type: &str, matches: &ArgMatches) -> Result<(), FlowError> {
+pub(in crate::cmd) fn run(branch_type: &str, matches: &ArgMatches) -> Result<(), FlowError> {
     run_with_branch_type(Some(branch_type), matches)
 }
 
-pub(super) fn run_shorthand(matches: &ArgMatches) -> Result<(), FlowError> {
+pub(in crate::cmd) fn run_shorthand(matches: &ArgMatches) -> Result<(), FlowError> {
     run_with_branch_type(None, matches)
 }
 
@@ -52,7 +52,7 @@ fn run_with_branch_type(branch_type: Option<&str>, matches: &ArgMatches) -> Resu
     let is_shorthand = branch_type.is_none();
     let branch_type = match branch_type {
         Some(branch_type) => branch_type.to_owned(),
-        None => super::topic::detect_current_branch_type(&repo, &config)?,
+        None => super::detect_current_branch_type(&repo, &config)?,
     };
     let branch_config = config
         .branches

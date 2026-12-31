@@ -10,7 +10,7 @@ use crate::{
     navigate, worktree,
 };
 
-pub(super) fn command(branch_type: &str) -> Command {
+pub(in crate::cmd) fn command(branch_type: &str) -> Command {
     Command::new("checkout")
         .about(format!("Check out a {branch_type} branch"))
         .arg(Arg::new("name").index(1).value_name("NAME").help("Branch name or unique name prefix"))
@@ -48,7 +48,7 @@ pub(super) fn command(branch_type: &str) -> Command {
         )
 }
 
-pub(super) fn run(branch_type: &str, matches: &ArgMatches) -> Result<(), FlowError> {
+pub(in crate::cmd) fn run(branch_type: &str, matches: &ArgMatches) -> Result<(), FlowError> {
     let directory =
         env::current_dir().map_err(|error| FlowError::git("determine current directory", error.to_string()))?;
     let repo = Repo::open(&directory).map_err(|error| FlowError::git("open repository", error))?;

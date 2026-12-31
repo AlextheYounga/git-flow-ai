@@ -13,15 +13,15 @@ use crate::{
     },
 };
 
-pub(super) fn command() -> Command {
+pub(in crate::cmd) fn command() -> Command {
     update_command("update", None, false)
 }
 
-pub(super) fn rebase_command() -> Command {
+pub(in crate::cmd) fn rebase_command() -> Command {
     update_command("rebase", None, true)
 }
 
-pub(super) fn topic_command(branch_type: &str) -> Command {
+pub(in crate::cmd) fn topic_command(branch_type: &str) -> Command {
     update_command("update", Some(branch_type), false)
 }
 
@@ -60,7 +60,11 @@ fn update_command(name: &str, branch_type: Option<&str>, force_rebase: bool) -> 
     command
 }
 
-pub(super) fn run(branch_type: Option<&str>, matches: &ArgMatches, force_rebase: bool) -> Result<(), FlowError> {
+pub(in crate::cmd) fn run(
+    branch_type: Option<&str>,
+    matches: &ArgMatches,
+    force_rebase: bool,
+) -> Result<(), FlowError> {
     let directory =
         env::current_dir().map_err(|error| FlowError::git("determine current directory", error.to_string()))?;
     let repo = Repo::open(&directory).map_err(|error| FlowError::git("open repository", error))?;
@@ -245,7 +249,7 @@ fn resolve_target(
     }
 
     let current = current_branch(repo)?;
-    if let Some(branch_type) = super::topic::current_branch_type(&current, config)? {
+    if let Some(branch_type) = super::current_branch_type(&current, config)? {
         return Ok(Target { branch_name: current, config_name: branch_type });
     }
 
@@ -255,7 +259,7 @@ fn resolve_target(
     {
         return Ok(Target { branch_name, config_name: name.clone() });
     }
-    if let Some(name) = super::topic::type_for_branch_name(&branch_name, config)? {
+    if let Some(name) = super::type_for_branch_name(&branch_name, config)? {
         return Ok(Target { branch_name, config_name: name });
     }
     Ok(Target { config_name: branch_name.clone(), branch_name })
