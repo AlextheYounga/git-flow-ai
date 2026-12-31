@@ -1,8 +1,8 @@
 ---
 name: git-flow
 description: >-
-  Work with the project's git-flow workflow: feature, bugfix, fix, refactor,
-  release, hotfix, and support branches, worktrees, publishing, updating,
+  Work with the project's git-flow workflow: feature, fix, refactor, release,
+  hotfix, and support branches, worktrees, publishing, updating,
   finishing, hooks, and conflict recovery. Also covers recording durable
   planning notes in Git notes and recalling project intent, decisions,
   constraints, and learnings with `git flow recall`.
@@ -84,11 +84,12 @@ Match the setup to the work before writing anything:
 ## Work with branches
 
 - Use the project's configured prefixes and start points for branch types.
-  By default `feature`, `bugfix`, `fix`, and `refactor` topics start from
-  `develop` (`bugfix` and `fix` share the `fix/` prefix), `release` starts
-  from `develop` and targets the production branch, and `hotfix` and
-  `support` start from the production branch. Check `git flow config list`
-  and the repository's existing branches rather than assuming.
+  The built-in defaults are `feature`, `fix`, and `refactor` starting from
+  `develop`, `release` starting from `develop` and targeting the production
+  branch, and `hotfix` and `support` starting from the production branch.
+  Repositories may define additional topic types in their configuration, so
+  check `git flow config list` and the repository's existing branches rather
+  than assuming.
 - Work from `develop`. If the checkout is on the production branch or another
   base branch, switch to `develop` before starting a topic branch; do not
   start work from the production branch, and do not ask before switching
