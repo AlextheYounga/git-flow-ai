@@ -82,6 +82,8 @@ mod list_worktrees;
 mod merge_safety;
 #[path = "cmd/note_reminders.rs"]
 mod note_reminders;
+#[path = "cmd/notes_add.rs"]
+mod notes_add;
 #[path = "cmd/notes_inspect.rs"]
 mod notes_inspect;
 #[path = "cmd/notes_lifecycle.rs"]

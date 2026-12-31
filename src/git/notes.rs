@@ -13,6 +13,11 @@ const ANCHOR_SUBJECT_PREFIX: &str = "docs(git): note anchor for branch ";
 
 static NEXT_TEMP_REF: AtomicU64 = AtomicU64::new(0);
 
+pub(crate) fn is_branch_note_anchor(subject: &str, branch: &str) -> bool {
+    subject == format!("docs(git): note anchor for branch {branch}")
+        || subject == format!("docs(note): branch {branch} initial commit")
+}
+
 impl Repo {
     pub(crate) fn read_note(&self, notes_ref: &str, commit: &str) -> Result<Option<String>, String> {
         let output = self.output(["notes", &format!("--ref={notes_ref}"), "show", commit])?;
@@ -35,6 +40,45 @@ impl Repo {
         } else {
             Err(format!("write note to {notes_ref}: {}", output_detail(&output)))
         }
+    }
+
+    pub(crate) fn append_note(&self, notes_ref: &str, commit: &str, addition: &str) -> Result<(), String> {
+        let mut content = self.read_note(notes_ref, commit)?.unwrap_or_default();
+        if !content.is_empty() {
+            if !content.ends_with('\n') {
+                content.push('\n');
+            }
+            if !content.ends_with("\n\n") {
+                content.push('\n');
+            }
+        }
+        content.push_str(addition);
+        let output = self.output_with_input(
+            ["notes", &format!("--ref={notes_ref}"), "add", "-f", "--no-stripspace", "-F", "-", commit],
+            content.as_bytes(),
+        )?;
+        if output.status.success() {
+            Ok(())
+        } else {
+            Err(format!("write note to {notes_ref}: {}", output_detail(&output)))
+        }
+    }
+
+    pub(crate) fn branch_note_anchor(&self, branch: &str) -> Result<Option<String>, String> {
+        let output =
+            self.output(["log", "--first-parent", "--format=%H%x00%s", &format!("refs/heads/{branch}"), "--"])?;
+        if !output.status.success() {
+            return Err(format!("find note anchor: {}", output_detail(&output)));
+        }
+        for line in String::from_utf8_lossy(&output.stdout).lines() {
+            let Some((commit, subject)) = line.split_once('\0') else {
+                return Err(format!("find note anchor: unexpected history record '{line}'"));
+            };
+            if is_branch_note_anchor(subject, branch) {
+                return Ok(Some(commit.to_owned()));
+            }
+        }
+        Ok(None)
     }
 
     pub(crate) fn has_note_anchor_candidate(&self, branch: &str, parent: &str) -> Result<bool, String> {
