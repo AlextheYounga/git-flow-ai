@@ -13,7 +13,9 @@ use self::message::{expand_message, nonempty_message};
 pub(super) use recovery::{abort, continue_operation};
 
 pub(super) fn can_resume_without_git_operation(state: &MergeState, terminal_step: &str) -> bool {
-    state.current_step == "create_tag" || state.current_step == terminal_step
+    state.current_step == "preserve_note"
+        || state.current_step == "create_tag"
+        || state.current_step == terminal_step
 }
 
 pub(super) fn execute(
@@ -26,7 +28,22 @@ pub(super) fn execute(
     loop {
         match state.current_step.as_str() {
             "merge" => {
-                run_parent_integration(repo, &state)?;
+                run_parent_integration(repo, &mut state)?;
+                state.current_step = if state.note_destination.is_empty() {
+                    "create_tag"
+                } else {
+                    "preserve_note"
+                }
+                .to_owned();
+                save_state(repo, &state)?;
+            }
+            "preserve_note" => {
+                let copy_result = if state.merge_strategy == "rebase" {
+                    repo.copy_note_anchor(&state.note_anchor, &state.note_destination)
+                } else {
+                    repo.copy_note(&state.note_anchor, &state.note_destination)
+                };
+                copy_result.map_err(|error| FlowError::git("preserve branch note", error))?;
                 state.current_step = "create_tag".to_owned();
                 save_state(repo, &state)?;
             }
@@ -62,7 +79,7 @@ fn operation_name(state: &MergeState) -> &'static str {
     }
 }
 
-fn run_parent_integration(repo: &Repo, state: &MergeState) -> Result<(), FlowError> {
+fn run_parent_integration(repo: &Repo, state: &mut MergeState) -> Result<(), FlowError> {
     let operation = operation_name(state);
     if state.merge_strategy == "rebase" && !state.require_fast_forward {
         repo.checkout(&state.full_branch_name)
@@ -74,6 +91,16 @@ fn run_parent_integration(repo: &Repo, state: &MergeState) -> Result<(), FlowErr
                 error,
             );
         }
+        if !state.note_anchor.is_empty() {
+            state.note_destination = repo
+                .rebased_note_anchor(
+                    &state.full_branch_name,
+                    &state.parent_branch,
+                    &state.note_anchor,
+                )
+                .map_err(|error| FlowError::git("find rebased note anchor", error))?;
+            save_state(repo, state)?;
+        }
         repo.checkout(&state.parent_branch)
             .map_err(|error| FlowError::git("checkout parent branch after rebase", error))?;
         merge_rebased_source(repo, state)?;
@@ -81,7 +108,20 @@ fn run_parent_integration(repo: &Repo, state: &MergeState) -> Result<(), FlowErr
         repo.checkout(&state.parent_branch)
             .map_err(|error| FlowError::git("checkout parent branch", error))?;
         let result = if state.merge_strategy == "squash" {
-            repo.squash_merge_with_message(&state.full_branch_name, &state.squash_message)
+            let result = if state.note_anchor.is_empty() {
+                repo.squash_merge_with_message(&state.full_branch_name, &state.squash_message)
+            } else {
+                repo.squash_merge_allow_empty_with_message(
+                    &state.full_branch_name,
+                    &state.squash_message,
+                )
+            };
+            if result.is_ok() && !state.note_anchor.is_empty() {
+                state.note_destination = repo
+                    .commit_id("HEAD")
+                    .map_err(|error| FlowError::git("find squash note destination", error))?;
+            }
+            result
         } else {
             let source = if state.require_fast_forward {
                 format!("refs/heads/{}", state.full_branch_name)

@@ -5,6 +5,7 @@ use std::{
 };
 
 mod merge;
+mod notes;
 pub(crate) mod sync;
 
 pub(crate) use sync::{BranchSyncStatus, FetchBranchError};

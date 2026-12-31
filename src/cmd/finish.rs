@@ -174,6 +174,20 @@ fn run_with_branch_type(branch_type: Option<&str>, matches: &ArgMatches) -> Resu
             check_parent_sync: true,
         },
     )?;
+    if options.should_fetch
+        && repo
+            .remote_exists(&config.remote)
+            .map_err(|error| FlowError::git("check configured remote", error))?
+        && repo
+            .has_note_anchor_candidate(&full_name, &branch_config.parent)
+            .map_err(|error| FlowError::git("find branch note anchor", error))?
+    {
+        repo.fetch_notes(&config.remote)
+            .map_err(|error| FlowError::git("synchronize branch notes", error))?;
+    }
+    let note_anchor = repo
+        .note_anchor(&full_name, &branch_config.parent)
+        .map_err(|error| FlowError::git("resolve branch note anchor", error))?;
     if options.require_fast_forward
         && !repo
             .is_ancestor(
@@ -200,6 +214,7 @@ fn run_with_branch_type(branch_type: Option<&str>, matches: &ArgMatches) -> Resu
         parent_branch: branch_config.parent.clone(),
         merge_strategy: options.strategy.clone(),
         full_branch_name: full_name,
+        note_anchor,
         no_fast_forward: options.no_fast_forward,
         require_fast_forward: options.require_fast_forward,
         preserve_merges: options.preserve_merges,

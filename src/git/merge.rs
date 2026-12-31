@@ -43,6 +43,18 @@ impl Repo {
         self.run_success("commit squash merge", ["commit", "-m", message])
     }
 
+    pub fn squash_merge_allow_empty_with_message(
+        &self,
+        branch: &str,
+        message: &str,
+    ) -> Result<(), String> {
+        self.run_success("squash merge", ["merge", "--squash", branch])?;
+        self.run_success(
+            "commit squash merge",
+            ["commit", "--allow-empty", "-m", message],
+        )
+    }
+
     pub fn rebase_with_options(&self, parent: &str, preserve_merges: bool) -> Result<(), String> {
         if preserve_merges {
             self.run_success("rebase", ["rebase", "--rebase-merges", parent])
@@ -136,6 +148,10 @@ impl Repo {
 
     pub fn commit_with_message(&self, message: &str) -> Result<(), String> {
         self.run_success("commit merge", ["commit", "-m", message])
+    }
+
+    pub fn commit_allow_empty_with_message(&self, message: &str) -> Result<(), String> {
+        self.run_success("commit merge", ["commit", "--allow-empty", "-m", message])
     }
 
     pub fn continue_rebase(&self) -> Result<(), String> {

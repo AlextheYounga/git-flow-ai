@@ -108,6 +108,9 @@ fn run_with_branch_type(branch_type: Option<&str>, matches: &ArgMatches) -> Resu
         ));
     }
 
+    let note_anchor = repo
+        .note_anchor(&old_branch, &branch_config.parent)
+        .map_err(|error| FlowError::git("find branch note anchor", error))?;
     repo.rename_branch(&old_branch, &new_branch)
         .map_err(|error| {
             FlowError::git(
@@ -115,6 +118,8 @@ fn run_with_branch_type(branch_type: Option<&str>, matches: &ArgMatches) -> Resu
                 error,
             )
         })?;
+    repo.rename_note_anchor(&note_anchor, &new_branch)
+        .map_err(|error| FlowError::git("record renamed branch note anchor", error))?;
     let old_key = git::base_branch_key(&old_branch);
     let new_key = git::base_branch_key(&new_branch);
     if let Err(error) = git::move_config_local(&directory, &old_key, &new_key) {

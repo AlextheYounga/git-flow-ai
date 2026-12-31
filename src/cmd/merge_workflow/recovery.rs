@@ -34,6 +34,16 @@ pub(in crate::cmd) fn continue_operation(
                         FlowError::git(format!("continue {operation} rebase"), error)
                     }
                 })?;
+                if !state.note_anchor.is_empty() {
+                    state.note_destination = repo
+                        .rebased_note_anchor(
+                            &state.full_branch_name,
+                            &state.parent_branch,
+                            &state.note_anchor,
+                        )
+                        .map_err(|error| FlowError::git("find rebased note anchor", error))?;
+                    save_state(repo, &state)?;
+                }
                 repo.checkout(&state.parent_branch).map_err(|error| {
                     FlowError::git(
                         format!("checkout parent branch after {operation} rebase"),
@@ -44,12 +54,26 @@ pub(in crate::cmd) fn continue_operation(
             } else if repo.is_merge_in_progress() {
                 commit_parent_merge(repo, &state)?;
             } else if repo.is_squash_merge_in_progress() {
-                repo.commit_with_message(&state.squash_message)
-                    .map_err(|error| FlowError::git("commit squash integration", error))?;
+                let commit = if state.note_anchor.is_empty() {
+                    repo.commit_with_message(&state.squash_message)
+                } else {
+                    repo.commit_allow_empty_with_message(&state.squash_message)
+                };
+                commit.map_err(|error| FlowError::git("commit squash integration", error))?;
+                if !state.note_anchor.is_empty() {
+                    state.note_destination = repo
+                        .commit_id("HEAD")
+                        .map_err(|error| FlowError::git("find squash note destination", error))?;
+                }
             } else {
                 return Err(FlowError::NoMergeInProgress);
             }
-            state.current_step = "create_tag".to_owned();
+            state.current_step = if state.note_destination.is_empty() {
+                "create_tag"
+            } else {
+                "preserve_note"
+            }
+            .to_owned();
             save_state(repo, &state)?;
         }
         "update_children" => {
@@ -73,6 +97,7 @@ pub(in crate::cmd) fn continue_operation(
             }
         }
         "create_tag" => {}
+        "preserve_note" => {}
         step if step == terminal_step => {}
         step => {
             return Err(FlowError::git(
@@ -86,6 +111,12 @@ pub(in crate::cmd) fn continue_operation(
 
 pub(in crate::cmd) fn abort(repo: &Repo, state: &MergeState) -> Result<(), FlowError> {
     let operation = operation_name(state);
+    if state.current_step == "preserve_note" {
+        return Err(FlowError::InvalidInput(
+            "the branch rewrite has completed; resolve the note conflict and use --continue"
+                .to_owned(),
+        ));
+    }
     let abort_result = if repo.is_rebase_in_progress() {
         repo.abort_rebase()
     } else if repo.is_merge_in_progress() {

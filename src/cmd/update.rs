@@ -87,7 +87,9 @@ pub(super) fn run(
     if let Some(state) =
         merge_state::load(&repo).map_err(|error| FlowError::git("load merge state", error))?
     {
-        if repo.has_git_operation_in_progress() {
+        if repo.has_git_operation_in_progress()
+            || (state.action == "update" && state.current_step == "preserve_note")
+        {
             if state.action != "update" {
                 return Err(FlowError::git(
                     "run update",
@@ -98,6 +100,12 @@ pub(super) fn run(
                 ));
             }
             if abort {
+                if state.current_step == "preserve_note" {
+                    return Err(FlowError::InvalidInput(
+                        "the branch rewrite has completed; resolve the note conflict and use --continue"
+                            .to_owned(),
+                    ));
+                }
                 return abort_update(&repo);
             }
             if should_continue {
@@ -172,7 +180,13 @@ pub(super) fn run(
         )
     });
 
-    let state = MergeState {
+    let note_anchor = if strategy == "rebase" && branch_config.branch_type == "topic" {
+        repo.note_anchor(&target.branch_name, &branch_config.parent)
+            .map_err(|error| FlowError::git("resolve branch note anchor", error))?
+    } else {
+        String::new()
+    };
+    let mut state = MergeState {
         action: "update".to_owned(),
         branch_type: target.config_name,
         branch_name: target.branch_name.clone(),
@@ -180,9 +194,10 @@ pub(super) fn run(
         parent_branch: branch_config.parent.clone(),
         merge_strategy: strategy.to_owned(),
         full_branch_name: target.branch_name.clone(),
+        note_anchor,
         ..MergeState::default()
     };
-    let operation = || {
+    let mut operation = || {
         if repo
             .current_branch()
             .map_err(|error| FlowError::git("get current branch", error))?
@@ -216,6 +231,10 @@ pub(super) fn run(
                 ),
                 error,
             ));
+        }
+
+        if strategy == "rebase" && !state.note_anchor.is_empty() {
+            preserve_rebased_note(&repo, &mut state)?;
         }
 
         println!(
@@ -330,6 +349,16 @@ fn abort_update(repo: &Repo) -> Result<(), FlowError> {
 }
 
 fn continue_update(repo: &Repo, state: MergeState) -> Result<(), FlowError> {
+    if state.current_step == "preserve_note" {
+        repo.copy_note_anchor(&state.note_anchor, &state.note_destination)
+            .map_err(|error| FlowError::git("preserve branch note", error))?;
+        merge_state::clear(repo).map_err(|error| FlowError::git("clear merge state", error))?;
+        println!(
+            "Successfully updated branch '{}' from '{}'",
+            state.full_branch_name, state.parent_branch
+        );
+        return Ok(());
+    }
     if repo
         .has_unmerged_paths()
         .map_err(|error| FlowError::git("inspect merge conflicts", error))?
@@ -359,10 +388,40 @@ fn continue_update(repo: &Repo, state: MergeState) -> Result<(), FlowError> {
         return Err(FlowError::git("continue update", error));
     }
 
-    merge_state::clear(repo).map_err(|error| FlowError::git("clear merge state", error))?;
+    let mut state = state;
+    if state.merge_strategy == "rebase" && !state.note_anchor.is_empty() {
+        preserve_rebased_note(repo, &mut state)?;
+    } else {
+        merge_state::clear(repo).map_err(|error| FlowError::git("clear merge state", error))?;
+    }
+
     println!(
         "Successfully updated branch '{}' from '{}'",
         state.full_branch_name, state.parent_branch
     );
     Ok(())
+}
+
+fn preserve_rebased_note(repo: &Repo, state: &mut MergeState) -> Result<(), FlowError> {
+    state.note_destination = repo
+        .rebased_note_anchor(
+            &state.full_branch_name,
+            &state.parent_branch,
+            &state.note_anchor,
+        )
+        .map_err(|error| FlowError::git("find rebased note anchor", error))?;
+    if state.note_destination.is_empty() {
+        return Err(FlowError::git(
+            "preserve branch note",
+            format!(
+                "rebased branch {} no longer contains its note anchor {}",
+                state.full_branch_name, state.note_anchor
+            ),
+        ));
+    }
+    state.current_step = "preserve_note".to_owned();
+    merge_state::save(repo, state).map_err(|error| FlowError::git("save merge state", error))?;
+    repo.copy_note_anchor(&state.note_anchor, &state.note_destination)
+        .map_err(|error| FlowError::git("preserve branch note", error))?;
+    merge_state::clear(repo).map_err(|error| FlowError::git("clear merge state", error))
 }

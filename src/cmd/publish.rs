@@ -167,6 +167,21 @@ fn run_with_branch_type(
             });
         }
 
+        let has_note_candidate = repo
+            .has_note_anchor_candidate(&full_branch_name, &branch_config.parent)
+            .map_err(|error| FlowError::git("find branch note anchor", error))?;
+        let has_note_anchor = if has_note_candidate {
+            repo.fetch_notes(&config.remote).map_err(|error| {
+                FlowError::git("synchronize notes before publishing branch", error)
+            })?;
+            !repo
+                .note_anchor(&full_branch_name, &branch_config.parent)
+                .map_err(|error| FlowError::git("resolve branch note anchor", error))?
+                .is_empty()
+        } else {
+            false
+        };
+
         println!(
             "Publishing '{}' to '{}'...",
             full_branch_name, config.remote
@@ -178,6 +193,13 @@ fn run_with_branch_type(
                     error,
                 )
             })?;
+        if has_note_anchor {
+            repo.push_notes(&config.remote).map_err(|error| {
+                FlowError::External(format!(
+                    "branch published, but notes synchronization failed: {error}"
+                ))
+            })?;
+        }
         println!(
             "Successfully published '{}' to '{}/{}'",
             full_branch_name, config.remote, full_branch_name

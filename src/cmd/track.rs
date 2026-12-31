@@ -99,6 +99,16 @@ pub(super) fn run(branch_type: &str, matches: &ArgMatches) -> Result<(), FlowErr
                     error,
                 )
             })?;
+        if repo
+            .has_note_anchor_candidate(&full_branch_name, &branch_config.parent)
+            .map_err(|error| FlowError::git("find tracked branch note anchor", error))?
+        {
+            repo.fetch_notes(&config.remote).map_err(|error| {
+                FlowError::External(format!(
+                    "branch tracked, but notes synchronization failed: {error}"
+                ))
+            })?;
+        }
         println!(
             "Successfully created tracking branch '{full_branch_name}' from '{}/{}'",
             config.remote, full_branch_name

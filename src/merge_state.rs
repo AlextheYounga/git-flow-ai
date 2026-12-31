@@ -18,6 +18,8 @@ pub struct MergeState {
     pub parent_branch: String,
     pub merge_strategy: String,
     pub full_branch_name: String,
+    pub note_anchor: String,
+    pub note_destination: String,
     pub no_fast_forward: bool,
     pub require_fast_forward: bool,
     pub preserve_merges: bool,

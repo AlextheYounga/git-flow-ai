@@ -56,8 +56,12 @@ mod integrate_support;
 mod integrate_tags;
 #[path = "cmd/list.rs"]
 mod list;
+#[path = "cmd/notes_lifecycle.rs"]
+mod notes_lifecycle;
 #[path = "cmd/notes_start.rs"]
 mod notes_start;
+#[path = "cmd/notes_sync.rs"]
+mod notes_sync;
 #[path = "cmd/overview.rs"]
 mod overview;
 #[path = "cmd/publish.rs"]
