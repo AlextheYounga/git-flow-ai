@@ -2,9 +2,12 @@ use std::collections::BTreeMap;
 
 use crate::git::{self, ConfigScope};
 
+#[path = "config/load.rs"]
+mod load;
 #[path = "config/shared.rs"]
 mod shared;
 
+pub(crate) use load::{is_initialized, load as load_config};
 pub(crate) use shared::copy_shared_to_local;
 
 const BASE: &str = "base";

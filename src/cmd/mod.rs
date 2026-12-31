@@ -1,3 +1,4 @@
+mod config;
 mod init;
 mod version;
 
@@ -12,6 +13,7 @@ pub fn execute() -> ExitCode {
 
     let result = match matches.subcommand() {
         Some(("init", arguments)) => init::run(arguments),
+        Some(("config", arguments)) => config::run(arguments),
         Some(("version", _)) => {
             version::run();
             Ok(())
@@ -52,5 +54,6 @@ fn root_command() -> Command {
                 .help("Enable verbose output"),
         )
         .subcommand(init::command())
+        .subcommand(config::command())
         .subcommand(version::command())
 }
