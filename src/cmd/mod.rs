@@ -10,6 +10,7 @@ mod merge_workflow;
 mod overview;
 mod publish;
 mod recall;
+mod release;
 mod rename;
 mod shell_init;
 mod start;

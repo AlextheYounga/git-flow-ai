@@ -3,6 +3,7 @@ mod hooks;
 mod nonstandard;
 mod options;
 mod push;
+mod workflow;
 
 use clap::{ArgMatches, Command};
 
@@ -13,8 +14,13 @@ use crate::{
     merge_state::{self, MergeState},
 };
 
-use self::options::FinishOptions;
+use self::{
+    options::FinishOptions,
+    workflow::{FinishTarget, perform_finish, validate_branch_target},
+};
 use super::worktree_cleanup::{self, WorktreeCleanupOptions};
+
+pub(super) use self::workflow::{FinishRequest, run_with_request};
 
 pub(super) fn command(branch_type: &str) -> Command {
     cli::command(branch_type)
@@ -157,18 +163,7 @@ fn run_with_branch_type(branch_type: Option<&str>, matches: &ArgMatches) -> Resu
     }
 
     let (full_name, short_name) = resolve_branch_name(&repo, branch_config, matches)?;
-    if branch_config.parent.is_empty() {
-        return Err(FlowError::NoParentBranch(branch_type.to_owned()));
-    }
-    if branch_config.upstream_strategy.eq_ignore_ascii_case("none") {
-        return Err(FlowError::NoUpstreamStrategy(branch_type.to_owned()));
-    }
-    if !repo
-        .branch_exists(&branch_config.parent)
-        .map_err(|error| FlowError::git("check parent branch", error))?
-    {
-        return Err(FlowError::BranchNotFound(branch_config.parent.clone()));
-    }
+    validate_branch_target(&repo, branch_type, branch_config)?;
     let options = FinishOptions::resolve(
         &config,
         branch_type,
@@ -177,169 +172,20 @@ fn run_with_branch_type(branch_type: Option<&str>, matches: &ArgMatches) -> Resu
         matches,
         &directory,
     )?;
-    if !full_name.starts_with(&branch_config.prefix) && !matches.get_flag("force") {
-        nonstandard::confirm(&full_name, branch_type, branch_config, &options)?;
-    }
-    super::sync_preflight::run(
+    perform_finish(
         &repo,
-        super::sync_preflight::SyncPreflightRequest {
-            remote: &config.remote,
+        &config,
+        FinishTarget {
             branch_type,
-            topic_branch: &full_name,
-            short_name: &short_name,
-            parent_branch: &branch_config.parent,
-            operation: "finish",
-            should_fetch: options.should_fetch,
+            branch_config,
+            full_name,
+            short_name,
+            options,
             force: matches.get_flag("force"),
-            tolerate_topic_ahead: true,
-            fetch_failure_nonfatal: false,
-            fast_forward_parent: false,
-            check_parent_sync: true,
+            keep_worktree: matches.get_flag("keep-worktree"),
+            force_worktree: matches.get_flag("force-worktree"),
         },
-    )?;
-    if options.should_fetch
-        && repo
-            .remote_exists(&config.remote)
-            .map_err(|error| FlowError::git("check configured remote", error))?
-        && repo
-            .has_note_anchor_candidate(&full_name, &branch_config.parent)
-            .map_err(|error| FlowError::git("find branch note anchor", error))?
-    {
-        repo.fetch_notes(&config.remote)
-            .map_err(|error| FlowError::git("synchronize branch notes", error))?;
-    }
-    let note_anchor = repo
-        .note_anchor(&full_name, &branch_config.parent)
-        .map_err(|error| FlowError::git("resolve branch note anchor", error))?;
-    if options.require_fast_forward
-        && !repo
-            .is_ancestor(
-                &format!("refs/heads/{}", branch_config.parent),
-                &format!("refs/heads/{full_name}"),
-            )
-            .map_err(|error| FlowError::git("check fast-forward precondition", error))?
-    {
-        return Err(FlowError::NotFastForwardable {
-            parent: branch_config.parent.clone(),
-            topic: full_name,
-        });
-    }
-    if options.strategy == "rebase"
-        && !options.require_fast_forward
-        && let Some(entry) = repo
-            .worktree_for_branch(&full_name)
-            .map_err(|error| FlowError::git("look up worktree for branch", error))?
-            .filter(|entry| !entry.main)
-    {
-        return Err(FlowError::RebaseWorktree {
-            branch: full_name,
-            path: entry.path.display().to_string(),
-        });
-    }
-    let worktree_options = WorktreeCleanupOptions {
-        keep: matches.get_flag("keep-worktree"),
-        force: matches.get_flag("force-worktree"),
-    };
-    if !options.keep_local {
-        worktree_cleanup::preflight(&repo, &full_name, worktree_options)?;
-    }
-    let (child_branches, child_strategies) = auto_update_children(&config, &branch_config.parent);
-    for child in &child_branches {
-        println!("Found child base branch '{child}' with auto-update enabled");
-    }
-
-    let state = MergeState {
-        action: "finish".to_owned(),
-        branch_type: branch_type.to_owned(),
-        branch_name: short_name,
-        current_step: "merge".to_owned(),
-        parent_branch: branch_config.parent.clone(),
-        merge_strategy: options.strategy.clone(),
-        full_branch_name: full_name,
-        note_anchor,
-        no_fast_forward: options.no_fast_forward,
-        require_fast_forward: options.require_fast_forward,
-        preserve_merges: options.preserve_merges,
-        child_branches,
-        child_strategies,
-        squash_message: options.squash_message,
-        merge_message: options.merge_message,
-        update_message: options.update_message,
-        should_tag: options.should_tag,
-        tag_name: options.tag_name,
-        tag_message: options.tag_message,
-        tag_message_file: options
-            .message_file
-            .as_ref()
-            .map(|path| path.to_string_lossy().into_owned())
-            .unwrap_or_default(),
-        should_sign: options.should_sign,
-        signing_key: options.signing_key,
-        keep_local: options.keep_local,
-        keep_remote: options.keep_remote,
-        keep_worktree: worktree_options.keep,
-        force_worktree: worktree_options.force,
-        push_branches: options.push_branches,
-        push_tag: options.push_tag,
-        ..MergeState::default()
-    };
-    hooks::run_pre(&repo, &state, &config.remote, branch_config.tag)?;
-    if !state.keep_local {
-        worktree_cleanup::preflight(
-            &repo,
-            &state.full_branch_name,
-            WorktreeCleanupOptions {
-                keep: state.keep_worktree,
-                force: state.force_worktree,
-            },
-        )?;
-    }
-    for child in &state.child_branches {
-        if let Some(entry) = repo
-            .worktree_for_branch(child)
-            .map_err(|error| FlowError::git("look up child worktree", error))?
-            .filter(|entry| !entry.main)
-        {
-            return Err(FlowError::ChildBranchWorktree {
-                branch: child.clone(),
-                path: entry.path.display().to_string(),
-            });
-        }
-    }
-    let (operation_repo, redirected) = worktree_cleanup::redirect_preferring_parent_worktree(
-        &repo,
-        &state.full_branch_name,
-        &state.parent_branch,
-    )?;
-    let redirected_state = if redirected {
-        merge_state::load(&operation_repo)
-            .map_err(|error| FlowError::git("inspect operation worktree state", error))?
-    } else {
-        None
-    };
-    if redirected && (redirected_state.is_some() || operation_repo.has_git_operation_in_progress())
-    {
-        let operation = redirected_state.map_or_else(
-            || "another Git operation is in progress".to_owned(),
-            |state| {
-                format!(
-                    "{} for branch '{}' is in progress",
-                    state.action, state.full_branch_name
-                )
-            },
-        );
-        return Err(FlowError::git(
-            "run finish",
-            format!(
-                "cannot redirect finish into busy worktree {}: {operation}",
-                operation_repo.work_tree().display(),
-            ),
-        ));
-    }
-    merge_state::save(&operation_repo, &state)
-        .map_err(|error| FlowError::git("save merge state", error))?;
-    let state = super::merge_workflow::execute(&operation_repo, &config, state, "delete_branch")?;
-    complete_finish(&operation_repo, &config, &state)
+    )
 }
 
 fn load_operation_state(repo: &Repo) -> Result<Option<MergeState>, FlowError> {
@@ -367,21 +213,31 @@ fn resolve_branch_name(
     branch_config: &BranchConfig,
     matches: &ArgMatches,
 ) -> Result<(String, String), FlowError> {
-    let requested = if let Some(name) = matches.try_get_one::<String>("name").ok().flatten() {
-        name.clone()
-    } else {
-        let current = repo
-            .current_branch()
-            .map_err(|error| FlowError::git("get current branch", error))?
-            .filter(|branch| !branch.is_empty() && branch != "HEAD")
-            .ok_or_else(|| FlowError::git("get current branch", "no current branch"))?;
-        if !current.starts_with(&branch_config.prefix) {
-            return Err(FlowError::InvalidInput(format!(
-                "current branch '{current}' is not a {} branch",
-                branch_config.branch_type
-            )));
+    let requested = matches.try_get_one::<String>("name").ok().flatten();
+    resolve_branch_name_value(repo, branch_config, requested.map(String::as_str))
+}
+
+fn resolve_branch_name_value(
+    repo: &Repo,
+    branch_config: &BranchConfig,
+    requested: Option<&str>,
+) -> Result<(String, String), FlowError> {
+    let requested = match requested {
+        Some(name) => name.to_owned(),
+        None => {
+            let current = repo
+                .current_branch()
+                .map_err(|error| FlowError::git("get current branch", error))?
+                .filter(|branch| !branch.is_empty() && branch != "HEAD")
+                .ok_or_else(|| FlowError::git("get current branch", "no current branch"))?;
+            if !current.starts_with(&branch_config.prefix) {
+                return Err(FlowError::InvalidInput(format!(
+                    "current branch '{current}' is not a {} branch",
+                    branch_config.branch_type
+                )));
+            }
+            current
         }
-        current
     };
 
     let full_name = if repo

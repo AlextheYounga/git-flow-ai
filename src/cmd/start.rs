@@ -1,3 +1,5 @@
+mod options;
+
 use crate::{
     config::{self, Config},
     errors::FlowError,
@@ -6,6 +8,8 @@ use crate::{
     navigate, worktree,
 };
 use clap::{Arg, ArgAction, ArgMatches, Command};
+
+use self::options::{note_template, resolve_worktree_overrides};
 
 pub(super) fn command(branch_type: &str) -> Command {
     Command::new("start")
@@ -95,7 +99,54 @@ pub(super) fn command(branch_type: &str) -> Command {
         )
 }
 
+pub(super) struct StartRequest {
+    pub name: String,
+    pub base: Option<String>,
+    pub fetch: Option<bool>,
+    pub note: Option<bool>,
+    pub worktree: Option<bool>,
+    pub worktree_path: String,
+    pub no_cd: bool,
+    pub quiet: bool,
+}
+
+pub(super) struct StartedBranch {
+    pub short_name: String,
+    pub full_branch_name: String,
+}
+
 pub(super) fn run(branch_type: &str, matches: &ArgMatches) -> Result<(), FlowError> {
+    let (worktree, worktree_path) = resolve_worktree_overrides(matches);
+    let request = StartRequest {
+        name: matches
+            .get_one::<String>("name")
+            .cloned()
+            .unwrap_or_default(),
+        base: matches.get_one::<String>("base").cloned(),
+        fetch: if matches.get_flag("fetch") {
+            Some(true)
+        } else if matches.get_flag("no-fetch") {
+            Some(false)
+        } else {
+            None
+        },
+        note: if matches.get_flag("no-note") {
+            Some(false)
+        } else {
+            matches.get_one::<bool>("note").copied()
+        },
+        worktree,
+        worktree_path,
+        no_cd: matches.get_flag("no-cd"),
+        quiet: matches.get_flag("quiet"),
+    };
+    run_with_request(branch_type, request).map(|_| ())
+}
+
+pub(super) fn run_with_request(
+    branch_type: &str,
+    request: StartRequest,
+) -> Result<StartedBranch, FlowError> {
     let directory = std::env::current_dir()
         .map_err(|error| FlowError::git("determine current directory", error.to_string()))?;
     let repo = Repo::open(&directory).map_err(|error| FlowError::git("open repository", error))?;
@@ -105,7 +156,7 @@ pub(super) fn run(branch_type: &str, matches: &ArgMatches) -> Result<(), FlowErr
         return Err(FlowError::NotInitialized);
     }
 
-    let requested_name = matches.get_one::<String>("name").map_or("", String::as_str);
+    let requested_name = request.name.as_str();
     let name = hooks::run_version_filter(&repo, branch_type, requested_name)?;
     if name != requested_name {
         if requested_name.is_empty() {
@@ -133,11 +184,8 @@ pub(super) fn run(branch_type: &str, matches: &ArgMatches) -> Result<(), FlowErr
     } else if branch_type.eq_ignore_ascii_case("release") {
         create_note = false;
     }
-    if matches.get_flag("no-note") {
-        create_note = false;
-    }
-    if let Some(note) = matches.get_one::<bool>("note") {
-        create_note = *note;
+    if let Some(note) = request.note {
+        create_note = note;
     }
     let note_template = if create_note {
         note_template(&repo)?
@@ -146,7 +194,8 @@ pub(super) fn run(branch_type: &str, matches: &ArgMatches) -> Result<(), FlowErr
     };
 
     let full_branch_name = format!("{}{name}", branch_config.prefix);
-    let (create_worktree, worktree_path) = resolve_worktree_intent(matches, branch_config.worktree);
+    let create_worktree = request.worktree.unwrap_or(branch_config.worktree);
+    let worktree_path = request.worktree_path;
     if create_worktree {
         if !repo
             .has_commits()
@@ -179,10 +228,11 @@ pub(super) fn run(branch_type: &str, matches: &ArgMatches) -> Result<(), FlowErr
     } else {
         &branch_config.start_point
     };
-    let start_point = matches
-        .get_one::<String>("base")
+    let start_point = request
+        .base
+        .as_deref()
         .filter(|base| !base.is_empty())
-        .map_or(configured_start_point.as_str(), String::as_str);
+        .map_or(configured_start_point.as_str(), |base| base);
 
     let hook_context = HookContext {
         branch_type: branch_type.to_owned(),
@@ -197,7 +247,7 @@ pub(super) fn run(branch_type: &str, matches: &ArgMatches) -> Result<(), FlowErr
         },
     };
     hooks::with_hooks(&repo, HookAction::Start, hook_context, || {
-        let should_fetch = resolve_fetch(&config, branch_type, matches);
+        let should_fetch = resolve_fetch(&config, branch_type, request.fetch);
         if should_fetch
             && repo
                 .remote_exists(&config.remote)
@@ -213,7 +263,7 @@ pub(super) fn run(branch_type: &str, matches: &ArgMatches) -> Result<(), FlowErr
             .branch_exists(&full_branch_name)
             .map_err(|error| FlowError::git("check branch", error))?
         {
-            return Err(FlowError::BranchExists(full_branch_name));
+            return Err(FlowError::BranchExists(full_branch_name.clone()));
         }
         if !repo
             .ref_exists(start_point)
@@ -256,8 +306,8 @@ pub(super) fn run(branch_type: &str, matches: &ArgMatches) -> Result<(), FlowErr
                 target.display()
             );
             println!("To switch to it: cd {}", target.display());
-            navigate::shell_init_tip(matches.get_flag("quiet"));
-            if !matches.get_flag("no-cd")
+            navigate::shell_init_tip(request.quiet);
+            if !request.no_cd
                 && let Err(error) = navigate::write_destination(&target)
             {
                 eprintln!("Warning: {error}");
@@ -266,96 +316,20 @@ pub(super) fn run(branch_type: &str, matches: &ArgMatches) -> Result<(), FlowErr
             repo.create_note_anchor(&full_branch_name, note_template.as_deref())
                 .map_err(|error| FlowError::git("create note anchor", error))?;
         }
-        Ok(())
+        Ok(StartedBranch {
+            short_name: name.clone(),
+            full_branch_name: full_branch_name.clone(),
+        })
     })
 }
 
-fn resolve_worktree_intent(matches: &ArgMatches, default: bool) -> (bool, String) {
-    let mut intent = default;
-    let mut last_index = 0;
-
-    if let (Some(indices), Some(values)) = (
-        matches.indices_of("worktree"),
-        matches.get_many::<bool>("worktree"),
-    ) {
-        for (index, value) in indices.zip(values) {
-            if index >= last_index {
-                last_index = index;
-                intent = *value;
-            }
-        }
+fn resolve_fetch(config: &Config, branch_type: &str, requested: Option<bool>) -> bool {
+    if let Some(fetch) = requested {
+        return fetch;
     }
-    if let (Some(indices), Some(values)) = (
-        matches.indices_of("no-worktree"),
-        matches.get_many::<bool>("no-worktree"),
-    ) {
-        for (index, value) in indices.zip(values) {
-            if index >= last_index {
-                last_index = index;
-                intent = !*value;
-            }
-        }
-    }
-
-    let path = matches
-        .get_many::<String>("worktree-path")
-        .and_then(|mut values| values.next_back())
-        .cloned()
-        .unwrap_or_default();
-    if !path.trim().is_empty()
-        && matches
-            .indices_of("worktree-path")
-            .and_then(|mut indices| indices.next_back())
-            .is_some_and(|index| index >= last_index)
-    {
-        intent = true;
-    }
-    (intent, path)
-}
-
-fn note_template(repo: &Repo) -> Result<Option<std::path::PathBuf>, FlowError> {
-    let configured = git::read_config(
-        repo.work_tree(),
-        "gitflow.notes.template",
-        &ConfigScope::Default,
-    )
-    .map_err(|error| FlowError::git("read note template configuration", error))?;
-    let explicit = configured.as_ref().is_some_and(|path| !path.is_empty());
-    let path = if let Some(path) = configured.filter(|path| !path.is_empty()) {
-        let path = std::path::PathBuf::from(path);
-        if path.is_absolute() {
-            path
-        } else {
-            repo.work_tree().join(path)
-        }
-    } else {
-        repo.common_git_dir()
-            .map_err(|error| FlowError::git("locate Git common directory", error))?
-            .join("gitflow")
-            .join("notes-template")
-    };
-
-    match std::fs::read(&path) {
-        Ok(_) => Ok(Some(path)),
-        Err(error) if !explicit && error.kind() == std::io::ErrorKind::NotFound => Ok(None),
-        Err(error) => Err(FlowError::git(
-            "read note template",
-            format!("{}: {error}", path.display()),
-        )),
-    }
-}
-
-fn resolve_fetch(config: &Config, branch_type: &str, matches: &ArgMatches) -> bool {
     let key = format!("gitflow.{branch_type}.start.fetch");
-    let configured = config
+    config
         .command_config
         .get(&key)
-        .is_none_or(|value| config::parse_bool(value));
-    if matches.get_flag("fetch") {
-        true
-    } else if matches.get_flag("no-fetch") {
-        false
-    } else {
-        configured
-    }
+        .is_none_or(|value| config::parse_bool(value))
 }

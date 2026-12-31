@@ -9,7 +9,7 @@ use crate::{
     git::Repo,
 };
 
-use super::{checkout, delete, finish, list, publish, rename, start, track, update};
+use super::{checkout, delete, finish, list, publish, release, rename, start, track, update};
 
 pub(super) fn commands() -> Vec<Command> {
     let mut branch_types = BTreeSet::new();
@@ -131,7 +131,7 @@ pub(super) fn type_for_branch_name(
 }
 
 fn branch_command(branch_type: String) -> Command {
-    Command::new(branch_type.clone())
+    let mut command = Command::new(branch_type.clone())
         .about(format!("Manage {branch_type} branches"))
         .subcommand(start::command(&branch_type))
         .subcommand(publish::command(&branch_type))
@@ -141,7 +141,11 @@ fn branch_command(branch_type: String) -> Command {
         .subcommand(rename::command(&branch_type))
         .subcommand(delete::command(&branch_type))
         .subcommand(finish::command(&branch_type))
-        .subcommand(update::topic_command(&branch_type))
+        .subcommand(update::topic_command(&branch_type));
+    if branch_type == "release" {
+        command = command.subcommand(release::command());
+    }
+    command
 }
 
 pub(super) fn run(branch_type: &str, matches: &ArgMatches) -> Result<(), FlowError> {
@@ -155,6 +159,7 @@ pub(super) fn run(branch_type: &str, matches: &ArgMatches) -> Result<(), FlowErr
         Some(("delete", arguments)) => delete::run(branch_type, arguments),
         Some(("finish", arguments)) => finish::run(branch_type, arguments),
         Some(("update", arguments)) => update::run(Some(branch_type), arguments, false),
+        Some(("ship", arguments)) if branch_type == "release" => release::run(arguments),
         None => {
             let mut command = branch_command(branch_type.to_owned());
             command

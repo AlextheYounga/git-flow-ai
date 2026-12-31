@@ -164,12 +164,12 @@ pub(crate) fn run_version_filter(
     })
 }
 
-pub(crate) fn with_hooks(
+pub(crate) fn with_hooks<T>(
     repo: &Repo,
     action: HookAction,
     context: HookContext,
-    operation: impl FnOnce() -> Result<(), FlowError>,
-) -> Result<(), FlowError> {
+    operation: impl FnOnce() -> Result<T, FlowError>,
+) -> Result<T, FlowError> {
     run_pre_hook(repo, action, &context)?;
     let result = operation();
     let exit_code = if result.is_ok() { 0 } else { 1 };
