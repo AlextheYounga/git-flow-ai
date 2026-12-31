@@ -7,12 +7,23 @@ use crate::{
 };
 
 pub(super) fn command(branch_type: &str) -> Command {
+    build_command(format!("Delete a {branch_type} branch"), true)
+}
+
+pub(super) fn shorthand_command() -> Command {
+    build_command(
+        "Delete the current or specified topic branch".to_owned(),
+        false,
+    )
+}
+
+fn build_command(about: String, require_name: bool) -> Command {
     Command::new("delete")
-        .about(format!("Delete a {branch_type} branch"))
+        .about(about)
         .arg(
             Arg::new("name")
                 .index(1)
-                .required(true)
+                .required(require_name)
                 .value_name("NAME")
                 .help("Name of the branch to delete"),
         )
@@ -60,6 +71,14 @@ pub(super) fn command(branch_type: &str) -> Command {
 }
 
 pub(super) fn run(branch_type: &str, matches: &ArgMatches) -> Result<(), FlowError> {
+    run_with_branch_type(Some(branch_type), matches)
+}
+
+pub(super) fn run_shorthand(matches: &ArgMatches) -> Result<(), FlowError> {
+    run_with_branch_type(None, matches)
+}
+
+fn run_with_branch_type(branch_type: Option<&str>, matches: &ArgMatches) -> Result<(), FlowError> {
     let directory = std::env::current_dir()
         .map_err(|error| FlowError::git("determine current directory", error.to_string()))?;
     let repo = Repo::open(&directory).map_err(|error| FlowError::git("open repository", error))?;
@@ -71,15 +90,50 @@ pub(super) fn run(branch_type: &str, matches: &ArgMatches) -> Result<(), FlowErr
 
     let config = config::load_config(&directory)
         .map_err(|error| FlowError::git("load configuration", error))?;
+    let requested_name = matches
+        .try_get_one::<String>("name")
+        .ok()
+        .flatten()
+        .filter(|name| !name.is_empty());
+    let branch_type = match branch_type {
+        Some(branch_type) => branch_type.to_owned(),
+        None => match requested_name {
+            Some(name) => super::topic::detect_type_from_branch_name(name, &config)?,
+            None => super::topic::detect_current_branch_type(&repo, &config)?,
+        },
+    };
+    let branch_type = branch_type.as_str();
     let branch_config = config
         .branches
         .get(branch_type)
         .filter(|branch| branch.branch_type == "topic")
         .ok_or_else(|| FlowError::InvalidInput(format!("invalid branch type '{branch_type}'")))?;
-    let name = matches
-        .get_one::<String>("name")
-        .expect("required by the command");
-    let full_branch = format!("{}{name}", branch_config.prefix);
+    let (full_branch, name) = match requested_name {
+        Some(name) if name.starts_with(&branch_config.prefix) => (
+            name.clone(),
+            name.strip_prefix(&branch_config.prefix)
+                .unwrap_or(name)
+                .to_owned(),
+        ),
+        Some(name) => (format!("{}{name}", branch_config.prefix), name.clone()),
+        None => {
+            let current = repo
+                .current_branch()
+                .map_err(|error| FlowError::git("get current branch", error))?
+                .filter(|branch| !branch.is_empty() && branch != "HEAD")
+                .ok_or_else(|| FlowError::InvalidInput("no current branch".to_owned()))?;
+            if !current.starts_with(&branch_config.prefix) {
+                return Err(FlowError::InvalidInput(format!(
+                    "current branch '{current}' is not a {branch_type} branch"
+                )));
+            }
+            let name = current
+                .strip_prefix(&branch_config.prefix)
+                .unwrap_or(&current)
+                .to_owned();
+            (current, name)
+        }
+    };
     if !repo
         .branch_exists(&full_branch)
         .map_err(|error| FlowError::git("check branch", error))?
@@ -145,7 +199,7 @@ pub(super) fn run(branch_type: &str, matches: &ArgMatches) -> Result<(), FlowErr
             remote: &config.remote,
             branch_type,
             topic_branch: &full_branch,
-            short_name: name,
+            short_name: &name,
             parent_branch: &branch_config.parent,
             operation: "delete",
             should_fetch,

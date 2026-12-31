@@ -2,7 +2,6 @@ mod cli;
 mod nonstandard;
 mod options;
 mod push;
-pub(super) mod shorthand;
 
 use clap::{ArgMatches, Command};
 
@@ -44,7 +43,7 @@ fn run_with_branch_type(branch_type: Option<&str>, matches: &ArgMatches) -> Resu
         .map_err(|error| FlowError::git("load configuration", error))?;
     let branch_type = match branch_type {
         Some(branch_type) => branch_type.to_owned(),
-        None => shorthand::detect_current_branch_type(&repo, &config)?,
+        None => super::topic::detect_current_branch_type(&repo, &config)?,
     };
     let branch_type = branch_type.as_str();
     let branch_config = config

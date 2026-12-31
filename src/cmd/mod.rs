@@ -29,6 +29,7 @@ pub fn execute() -> ExitCode {
         Some(("init", arguments)) => init::run(arguments),
         Some(("config", arguments)) => config::run(arguments),
         Some(("completion", arguments)) => completion::run(arguments, &mut root),
+        Some(("delete", arguments)) => delete::run_shorthand(arguments),
         Some(("integrate", arguments)) => integrate::run(arguments),
         Some(("overview", _)) => overview::run(),
         Some(("finish", arguments)) => finish::run_shorthand(arguments),
@@ -74,6 +75,7 @@ fn root_command() -> Command {
         .subcommand(init::command())
         .subcommand(config::command())
         .subcommand(completion::command())
+        .subcommand(delete::shorthand_command())
         .subcommand(integrate::command())
         .subcommand(finish::shorthand_command())
         .subcommand(overview::command())

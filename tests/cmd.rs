@@ -6,6 +6,8 @@ mod completion;
 mod config;
 #[path = "cmd/delete.rs"]
 mod delete;
+#[path = "cmd/delete_shorthand.rs"]
+mod delete_shorthand;
 #[path = "cmd/delete_sync.rs"]
 mod delete_sync;
 #[path = "cmd/finish.rs"]
