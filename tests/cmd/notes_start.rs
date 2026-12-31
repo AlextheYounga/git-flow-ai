@@ -73,16 +73,35 @@ fn resolves_note_selection_from_defaults_config_and_cli() {
     }
 }
 
-// Init persists the notes defaults: notes mode is true globally, while release
-// carries an explicit branch-level false. Reading Git config establishes the
-// stored defaults that later starts resolve without extra setup.
+// Init persists the notes defaults: notes mode is true globally, while fix and
+// release carry explicit branch-level false values. Reading Git config
+// establishes the stored defaults that later starts resolve without extra setup.
 #[test]
-fn init_persists_notes_defaults_with_release_exception() {
+fn init_persists_notes_defaults_with_fix_and_release_exceptions() {
     let directory = repository();
     initialize(directory.path());
 
     assert_eq!(config_value(directory.path(), "gitflow.notes.enabled").as_deref(), Some("true"));
+    assert_eq!(config_value(directory.path(), "gitflow.branch.fix.note").as_deref(), Some("false"));
     assert_eq!(config_value(directory.path(), "gitflow.branch.release.note").as_deref(), Some("false"));
+}
+
+// Fix branches contain logical corrections whose commits and diff explain the
+// change, so they start without a metadata-only anchor unless the user opts in.
+#[test]
+fn fix_notes_off_by_default_but_can_be_enabled() {
+    let directory = repository();
+    initialize(directory.path());
+
+    let started = git_flow(directory.path(), &["fix", "start", "login", "--no-fetch"]);
+    assert!(started.status.success(), "fix start failed: {}", String::from_utf8_lossy(&started.stderr));
+    let count = git(directory.path(), &["rev-list", "--count", "develop..fix/login"]);
+    assert_eq!(String::from_utf8_lossy(&count.stdout).trim(), "0");
+
+    let opted_in = git_flow(directory.path(), &["fix", "start", "login-with-note", "--note", "--no-fetch"]);
+    assert!(opted_in.status.success(), "fix --note start failed: {}", String::from_utf8_lossy(&opted_in.stderr));
+    let count = git(directory.path(), &["rev-list", "--count", "develop..fix/login-with-note"]);
+    assert_eq!(String::from_utf8_lossy(&count.stdout).trim(), "1");
 }
 
 // Release branches are the built-in exception: they create no note anchor by
