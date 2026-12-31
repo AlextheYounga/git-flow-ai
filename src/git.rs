@@ -246,6 +246,31 @@ impl Repo {
         Ok(if path.is_absolute() { path } else { self.work_tree.join(path) })
     }
 
+    pub(crate) fn hooks_dir(&self) -> Result<PathBuf, String> {
+        let output = self.output(["rev-parse", "--git-path", "hooks"])?;
+        if output.status.success() {
+            let path = PathBuf::from(String::from_utf8_lossy(&output.stdout).trim());
+            return Ok(if path.is_absolute() { path } else { self.work_tree.join(path) });
+        }
+        Ok(self.common_git_dir()?.join("hooks"))
+    }
+
+    pub(crate) fn interpret_trailers(&self, message: &str, trailers: &[String]) -> Result<String, String> {
+        if trailers.is_empty() {
+            return Ok(message.to_owned());
+        }
+        let mut args = vec!["interpret-trailers".to_owned()];
+        for trailer in trailers {
+            args.push("--trailer".to_owned());
+            args.push(trailer.clone());
+        }
+        let output = self.output_with_input(args, message.as_bytes())?;
+        if !output.status.success() {
+            return Err(format!("interpret commit trailers: {}", output_detail(&output)));
+        }
+        String::from_utf8(output.stdout).map_err(|_| "interpret commit trailers returned non-UTF-8 output".to_owned())
+    }
+
     pub(crate) fn output<I, S>(&self, args: I) -> Result<Output, String>
     where
         I: IntoIterator<Item = S>,

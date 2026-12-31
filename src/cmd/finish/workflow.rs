@@ -1,4 +1,5 @@
 use crate::{
+    authorship,
     config::{BranchConfig, Config},
     errors::FlowError,
     git::Repo,
@@ -162,6 +163,7 @@ pub(super) fn perform_finish(repo: &Repo, config: &Config, target: FinishTarget<
         .note_anchor(&full_name, &branch_config.parent)
         .map_err(|error| FlowError::git("resolve branch note anchor", error))?;
     let prompt_commits = capture_branch(repo, &branch_config.parent, &full_name);
+    let authorship_commits = authorship::capture_branch(repo, &branch_config.parent, &full_name);
     if options.require_fast_forward
         && !repo
             .is_ancestor(&format!("refs/heads/{}", branch_config.parent), &format!("refs/heads/{full_name}"))
@@ -197,6 +199,7 @@ pub(super) fn perform_finish(repo: &Repo, config: &Config, target: FinishTarget<
         full_branch_name: full_name,
         note_anchor,
         prompt_commits,
+        authorship_commits,
         no_fast_forward: options.no_fast_forward,
         require_fast_forward: options.require_fast_forward,
         preserve_merges: options.preserve_merges,

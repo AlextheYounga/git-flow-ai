@@ -1,7 +1,9 @@
 use crate::recall::model;
 use std::collections::{BTreeMap, BTreeSet};
 
-use crate::prompts::{CommitInfo, display_text, prompts_for_commits};
+use crate::authorship;
+use crate::prompts::{display_text, prompts_for_commits};
+use crate::provenance::CommitInfo;
 
 use anyhow::{Context, Result, bail};
 
@@ -60,6 +62,9 @@ pub(crate) fn run(options: &RecallOptions) -> Result<RecallOutput> {
     if options.prompts {
         attach_prompts(&git, &mut records, options.full);
     }
+    if options.authorship {
+        attach_authorship(&git, &mut records);
+    }
 
     Ok(RecallOutput {
         branch,
@@ -77,6 +82,7 @@ pub(crate) fn run(options: &RecallOptions) -> Result<RecallOutput> {
             omitted_records,
             omitted_evidence: 0,
             omitted_prompts: 0,
+            omitted_models: 0,
             budget_bytes: None,
         },
     })
@@ -269,6 +275,7 @@ fn make_record(
         reachability,
         evidence,
         prompts: Vec::new(),
+        models: if options.authorship { data.model_trailers } else { Vec::new() },
     }))
 }
 
@@ -295,6 +302,34 @@ fn attach_prompts(git: &GitRepository, records: &mut [CommitRecord], full: bool)
             continue;
         };
         record.prompts = records.iter().map(|prompt| display_text(&prompt.text, full)).collect();
+    }
+}
+
+/// Attach recorded model authorship to already-filtered recall records.
+/// Existing notes are always read; in notes mode, missing notes are lazily
+/// derived from OpenCode and persisted in the local-only
+/// `refs/notes/authorship` ref. Never fails a recall when authorship storage
+/// or OpenCode's database is unavailable.
+fn attach_authorship(git: &GitRepository, records: &mut [CommitRecord]) {
+    if records.is_empty() || git.repo().is_bare() {
+        return;
+    }
+    let commits: Vec<CommitInfo> = records
+        .iter()
+        .map(|record| CommitInfo {
+            id: record.id.clone(),
+            short_id: record.short_id.clone(),
+            time: record.timestamp,
+            subject: record.subject.clone(),
+        })
+        .collect();
+    let notes = authorship::records_for_commits(git.repo(), &commits, true);
+    for record in records.iter_mut() {
+        let mut models: BTreeSet<String> = record.models.iter().cloned().collect();
+        if let Some(records) = notes.get(&record.id) {
+            models.extend(authorship::model_names(records));
+        }
+        record.models = models.into_iter().collect();
     }
 }
 

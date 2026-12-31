@@ -17,6 +17,7 @@ pub(crate) struct RecallOptions {
     pub full: bool,
     pub limit: Option<usize>,
     pub prompts: bool,
+    pub authorship: bool,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, ValueEnum)]
@@ -89,6 +90,8 @@ pub(crate) struct CommitRecord {
     pub evidence: Vec<Evidence>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub prompts: Vec<String>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub models: Vec<String>,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -110,6 +113,8 @@ pub(crate) struct Coverage {
     pub omitted_evidence: usize,
     #[serde(skip_serializing_if = "is_zero")]
     pub omitted_prompts: usize,
+    #[serde(skip_serializing_if = "is_zero")]
+    pub omitted_models: usize,
     pub budget_bytes: Option<usize>,
 }
 
@@ -134,6 +139,7 @@ pub(crate) struct CommitData {
     pub subject: String,
     pub message: String,
     pub body: String,
+    pub model_trailers: Vec<String>,
     pub note: Option<String>,
 }
 

@@ -3,7 +3,10 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use crate::git::{self, ConfigScope};
+use crate::{
+    authorship::AUTHORSHIP_MODE_KEY,
+    git::{self, ConfigScope},
+};
 
 use super::{BranchConfig, Config, default_config, parse_bool};
 
@@ -110,6 +113,7 @@ pub(crate) fn init_defaults(directory: &Path) -> Result<Config, String> {
     }
     let mut command_config: BTreeMap<_, _> = entries.into_iter().collect();
     command_config.entry(super::NOTES_ENABLED_KEY.to_owned()).or_insert_with(|| "true".to_owned());
+    command_config.entry(AUTHORSHIP_MODE_KEY.to_owned()).or_insert_with(|| "notes".to_owned());
     config.command_config = command_config;
     Ok(config)
 }

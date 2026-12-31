@@ -13,10 +13,11 @@ const LONG_ABOUT: &str = "Find relevant project reasoning in Git commit messages
     refs/notes/commits.\n\n\
     With no selectors or filters, recall reports the current branch's commits after its \
     branch-note anchor, or up to its latest 20 first-parent commits when no anchor exists. \
-    It is read-only unless --prompts is given: without --prompts it does not change refs, \
-    notes, the index, or the working tree. With --prompts, recall may also record missing \
-    prompt provenance for the reported commits in the local-only refs/notes/prompts ref \
-    (never pushed or fetched automatically).";
+    It is read-only unless --prompts or --authorship is given: without them it does not change \
+    refs, notes, the index, or the working tree. With --prompts, recall may record missing \
+    prompt provenance in the local-only refs/notes/prompts ref (never pushed or fetched \
+    automatically). With --authorship in notes mode, recall may record missing model \
+    authorship in the local-only refs/notes/authorship ref.";
 
 #[derive(Debug, Parser)]
 #[command(name = "recall", version, about = ABOUT, long_about = LONG_ABOUT)]
@@ -61,6 +62,10 @@ struct Cli {
     #[arg(long)]
     prompts: bool,
 
+    /// Include recorded model authorship for each commit.
+    #[arg(long)]
+    authorship: bool,
+
     /// Output as compact text or structured JSON.
     #[arg(long, value_enum, default_value_t = OutputFormat::Text)]
     format: OutputFormat,
@@ -83,6 +88,7 @@ impl From<Cli> for RecallOptions {
             full: cli.full,
             limit: cli.limit,
             prompts: cli.prompts,
+            authorship: cli.authorship,
         }
     }
 }

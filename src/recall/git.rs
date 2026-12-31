@@ -6,10 +6,10 @@ use std::str;
 
 use anyhow::{Context, Result, bail};
 
-use crate::git::Repo;
 use crate::recall::model::{ChangedPath, CommitData};
 use crate::recall::objects::{BatchedObjects, GitObject};
 use crate::recall::reachability::{self, ReachabilitySets};
+use crate::{authorship, git::Repo};
 
 const NOTES_REF: &str = "refs/notes/commits";
 
@@ -233,6 +233,8 @@ impl GitRepository {
             object_text.split_once("\n\n").map_or("", |(_, message)| message).trim_start_matches(['\r', '\n']);
         let subject = commit_subject(message);
         let body = message.split_once('\n').map_or_default(|(_, body)| body.trim().to_owned());
+        let model_trailers = authorship::model_trailer_names(message);
+        let body = authorship::strip_model_trailers(&body);
         Ok(CommitData {
             id: oid.to_owned(),
             short_id: oid.chars().take(7).collect(),
@@ -240,6 +242,7 @@ impl GitRepository {
             subject,
             message: message.to_owned(),
             body,
+            model_trailers,
             note: None,
         })
     }

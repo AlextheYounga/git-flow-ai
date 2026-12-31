@@ -365,6 +365,6 @@ fn recall_prompts_finds_sessions_in_linked_worktrees() {
             record["subject"].as_str().is_some_and(|subject| subject.starts_with("docs(git): note anchor for branch "))
         })
         .expect("branch anchor should be included");
-    assert!(anchor.get("prompts").is_none(), "note anchors must not receive prompts: {anchor}");
+    assert!(anchor.get("prompts").is_none(), "an anchor with no matched shell call has no prompts: {anchor}");
     assert_eq!(record(&branch_result, &commit)["prompts"], json!(["worktree prompt"]));
 }

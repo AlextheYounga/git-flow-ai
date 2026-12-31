@@ -6,6 +6,7 @@ pub(crate) mod state;
 pub(crate) mod sync_preflight;
 
 use crate::{
+    authorship::{self, AuthorshipMode},
     config::Config,
     errors::FlowError,
     git::Repo,
@@ -86,6 +87,7 @@ fn run_parent_integration(repo: &Repo, state: &mut MergeState) -> Result<(), Flo
             return conflict_or_git_error(repo, &format!("rebase source branch during {operation}"), error);
         }
         record_prompts_after_rebase(repo, state);
+        record_authorship_after_rebase(repo, state);
         if !state.note_anchor.is_empty() {
             state.note_destination = repo
                 .rebased_note_anchor(&state.full_branch_name, &state.parent_branch, &state.note_anchor)
@@ -98,13 +100,22 @@ fn run_parent_integration(repo: &Repo, state: &mut MergeState) -> Result<(), Flo
     } else {
         repo.checkout(&state.parent_branch).map_err(|error| FlowError::git("checkout parent branch", error))?;
         let result = if state.merge_strategy == "squash" {
+            let (message, skip_authorship_hook) =
+                squash_commit_message(repo, state).map_err(|error| FlowError::git("prepare squash message", error))?;
             let result = if state.note_anchor.is_empty() {
-                repo.squash_merge_with_message(&state.full_branch_name, &state.squash_message)
+                if skip_authorship_hook {
+                    repo.squash_merge_with_message_skipping_authorship(&state.full_branch_name, &message)
+                } else {
+                    repo.squash_merge_with_message(&state.full_branch_name, &message)
+                }
+            } else if skip_authorship_hook {
+                repo.squash_merge_allow_empty_with_message_skipping_authorship(&state.full_branch_name, &message)
             } else {
-                repo.squash_merge_allow_empty_with_message(&state.full_branch_name, &state.squash_message)
+                repo.squash_merge_allow_empty_with_message(&state.full_branch_name, &message)
             };
             if result.is_ok() {
                 record_prompts_after_squash(repo, state);
+                record_authorship_after_squash(repo, state);
             }
             if result.is_ok() && !state.note_anchor.is_empty() {
                 state.note_destination =
@@ -117,14 +128,20 @@ fn run_parent_integration(repo: &Repo, state: &mut MergeState) -> Result<(), Flo
             } else {
                 state.full_branch_name.clone()
             };
-            repo.merge_ref(
-                &source,
-                state.no_fast_forward,
-                state.require_fast_forward,
-                nonempty_message(&state.merge_message)
-                    .map(|message| expand_message(message, &state.full_branch_name, &state.parent_branch))
-                    .as_deref(),
-            )
+            let base_message = nonempty_message(&state.merge_message)
+                .map(|message| expand_message(message, &state.full_branch_name, &state.parent_branch));
+            let (message, skip_authorship_hook) = merge_commit_message(repo, state, base_message)
+                .map_err(|error| FlowError::git("prepare merge message", error))?;
+            if skip_authorship_hook {
+                repo.merge_ref_skipping_authorship(
+                    &source,
+                    state.no_fast_forward,
+                    state.require_fast_forward,
+                    message.as_deref(),
+                )
+            } else {
+                repo.merge_ref(&source, state.no_fast_forward, state.require_fast_forward, message.as_deref())
+            }
         };
         if let Err(error) = result {
             if state.require_fast_forward
@@ -152,11 +169,21 @@ fn run_parent_integration(repo: &Repo, state: &mut MergeState) -> Result<(), Flo
 
 fn merge_rebased_source(repo: &Repo, state: &MergeState) -> Result<(), FlowError> {
     let operation = operation_name(state);
-    let message = nonempty_message(&state.merge_message)
+    let base_message = nonempty_message(&state.merge_message)
         .map(|message| expand_message(message, &state.full_branch_name, &state.parent_branch));
-    if let Err(error) =
+    let (message, skip_authorship_hook) = merge_commit_message(repo, state, base_message)
+        .map_err(|error| FlowError::git("prepare merge message", error))?;
+    let result = if skip_authorship_hook {
+        repo.merge_ref_skipping_authorship(
+            &state.full_branch_name,
+            state.no_fast_forward,
+            state.require_fast_forward,
+            message.as_deref(),
+        )
+    } else {
         repo.merge_ref(&state.full_branch_name, state.no_fast_forward, state.require_fast_forward, message.as_deref())
-    {
+    };
+    if let Err(error) = result {
         return conflict_or_git_error(repo, &format!("merge rebased source branch during {operation}"), error);
     }
     Ok(())
@@ -164,11 +191,51 @@ fn merge_rebased_source(repo: &Repo, state: &MergeState) -> Result<(), FlowError
 
 fn commit_parent_merge(repo: &Repo, state: &MergeState) -> Result<(), FlowError> {
     let operation = operation_name(state);
-    let message = nonempty_message(&state.merge_message).map_or_else(
+    let base_message = nonempty_message(&state.merge_message).map_or_else(
         || format!("Merge branch '{}' into {}", state.full_branch_name, state.parent_branch),
         |message| expand_message(message, &state.full_branch_name, &state.parent_branch),
     );
-    repo.commit_with_message(&message).map_err(|error| FlowError::git(format!("commit {operation} merge"), error))
+    let (message, skip_authorship_hook) = merge_commit_message(repo, state, Some(base_message))
+        .map_err(|error| FlowError::git("prepare merge message", error))?;
+    let message = message.unwrap_or_default();
+    if skip_authorship_hook {
+        repo.commit_with_message_skipping_authorship(&message)
+            .map_err(|error| FlowError::git(format!("commit {operation} merge"), error))
+    } else {
+        repo.commit_with_message(&message).map_err(|error| FlowError::git(format!("commit {operation} merge"), error))
+    }
+}
+
+fn authorship_trailers(repo: &Repo, state: &MergeState) -> Vec<String> {
+    if authorship::mode(repo) == AuthorshipMode::Coauthor {
+        authorship::model_trailers_for_commits(repo, &state.authorship_commits)
+    } else {
+        Vec::new()
+    }
+}
+
+pub(super) fn squash_commit_message(repo: &Repo, state: &MergeState) -> Result<(String, bool), String> {
+    let trailers = authorship_trailers(repo, state);
+    if trailers.is_empty() {
+        return Ok((state.squash_message.clone(), false));
+    }
+    let message = authorship::append_model_trailers(repo, &state.squash_message, &trailers)?;
+    Ok((message, true))
+}
+
+pub(super) fn merge_commit_message(
+    repo: &Repo,
+    state: &MergeState,
+    base_message: Option<String>,
+) -> Result<(Option<String>, bool), String> {
+    let trailers = authorship_trailers(repo, state);
+    if trailers.is_empty() {
+        return Ok((base_message, false));
+    }
+    let message = base_message
+        .unwrap_or_else(|| format!("Merge branch '{}' into {}", state.full_branch_name, state.parent_branch));
+    let message = authorship::append_model_trailers(repo, &message, &trailers)?;
+    Ok((Some(message), true))
 }
 
 fn create_tag(repo: &Repo, config: &Config, state: &MergeState) -> Result<(), FlowError> {
@@ -263,6 +330,23 @@ pub(super) fn record_prompts_after_squash(repo: &Repo, state: &MergeState) {
         return;
     };
     let _ = consolidate_onto(repo, &destination, &state.prompt_commits);
+}
+
+pub(super) fn record_authorship_after_rebase(repo: &Repo, state: &MergeState) {
+    if state.authorship_commits.is_empty() {
+        return;
+    }
+    let _ = authorship::map_rebased(repo, &state.authorship_commits, &state.parent_branch, &state.full_branch_name);
+}
+
+pub(super) fn record_authorship_after_squash(repo: &Repo, state: &MergeState) {
+    if state.authorship_commits.is_empty() {
+        return;
+    }
+    let Ok(destination) = repo.commit_id("HEAD") else {
+        return;
+    };
+    let _ = authorship::consolidate_onto(repo, &destination, &state.authorship_commits);
 }
 
 fn save_state(repo: &Repo, state: &MergeState) -> Result<(), FlowError> {

@@ -45,7 +45,9 @@ note-anchor commits by default; `fix` and `release` are exempt by default, and
 `--note` explicitly adds one. `gitflow.notes.enabled=false` or `--no-note`
 disables notes when needed. Linked
 worktrees default to `.worktrees/<branch>` under the repository root, and `init`
-adds `/.worktrees/` to `.git/info/exclude`.
+adds `/.worktrees/` to `.git/info/exclude`. `init` also installs the
+authorship `commit-msg` hook; it is a no-op unless the repository selects
+`coauthor` mode.
 
 Finishing, integrating, and updating check for merge conflicts before changing
 the worktree. A conflicting operation is refused and leaves the branches and
@@ -111,11 +113,19 @@ left in place for inspection; no rollback is attempted.
 
 ## Recall
 
-`git flow recall` collects relevant commit messages and `refs/notes/commits` context in one command. Without `--prompts` it is read-only: it does not change refs, notes, the index, or the working tree.
+`git flow recall` collects relevant commit messages and `refs/notes/commits` context in one command. Without `--prompts` or `--authorship` it is read-only: it does not change refs, notes, the index, or the working tree.
 
 `--prompts` also reports the user prompts that led to each commit. Prompt provenance lives in the local-only `refs/notes/prompts` ref, which `git-flow` never pushes or fetches automatically. With `--prompts`, `recall` lazily records missing prompt provenance for the reported commits from OpenCode's local SQLite database (and so may write to `refs/notes/prompts`; it still never changes `refs/notes/commits`, the index, or the working tree). Commits with no recorded prompts omit prompt output entirely. `publish` and `finish` also record prompt notes locally, and `finish` and `update --rebase`/`rebase` carry them across rewritten commits. Set `gitflow.prompts.enabled=false` to disable prompt recording; already-stored local prompt notes remain readable with `recall --prompts`.
 
-Stored prompt text is complete (secrets matching a small fixed set of patterns are masked with `[redacted]` before storage). `recall --prompts` displays at most 4 KiB per prompt; read the full note with `git notes --ref=prompts show <commit>`, or add `--full` to a `--commit` query to lift the per-prompt display cap. In v1, prompt lookup understands OpenCode sessions only; commits made through other tools simply have no prompt records. Manual rebases or amends outside `git flow` are matched on the next recall/publish on a best-effort basis.
+`--authorship` reports which models made each commit and displays one `model:` line per distinct model. Authorship is controlled by `gitflow.authorship.mode`:
+
+- `notes` (default and private): model records live as JSONL in the local-only `refs/notes/authorship` ref, which `git-flow` never pushes or fetches automatically. `publish` and `finish` capture records, `finish` and `update --rebase`/`rebase` carry them across rewritten commits, and `recall --authorship` lazily records missing ones from OpenCode's local SQLite database.
+- `coauthor` (public): `git flow init` installs and chains a `commit-msg` hook that adds `Co-authored-by: provider/model <provider.model@models.invalid>` trailers to ordinary agent commits, and git-flow adds the union of topic models to squash and merge integration commits. This mode never writes authorship notes, avoiding duplicate attribution.
+- `none`: no attribution is recorded or derived. Existing notes or trailers remain readable with `recall --authorship` without writing anything.
+
+Model attribution is skipped for mechanical release version-bump commits (`build: bump version to ...`) and is unavailable for commits made outside OpenCode sessions. `recall --authorship` in `notes` mode may write to `refs/notes/authorship`; it still never changes `refs/notes/commits`, the index, or the working tree. Plain `recall` remains read-only in every mode.
+
+Stored prompt text is complete (secrets matching a small fixed set of patterns are masked with `[redacted]` before storage). `recall --prompts` displays at most 4 KiB per prompt; read the full note with `git notes --ref=prompts show <commit>`, or add `--full` to a `--commit` query to lift the per-prompt display cap. In v1, prompt and authorship lookup understands OpenCode sessions only; commits made through other tools simply have no prompt or authorship records. Manual rebases or amends outside `git flow` are matched on the next recall/publish on a best-effort basis.
 
 With no selectors or filters, it reports the current branch's commits after its branch-note anchor, including the anchor's note. Without an anchor it searches up to the latest 20 first-parent commits and says so.
 
@@ -127,7 +137,8 @@ git flow recall --changed
 git flow recall --search "refresh token" --format json
 git flow recall --commit 084f5fe --full
 git flow recall --prompts
-git flow recall --commit 084f5fe --prompts --full
+git flow recall --authorship
+git flow recall --commit 084f5fe --prompts --authorship --full
 ```
 
 Paths are resolved relative to the caller and searched as repository-relative paths. File paths follow renames, including deleted files; directory paths search recursively but do not follow directory renames. `--locality` selects `exact` (default), `nearest`, or `directory`, and never adds the repository root as an implicit level.
@@ -154,7 +165,7 @@ git flow notes sync
 - `--ref` accepts either a short name such as `review` or a full path such as `refs/notes/review`, defaults to `commits`, and is validated with `git check-ref-format`.
 - `git flow notes push`, `pull`, and `sync` transfer only `refs/notes/commits` and accept `--remote <REMOTE>`. The remote defaults to `--remote`, then git-flow's configured remote (`gitflow.origin`), then `origin`. `push` is non-force; `pull` fetches and merges with `git notes merge -s manual` and never pushes; `sync` pulls and then pushes, stopping before pushing when a merge conflict occurs and reporting the native `git notes --ref=refs/notes/commits merge --commit` / `--abort` recovery commands.
 
-`list` and `view` are read-only, do not require `git flow init`, and work in linked worktrees. Branch workflow commands (`publish`, `track`, `finish`) continue to synchronize notes tied to topic branch anchors; `notes push`, `pull`, and `sync` never transfer `refs/notes/gitflow-branches` or `refs/notes/gitflow-prompts`.
+`list` and `view` are read-only, do not require `git flow init`, and work in linked worktrees. Branch workflow commands (`publish`, `track`, `finish`) continue to synchronize notes tied to topic branch anchors; `notes push`, `pull`, and `sync` never transfer `refs/notes/gitflow-branches`, `refs/notes/prompts`, or `refs/notes/authorship`.
 
 ## Agent skills
 

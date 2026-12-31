@@ -6,6 +6,7 @@ use std::{
 use rusqlite::{Connection, params_from_iter, types::Value};
 
 use super::sessions::{SESSION_BATCH, SessionRow, path_in_roots};
+use crate::authorship::AuthorRecord;
 
 const SHELL_TOOLS: &str = "('shell', 'bash')";
 
@@ -17,6 +18,32 @@ pub(super) struct ShellCall {
     pub(super) start_ms: i64,
     pub(super) end_ms: i64,
     pub(super) succeeded: bool,
+    pub(super) status: Option<String>,
+    pub(super) provider: Option<String>,
+    pub(super) model: Option<String>,
+    pub(super) variant: Option<String>,
+    pub(super) agent: Option<String>,
+    pub(super) message_time: Option<i64>,
+}
+
+impl ShellCall {
+    pub(super) fn author_record(&self) -> Option<AuthorRecord> {
+        let provider = self.provider.as_deref()?.trim();
+        let model = self.model.as_deref()?.trim();
+        if provider.is_empty() || model.is_empty() {
+            return None;
+        }
+        Some(AuthorRecord {
+            harness: "opencode".to_owned(),
+            session_id: self.session_id.clone(),
+            message_id: self.message_id.clone(),
+            time: self.message_time.unwrap_or(self.start_ms),
+            provider: provider.to_owned(),
+            model: model.to_owned(),
+            variant: self.variant.as_deref().unwrap_or_default().trim().to_owned(),
+            agent: self.agent.as_deref().unwrap_or_default().trim().to_owned(),
+        })
+    }
 }
 
 pub(super) fn load_shell_calls(
@@ -37,8 +64,15 @@ pub(super) fn load_shell_calls(
                     json_extract(p.data, '$.state.input.command'), \
                     json_extract(p.data, '$.state.input.workdir'), \
                     json_extract(p.data, '$.state.metadata.exit'), \
-                    json_extract(p.data, '$.state.error') \
+                    json_extract(p.data, '$.state.error'), \
+                    json_extract(p.data, '$.state.status'), \
+                    json_extract(m.data, '$.model.providerID'), \
+                    json_extract(m.data, '$.model.id'), \
+                    json_extract(m.data, '$.model.variant'), \
+                    json_extract(m.data, '$.agent'), \
+                    m.time_created \
              FROM session_part p \
+             LEFT JOIN session_message m ON m.id = p.message_id AND m.type = 'assistant' \
              WHERE p.session_id IN ({placeholders}) \
                AND p.type = 'tool' \
                AND json_extract(p.data, '$.name') IN {SHELL_TOOLS} \
@@ -62,11 +96,34 @@ pub(super) fn load_shell_calls(
                 row.get::<_, Option<String>>(6)?,
                 row.get::<_, Option<i64>>(7)?,
                 row.get::<_, Option<String>>(8)?,
+                row.get::<_, Option<String>>(9)?,
+                row.get::<_, Option<String>>(10)?,
+                row.get::<_, Option<String>>(11)?,
+                row.get::<_, Option<String>>(12)?,
+                row.get::<_, Option<String>>(13)?,
+                row.get::<_, Option<i64>>(14)?,
             ))
         }) else {
             continue;
         };
-        for (session_id, message_id, ordinal, start_ms, end_ms, command, workdir, exit_code, error) in rows.flatten() {
+        for (
+            session_id,
+            message_id,
+            ordinal,
+            start_ms,
+            end_ms,
+            command,
+            workdir,
+            exit_code,
+            error,
+            status,
+            provider,
+            model,
+            variant,
+            agent,
+            message_time,
+        ) in rows.flatten()
+        {
             let Some(command) = command else {
                 continue;
             };
@@ -88,6 +145,12 @@ pub(super) fn load_shell_calls(
                 start_ms,
                 end_ms,
                 succeeded: error.is_none() && exit_code.is_none_or(|code| code == 0),
+                status,
+                provider,
+                model,
+                variant,
+                agent,
+                message_time,
             });
         }
     }
@@ -204,9 +267,9 @@ pub(super) fn command_may_create_commit(command: &str) -> bool {
             match token {
                 "commit" | "merge" | "cherry-pick" | "rebase" | "revert" => return true,
                 "flow" => {
-                    return tokens[index + 1..]
-                        .iter()
-                        .any(|token| matches!(*token, "finish" | "integrate" | "update" | "rebase" | "ship"));
+                    return tokens[index + 1..].iter().any(|token| {
+                        matches!(*token, "start" | "finish" | "integrate" | "update" | "rebase" | "ship")
+                    });
                 }
                 _ => break,
             }
