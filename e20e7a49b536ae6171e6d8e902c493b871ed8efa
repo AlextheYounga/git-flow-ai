@@ -23,6 +23,6 @@ constraint: Functional tests must run the real `git-flow` binary in isolated rep
 ## Expected behavior
 
 - `git flow notes list [--ref <REF>] [--plain]` lists notes in the chosen ref, with a `Select note:` picker and rendered Markdown on a human TTY, plain `<short-hash>  <title>` lines when piped or with `--plain`, an empty-ref message with exit 0, and an exit-2 guidance error (mentioning `recall` and `--plain`) when a harness marker is detected on a TTY.
-- `git flow view [OBJECT] [--ref <REF>] [--raw]` renders Markdown on a human TTY and outputs exact note bytes when piped, with `--raw`, or under a harness marker; missing notes or unknown objects fail non-zero and leave repository state untouched.
+- `git flow notes view [OBJECT] [--ref <REF>] [--raw]` renders Markdown on a human TTY and outputs exact note bytes when piped, with `--raw`, or under a harness marker; missing notes or unknown objects fail non-zero and leave repository state untouched.
 - `git flow notes push|pull|sync [--remote <REMOTE>]` transfer only `refs/notes/commits`, merge concurrent notes, refuse to overwrite remote notes on non-fast-forward or conflict, and give clear no-op messages.
 - Help, README, and shell completion include the `notes` commands and the `recall` guidance.
