@@ -1,0 +1,35 @@
+# Add `git flow release ship`
+
+intent: Let the user produce a complete local Git Flow release for the current repository with one command: create the release branch from the configured release start point, update project version manifests and lockfiles, commit the version bump, and finish the release through the normal merge, tag, and child-branch update workflow.
+
+constraint: The command requires an explicit release version or exactly one bump flag (`--patch`, `--minor`, or `--major`); it never chooses a bump implicitly.
+
+constraint: The working tree must be completely clean, including untracked files. The bump commit uses all tracked/untracked changes produced after preflight, so pre-existing untracked files would otherwise be swept into the release commit.
+
+constraint: The command only starts from the configured `release` start point branch (for example `develop`) and creates the release branch in the current worktree rather than a linked worktree. It refuses to mutate Git when the checkout is on another branch.
+
+constraint: The default remote policy is local-only: do not fetch, do not push branches or tags, keep the remote release branch, delete the local release branch after finishing, and finish on the updated child base branch. Fetch and push are opt-in flags.
+
+constraint: Keep the existing `--exclude PATH` (repeatable) and `--update-caller/updater` behavior: `--exclude` leaves repository-relative manifests unchanged; `--update-command PATH` runs from the repository root with the version as its sole argument after built-in updates and before lockfile regeneration.
+
+decision: Name the command `git flow release ship` under the configured `release` topic type. Names considered included `complete`, which is too close to `finish`, and `cut`, which can be read as creating a branch only. `ship` describes producing the finished release while avoiding collisions with existing `start`, `finish`, `publish`, and `update` subcommands.
+
+decision: Call the existing start and finish workflows in-process through typed internal entry points instead of executing `git flow ...` subprocesses or inspecting `--help` output. Reuse the shared configuration, hooks, merge state, tag/signing, remote-sync preflight, child update, and worktree rules so there is one implementation of each workflow.
+
+decision: Route repository mutations through `Repo` and existing Git workflow modules rather than direct `git` commands in release code. Keep external build/package-manager tools (`cargo`, `npm`, `pnpm`, `yarn`, `uv`, and the configured updater executable) as direct subprocess calls with argument arrays and no shell interpolation.
+
+decision: Split the copied helper by responsibility: CLI and orchestration under the command layer for the release topic type, and version inference/manifest planning/application in a focused module. Use `FlowError` for failures instead of stringly errors.
+
+decision: Add the required crates to `Cargo.toml`, enable `serde_json`'s `preserve_order` feature so rewriting `package.json` preserves key order, and make `tempfile` available to production lockfile code if still needed.
+
+decision: Remove the copied unit-style tests and replace them with behavioral CLI scenarios using the real `git-flow` binary and isolated Git repositories, covering the full release and preflight/refusal guarantees.
+
+learned: `release finish` in this repository already performs the classic release topology when the release type has `parent=master`/`main` and the child base branch has `autoUpdate=true`: merge release into parent, tag with `tagprefix + short-name`, update the child base branch by merging the parent into it, delete the local release branch, and land on the child branch. The `--message` finish flag is the annotated tag message, not the merge commit message.
+
+learned: `start` resolves its base from `branch_config.start_point`, not the current branch, so a ship implementation must validate the current branch against the configured start point before creating the release branch. A start version-filter hook can also rewrite the requested version/branch name; the resolved branch name must flow into finish.
+
+learned: `finish`'s sync preflight still checks cached tracking refs even with `--no-fetch`; local-only operation can therefore fail if tracking refs say the parent is behind or diverged. This is an existing finish guarantee and remains in force.
+
+## Open questions
+
+None currently. Implementation should surface any material gap before changing settled behavior.
