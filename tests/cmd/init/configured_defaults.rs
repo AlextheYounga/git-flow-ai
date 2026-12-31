@@ -113,7 +113,11 @@ fn complete_global_configuration_supplies_the_whole_branch_layout() {
         &env,
     );
     assert!(global_init.status.success(), "global init failed: {}", String::from_utf8_lossy(&global_init.stderr));
-    for (key, expected) in [("gitflow.notes.enabled", "true"), ("gitflow.branch.release.note", "false")] {
+    for (key, expected) in [
+        ("gitflow.notes.enabled", "true"),
+        ("gitflow.branch.fix.note", "false"),
+        ("gitflow.branch.release.note", "false"),
+    ] {
         assert_eq!(file_config_value(seeded.path(), &global_file, key), expected, "{key}");
     }
     for (key, value) in [
@@ -144,6 +148,7 @@ fn complete_global_configuration_supplies_the_whole_branch_layout() {
         ("gitflow.branch.refactor.parent", "devel"),
         ("gitflow.branch.refactor.prefix", "cleanup/"),
         ("gitflow.branch.release.prefix", "rel/"),
+        ("gitflow.branch.fix.note", "false"),
         ("gitflow.branch.release.note", "false"),
         ("gitflow.branch.hotfix.prefix", "hot/"),
         ("gitflow.branch.support.prefix", "sup/"),
@@ -275,30 +280,38 @@ fn global_notes_disabled_is_adopted_by_local_init() {
 }
 
 // `fix` and `refactor` must be fully usable default topics, starting from
-// develop like feature and receiving the default note anchor. The removed
-// `bugfix` vocabulary must not remain as a command, so a regression that only
-// changes the stored config is caught.
+// develop like feature. A fix starts without a note anchor because its commits
+// and diff should explain the correction; refactor retains the default anchor.
+// The removed `bugfix` vocabulary must not remain as a command, so a regression
+// that only changes the stored config is caught.
 #[test]
 fn fix_and_refactor_topics_are_usable_defaults() {
     let directory = committed_repository();
     let output = run_git_flow_with_env(directory.path(), &["init", "--defaults"], &[]);
     assert!(output.status.success(), "init failed: {}", String::from_utf8_lossy(&output.stderr));
 
-    for (topic, name, prefix) in [("fix", "login", "fix/"), ("refactor", "cleanup", "refactor/")] {
+    for (topic, name, prefix, note_expected) in
+        [("fix", "login", "fix/", false), ("refactor", "cleanup", "refactor/", true)]
+    {
         let started = run_git_flow_with_env(directory.path(), &[topic, "start", name, "--no-fetch"], &[]);
         assert!(started.status.success(), "{topic} start failed: {}", String::from_utf8_lossy(&started.stderr));
         let branch = format!("{prefix}{name}");
         assert!(branch_exists(directory.path(), &branch));
-        let branch_parent = run_git(directory.path(), &["rev-parse", &format!("{branch}^")]);
         let develop_head = run_git(directory.path(), &["rev-parse", "develop"]);
-        assert_eq!(branch_parent.stdout, develop_head.stdout);
         let count = run_git(directory.path(), &["rev-list", "--count", &format!("develop..{branch}")]);
-        assert_eq!(String::from_utf8_lossy(&count.stdout).trim(), "1");
-        let subject = run_git(directory.path(), &["log", "-1", "--format=%s", &branch]);
-        assert_eq!(
-            String::from_utf8_lossy(&subject.stdout).trim(),
-            format!("docs(git): note anchor for branch {branch}")
-        );
+        assert_eq!(String::from_utf8_lossy(&count.stdout).trim(), usize::from(note_expected).to_string());
+        if note_expected {
+            let branch_parent = run_git(directory.path(), &["rev-parse", &format!("{branch}^")]);
+            assert_eq!(branch_parent.stdout, develop_head.stdout);
+            let subject = run_git(directory.path(), &["log", "-1", "--format=%s", &branch]);
+            assert_eq!(
+                String::from_utf8_lossy(&subject.stdout).trim(),
+                format!("docs(git): note anchor for branch {branch}")
+            );
+        } else {
+            let branch_head = run_git(directory.path(), &["rev-parse", &branch]);
+            assert_eq!(branch_head.stdout, develop_head.stdout);
+        }
     }
 
     let removed = run_git_flow_with_env(directory.path(), &["bugfix", "start", "legacy"], &[]);

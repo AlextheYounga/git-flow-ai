@@ -154,7 +154,7 @@ pub(in crate::cmd) fn run_with_request(branch_type: &str, request: StartRequest)
     let mut create_note = config.notes_enabled();
     if let Some(note) = branch_config.note {
         create_note = note;
-    } else if branch_type.eq_ignore_ascii_case("release") {
+    } else if branch_type.eq_ignore_ascii_case("fix") || branch_type.eq_ignore_ascii_case("release") {
         create_note = false;
     }
     if let Some(note) = request.note {

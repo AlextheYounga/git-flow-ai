@@ -88,11 +88,13 @@ pub(crate) fn init_defaults(directory: &Path) -> Result<Config, String> {
         }
     }
 
-    if let Some(name) = config.resolve_branch_name("release").map(str::to_owned)
-        && let Some(release) = config.branches.get_mut(&name)
-        && release.note.is_none()
-    {
-        release.note = Some(false);
+    for branch_type in ["fix", "release"] {
+        if let Some(name) = config.resolve_branch_name(branch_type).map(str::to_owned)
+            && let Some(branch) = config.branches.get_mut(&name)
+            && branch.note.is_none()
+        {
+            branch.note = Some(false);
+        }
     }
 
     if let Some(version) = version {

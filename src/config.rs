@@ -134,7 +134,9 @@ pub fn default_config() -> Config {
     branches.insert("main".to_owned(), base_branch("", "none", "none", false));
     branches.insert("develop".to_owned(), base_branch("main", "merge", "merge", true));
     branches.insert("feature".to_owned(), topic_branch("develop", "develop", "merge", "rebase", "feature/", false));
-    branches.insert("fix".to_owned(), topic_branch("develop", "develop", "merge", "rebase", "fix/", false));
+    let mut fix = topic_branch("develop", "develop", "merge", "rebase", "fix/", false);
+    fix.note = Some(false);
+    branches.insert("fix".to_owned(), fix);
     branches.insert("refactor".to_owned(), topic_branch("develop", "develop", "merge", "rebase", "refactor/", false));
     let mut release = topic_branch("main", "develop", "merge", "merge", "release/", true);
     release.note = Some(false);

@@ -42,8 +42,9 @@ git flow feature finish login-flow
 
 `init` resolves settings with precedence: explicit flags, then global git-flow
 configuration, then built-in defaults. New topic branches create empty
-note-anchor commits by default; `release` is exempt by default, and
-`gitflow.notes.enabled=false` or `--no-note` disables notes when needed. Linked
+note-anchor commits by default; `fix` and `release` are exempt by default, and
+`--note` explicitly adds one. `gitflow.notes.enabled=false` or `--no-note`
+disables notes when needed. Linked
 worktrees default to `.worktrees/<branch>` under the repository root, and `init`
 adds `/.worktrees/` to `.git/info/exclude`.
 
