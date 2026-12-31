@@ -1,11 +1,11 @@
 [package]
 name = "git-flow-ai"
 description = "An AI-first reimplementation of git-flow in Rust that streamlines agent coordination, authorship, and engineering intent, while maintaining the original spirit of git-flow."
-version = "0.1.0"
+version = "0.1.1"
 edition = "2024"
 authors=["Alex Younger <thealexyounger@proton.me>"]
 license = "BSD-2-Clause"
-keywords = ["git", "git-flow", "git-flow-ai", "branching", "workflow", "worktree"]
+keywords = ["git", "git-flow", "agents", "workflow", "worktree"]
 categories = ["command-line-utilities", "development-tools"]
 repository = "https://github.com/AlextheYounga/git-flow-ai"
 
