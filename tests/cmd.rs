@@ -92,6 +92,8 @@ mod overview;
 mod publish;
 #[path = "cmd/publish_push_option.rs"]
 mod publish_push_option;
+#[path = "cmd/recall.rs"]
+mod recall;
 #[path = "cmd/remote_feature_support.rs"]
 mod remote_feature_support;
 #[path = "cmd/rename.rs"]

@@ -9,6 +9,7 @@ mod list;
 mod merge_workflow;
 mod overview;
 mod publish;
+mod recall;
 mod rename;
 mod shell_init;
 mod start;
@@ -36,6 +37,7 @@ pub fn execute() -> ExitCode {
         Some(("integrate", arguments)) => integrate::run(arguments),
         Some(("overview", _)) => overview::run(),
         Some(("publish", arguments)) => publish::run_shorthand(arguments),
+        Some(("recall", arguments)) => recall::run(arguments),
         Some(("rename", arguments)) => rename::run_shorthand(arguments),
         Some(("shell-init", arguments)) => shell_init::run(arguments),
         Some(("finish", arguments)) => finish::run_shorthand(arguments),
@@ -87,6 +89,7 @@ fn root_command() -> Command {
         .subcommand(finish::shorthand_command())
         .subcommand(overview::command())
         .subcommand(publish::shorthand_command())
+        .subcommand(recall::command())
         .subcommand(rename::shorthand_command())
         .subcommand(shell_init::command())
         .subcommand(update::command())
