@@ -1,0 +1,30 @@
+# Safe merges by default
+
+intent: Finish, integrate, and update should not leave the worktree in a conflicted state just because a merge or rebase has conflicts. The user wants safe merges to be the default, with an explicit global configuration setting to opt back into the unsafe behavior while retaining `--continue` and `--abort` for conflict recovery.
+
+constraint: The user's original complaint is a parity gap with git-flow-next: an intercepted conflicting `feature finish` must error with a clear conflict message, not leave unresolved conflicts in the worktree. The existing `--abort` surface must remain available when unsafe merges are enabled.
+
+## Expected behavior
+
+- Finishing, integrating, and updating check whether the planned merge, squash merge, or rebase would conflict before touching the worktree or refs.
+- A conflicting operation fails with a message that says it would result in conflicts and names `gitflow.merge.allowUnsafe`.
+- No conflicted worktree, no `MERGE_HEAD`/rebase state, no tags, no branch deletions, and no continuation state are created by that refusal.
+- Setting `gitflow.merge.allowUnsafe=true` in any Git config scope, including global config, restores the previous behavior: the merge starts and conflicts are resolved with `--continue` or rolled back with `--abort`.
+
+## Decisions
+
+decision: Use `git merge-tree --write-tree` for merge and squash preflight, and replay the branch's non-merge commits through `git merge-tree --write-tree --merge-base=<commit^>` for rebase preflight. This detects conflicts without modifying the index or worktree.
+
+decision: Store the opt-in under the global command key `gitflow.merge.allowUnsafe` (default false) so it is read through the same merged config as other git-flow command settings and can be set in global Git config.
+
+decision: Apply the preflight to finish (including release ship), integrate, update, and auto-updated child base branches, rather than only feature finish, so no merge path silently leaves a conflicted worktree.
+
+rejected: Let Git start the merge and auto-abort on conflict. That can still touch the worktree or leave partial state if abort fails, and it does not answer whether a merge is safe before starting.
+
+## Verification
+
+- `cargo fmt --check`
+- `cargo test --quiet` (470 passed across 4 suites)
+- `cargo clippy --all-targets` reports only pre-existing recall test/module warnings.
+
+Tests cover default refusal on finish, update (rebase), and integrate; no worktree/ref/state mutation on refusal; global-config opt-in; conflict continuation; and `--abort` recovery.
