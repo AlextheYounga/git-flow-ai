@@ -4,6 +4,7 @@ use crate::{
     config,
     errors::FlowError,
     git::{self, ConfigScope, Repo},
+    hooks::{self, HookAction, HookContext},
 };
 
 pub(super) fn command(branch_type: &str) -> Command {
@@ -142,40 +143,49 @@ fn run_with_branch_type(
     }
 
     let push_options = resolve_push_options(&directory, &branch_type, matches);
-    println!("Fetching from '{}'...", config.remote);
-    if let Err(error) = repo.fetch(&config.remote) {
-        eprintln!("Warning: Could not fetch from '{}': {error}", config.remote);
-    }
-
-    let remote_ref = format!("refs/remotes/{}/{full_branch_name}", config.remote);
-    if repo
-        .ref_exists(&remote_ref)
-        .map_err(|error| FlowError::git("check remote branch", error))?
-    {
-        return Err(FlowError::RemoteBranchExists {
-            remote: config.remote,
-            branch: full_branch_name,
-        });
-    }
-
-    println!(
-        "Publishing '{}' to '{}'...",
-        full_branch_name, config.remote
+    let hook_context = HookContext::for_topic_branch(
+        &branch_type,
+        &short_name,
+        &full_branch_name,
+        &branch_config.parent,
+        &config.remote,
     );
-    repo.push_branch(&config.remote, &full_branch_name, &push_options)
-        .map_err(|error| {
-            FlowError::git(
-                format!("push branch '{}' to '{}'", full_branch_name, config.remote),
-                error,
-            )
-        })?;
-    println!(
-        "Successfully published '{}' to '{}/{}'",
-        full_branch_name, config.remote, full_branch_name
-    );
-    println!("Other team members can now track this branch with:");
-    println!("    git flow {branch_type} track {short_name}");
-    Ok(())
+    hooks::with_hooks(&repo, HookAction::Publish, hook_context, || {
+        println!("Fetching from '{}'...", config.remote);
+        if let Err(error) = repo.fetch(&config.remote) {
+            eprintln!("Warning: Could not fetch from '{}': {error}", config.remote);
+        }
+
+        let remote_ref = format!("refs/remotes/{}/{full_branch_name}", config.remote);
+        if repo
+            .ref_exists(&remote_ref)
+            .map_err(|error| FlowError::git("check remote branch", error))?
+        {
+            return Err(FlowError::RemoteBranchExists {
+                remote: config.remote.clone(),
+                branch: full_branch_name.clone(),
+            });
+        }
+
+        println!(
+            "Publishing '{}' to '{}'...",
+            full_branch_name, config.remote
+        );
+        repo.push_branch(&config.remote, &full_branch_name, &push_options)
+            .map_err(|error| {
+                FlowError::git(
+                    format!("push branch '{}' to '{}'", full_branch_name, config.remote),
+                    error,
+                )
+            })?;
+        println!(
+            "Successfully published '{}' to '{}/{}'",
+            full_branch_name, config.remote, full_branch_name
+        );
+        println!("Other team members can now track this branch with:");
+        println!("    git flow {branch_type} track {short_name}");
+        Ok(())
+    })
 }
 
 fn resolve_push_options(

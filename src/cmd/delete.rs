@@ -4,6 +4,7 @@ use crate::{
     config,
     errors::FlowError,
     git::{self, ConfigScope, Repo},
+    hooks::{self, HookAction, HookContext},
 };
 
 pub(super) fn command(branch_type: &str) -> Command {
@@ -162,80 +163,89 @@ fn run_with_branch_type(branch_type: Option<&str>, matches: &ArgMatches) -> Resu
         "no-fetch",
         configured_bool(&directory, &fetch_key),
     );
-    if delete_remote
-        && !repo
-            .remote_exists(&config.remote)
-            .map_err(|error| FlowError::git("check configured remote", error))?
-    {
-        return Err(FlowError::RemoteNotConfigured {
-            remote: config.remote,
-            operation: "delete remote branch".to_owned(),
-        });
-    }
-
-    if repo
-        .current_branch()
-        .map_err(|error| FlowError::git("get current branch", error))?
-        .as_deref()
-        == Some(&full_branch)
-    {
-        if branch_config.parent.is_empty() {
-            return Err(FlowError::git(
-                "delete branch",
-                "cannot delete the current branch without a parent branch configured",
-            ));
-        }
-        repo.checkout(&branch_config.parent).map_err(|error| {
-            FlowError::git(
-                format!("checkout parent branch '{}'", branch_config.parent),
-                error,
-            )
-        })?;
-    }
-
-    super::sync_preflight::run(
-        &repo,
-        super::sync_preflight::SyncPreflightRequest {
-            remote: &config.remote,
-            branch_type,
-            topic_branch: &full_branch,
-            short_name: &name,
-            parent_branch: &branch_config.parent,
-            operation: "delete",
-            should_fetch,
-            force,
-            tolerate_topic_ahead: true,
-            fetch_failure_nonfatal: true,
-            fast_forward_parent: true,
-            check_parent_sync: false,
-        },
-    )?;
-
-    repo.delete_branch(&full_branch, force)
-        .map_err(|error| FlowError::git(format!("delete branch '{full_branch}'"), error))?;
-    if delete_remote {
-        let remote_ref = format!("refs/remotes/{}/{full_branch}", config.remote);
-        if repo
-            .ref_exists(&remote_ref)
-            .map_err(|error| FlowError::git("check remote branch", error))?
+    let hook_context = HookContext::for_topic_branch(
+        branch_type,
+        &name,
+        &full_branch,
+        &branch_config.parent,
+        &config.remote,
+    );
+    hooks::with_hooks(&repo, HookAction::Delete, hook_context, || {
+        if delete_remote
+            && !repo
+                .remote_exists(&config.remote)
+                .map_err(|error| FlowError::git("check configured remote", error))?
         {
-            repo.delete_remote_branch(&config.remote, &full_branch)
-                .map_err(|error| {
-                    FlowError::git(format!("delete remote branch '{full_branch}'"), error)
-                })?;
-            println!("Deleted branch {full_branch} and its remote tracking branch");
-        } else {
-            println!("Deleted branch {full_branch} (no remote tracking branch found)");
+            return Err(FlowError::RemoteNotConfigured {
+                remote: config.remote.clone(),
+                operation: "delete remote branch".to_owned(),
+            });
         }
-    } else {
-        println!("Deleted branch {full_branch}");
-    }
 
-    let base_key = git::base_branch_key(&full_branch);
-    if let Err(error) = git::unset_config_if_present(&directory, &base_key) {
-        eprintln!("Warning: Failed to clean up base config: {error}");
-    }
-    Ok(())
+        if repo
+            .current_branch()
+            .map_err(|error| FlowError::git("get current branch", error))?
+            .as_deref()
+            == Some(&full_branch)
+        {
+            if branch_config.parent.is_empty() {
+                return Err(FlowError::git(
+                    "delete branch",
+                    "cannot delete the current branch without a parent branch configured",
+                ));
+            }
+            repo.checkout(&branch_config.parent).map_err(|error| {
+                FlowError::git(
+                    format!("checkout parent branch '{}'", branch_config.parent),
+                    error,
+                )
+            })?;
+        }
+
+        super::sync_preflight::run(
+            &repo,
+            super::sync_preflight::SyncPreflightRequest {
+                remote: &config.remote,
+                branch_type,
+                topic_branch: &full_branch,
+                short_name: &name,
+                parent_branch: &branch_config.parent,
+                operation: "delete",
+                should_fetch,
+                force,
+                tolerate_topic_ahead: true,
+                fetch_failure_nonfatal: true,
+                fast_forward_parent: true,
+                check_parent_sync: false,
+            },
+        )?;
+
+        repo.delete_branch(&full_branch, force)
+            .map_err(|error| FlowError::git(format!("delete branch '{full_branch}'"), error))?;
+        if delete_remote {
+            let remote_ref = format!("refs/remotes/{}/{full_branch}", config.remote);
+            if repo
+                .ref_exists(&remote_ref)
+                .map_err(|error| FlowError::git("check remote branch", error))?
+            {
+                repo.delete_remote_branch(&config.remote, &full_branch)
+                    .map_err(|error| {
+                        FlowError::git(format!("delete remote branch '{full_branch}'"), error)
+                    })?;
+                println!("Deleted branch {full_branch} and its remote tracking branch");
+            } else {
+                println!("Deleted branch {full_branch} (no remote tracking branch found)");
+            }
+        } else {
+            println!("Deleted branch {full_branch}");
+        }
+
+        let base_key = git::base_branch_key(&full_branch);
+        if let Err(error) = git::unset_config_if_present(&directory, &base_key) {
+            eprintln!("Warning: Failed to clean up base config: {error}");
+        }
+        Ok(())
+    })
 }
 
 fn configured_bool(directory: &std::path::Path, key: &str) -> bool {

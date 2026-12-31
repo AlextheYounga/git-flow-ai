@@ -30,8 +30,12 @@ mod finish_shorthand;
 mod finish_sync;
 #[path = "cmd/hooks_finish.rs"]
 mod hooks_finish;
+#[path = "cmd/hooks_lifecycle.rs"]
+mod hooks_lifecycle;
 #[path = "cmd/hooks_start.rs"]
 mod hooks_start;
+#[path = "cmd/hooks_support.rs"]
+mod hooks_support;
 #[path = "cmd/init.rs"]
 mod init;
 #[path = "cmd/integrate.rs"]

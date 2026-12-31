@@ -4,6 +4,7 @@ use crate::{
     config::{self, BranchConfig, Config},
     errors::FlowError,
     git::Repo,
+    hooks::{self, HookAction, HookContext},
     merge_state::{self, MergeState},
 };
 
@@ -157,16 +158,19 @@ pub(super) fn run(
     if force_rebase || use_rebase {
         strategy = "rebase";
     }
-    if repo
-        .current_branch()
-        .map_err(|error| FlowError::git("get current branch", error))?
-        .as_deref()
-        != Some(&target.branch_name)
-    {
-        repo.checkout(&target.branch_name).map_err(|error| {
-            FlowError::git(format!("checkout branch '{}'", target.branch_name), error)
-        })?;
-    }
+    let hook_context = (branch_config.branch_type == "topic").then(|| {
+        let short_name = target
+            .branch_name
+            .strip_prefix(&branch_config.prefix)
+            .unwrap_or(&target.branch_name);
+        HookContext::for_topic_branch(
+            &target.config_name,
+            short_name,
+            &target.branch_name,
+            &branch_config.parent,
+            &config.remote,
+        )
+    });
 
     let state = MergeState {
         action: "update".to_owned(),
@@ -178,35 +182,53 @@ pub(super) fn run(
         full_branch_name: target.branch_name.clone(),
         ..MergeState::default()
     };
-    let result = match strategy {
-        "rebase" => repo.rebase_branch(&state.parent_branch),
-        "squash" => repo.squash_merge_branch(&state.parent_branch),
-        _ => repo.merge_branch(&state.parent_branch),
-    };
-    if let Err(error) = result {
-        if repo.has_git_operation_in_progress()
-            && repo.has_unmerged_paths().map_err(|conflict_error| {
-                FlowError::git("inspect merge conflicts", conflict_error)
-            })?
+    let operation = || {
+        if repo
+            .current_branch()
+            .map_err(|error| FlowError::git("get current branch", error))?
+            .as_deref()
+            != Some(&target.branch_name)
         {
-            merge_state::save(&repo, &state)
-                .map_err(|state_error| FlowError::git("save merge state", state_error))?;
-            return Err(FlowError::UnresolvedConflicts);
+            repo.checkout(&target.branch_name).map_err(|error| {
+                FlowError::git(format!("checkout branch '{}'", target.branch_name), error)
+            })?;
         }
-        return Err(FlowError::git(
-            format!(
-                "update branch '{}' from '{}'",
-                state.full_branch_name, state.parent_branch
-            ),
-            error,
-        ));
-    }
 
-    println!(
-        "Successfully updated branch '{}' from '{}'",
-        state.full_branch_name, state.parent_branch
-    );
-    Ok(())
+        let result = match strategy {
+            "rebase" => repo.rebase_branch(&state.parent_branch),
+            "squash" => repo.squash_merge_branch(&state.parent_branch),
+            _ => repo.merge_branch(&state.parent_branch),
+        };
+        if let Err(error) = result {
+            if repo.has_git_operation_in_progress()
+                && repo.has_unmerged_paths().map_err(|conflict_error| {
+                    FlowError::git("inspect merge conflicts", conflict_error)
+                })?
+            {
+                merge_state::save(&repo, &state)
+                    .map_err(|state_error| FlowError::git("save merge state", state_error))?;
+                return Err(FlowError::UnresolvedConflicts);
+            }
+            return Err(FlowError::git(
+                format!(
+                    "update branch '{}' from '{}'",
+                    state.full_branch_name, state.parent_branch
+                ),
+                error,
+            ));
+        }
+
+        println!(
+            "Successfully updated branch '{}' from '{}'",
+            state.full_branch_name, state.parent_branch
+        );
+        Ok(())
+    };
+    if let Some(hook_context) = hook_context {
+        hooks::with_hooks(&repo, HookAction::Update, hook_context, operation)
+    } else {
+        operation()
+    }
 }
 
 struct Target {

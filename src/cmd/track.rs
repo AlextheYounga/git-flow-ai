@@ -1,6 +1,11 @@
 use clap::{Arg, ArgMatches, Command};
 
-use crate::{config, errors::FlowError, git::Repo};
+use crate::{
+    config,
+    errors::FlowError,
+    git::Repo,
+    hooks::{self, HookAction, HookContext},
+};
 
 pub(super) fn command(branch_type: &str) -> Command {
     Command::new("track")
@@ -60,31 +65,44 @@ pub(super) fn run(branch_type: &str, matches: &ArgMatches) -> Result<(), FlowErr
         });
     }
 
-    println!("Fetching from '{}'...", config.remote);
-    repo.fetch(&config.remote).map_err(FlowError::External)?;
-
-    let remote_ref = format!("refs/remotes/{}/{full_branch_name}", config.remote);
-    if !repo
-        .ref_exists(&remote_ref)
-        .map_err(|error| FlowError::git("check remote branch", error))?
-    {
-        return Err(FlowError::RemoteBranchNotFound {
-            remote: config.remote,
-            branch: full_branch_name,
-        });
-    }
-
-    println!("Setting up tracking branch for '{full_branch_name}'...");
-    repo.create_tracking_branch(&full_branch_name, &config.remote, &full_branch_name)
-        .map_err(|error| {
-            FlowError::git(
-                format!("create tracking branch '{full_branch_name}'"),
-                error,
-            )
-        })?;
-    println!(
-        "Successfully created tracking branch '{full_branch_name}' from '{}/{}'",
-        config.remote, full_branch_name
+    let short_name = name
+        .strip_prefix(&branch_config.prefix)
+        .unwrap_or(name)
+        .to_owned();
+    let hook_context = HookContext::for_topic_branch(
+        branch_type,
+        &short_name,
+        &full_branch_name,
+        &branch_config.parent,
+        &config.remote,
     );
-    Ok(())
+    hooks::with_hooks(&repo, HookAction::Track, hook_context, || {
+        println!("Fetching from '{}'...", config.remote);
+        repo.fetch(&config.remote).map_err(FlowError::External)?;
+
+        let remote_ref = format!("refs/remotes/{}/{full_branch_name}", config.remote);
+        if !repo
+            .ref_exists(&remote_ref)
+            .map_err(|error| FlowError::git("check remote branch", error))?
+        {
+            return Err(FlowError::RemoteBranchNotFound {
+                remote: config.remote.clone(),
+                branch: full_branch_name.clone(),
+            });
+        }
+
+        println!("Setting up tracking branch for '{full_branch_name}'...");
+        repo.create_tracking_branch(&full_branch_name, &config.remote, &full_branch_name)
+            .map_err(|error| {
+                FlowError::git(
+                    format!("create tracking branch '{full_branch_name}'"),
+                    error,
+                )
+            })?;
+        println!(
+            "Successfully created tracking branch '{full_branch_name}' from '{}/{}'",
+            config.remote, full_branch_name
+        );
+        Ok(())
+    })
 }

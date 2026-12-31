@@ -13,6 +13,10 @@ use crate::{
 pub(crate) enum HookAction {
     Start,
     Finish,
+    Publish,
+    Track,
+    Delete,
+    Update,
 }
 
 impl HookAction {
@@ -20,6 +24,10 @@ impl HookAction {
         match self {
             Self::Start => "start",
             Self::Finish => "finish",
+            Self::Publish => "publish",
+            Self::Track => "track",
+            Self::Delete => "delete",
+            Self::Update => "update",
         }
     }
 
@@ -30,10 +38,9 @@ impl HookAction {
             context.full_branch.as_str(),
             context.base_branch.as_str(),
         ];
-        if matches!(self, Self::Start) {
-            arguments.to_vec()
-        } else {
-            arguments[..3].to_vec()
+        match self {
+            Self::Start | Self::Update => arguments.to_vec(),
+            Self::Finish | Self::Publish | Self::Track | Self::Delete => arguments[..3].to_vec(),
         }
     }
 }
@@ -55,6 +62,27 @@ pub(crate) struct HookContext {
     pub base_branch: String,
     pub origin: String,
     pub version: String,
+}
+
+impl HookContext {
+    pub(crate) fn for_topic_branch(
+        branch_type: &str,
+        branch_name: &str,
+        full_branch: &str,
+        base_branch: &str,
+        origin: &str,
+    ) -> Self {
+        Self {
+            branch_type: branch_type.to_owned(),
+            branch_name: branch_name.to_owned(),
+            full_branch: full_branch.to_owned(),
+            base_branch: base_branch.to_owned(),
+            origin: origin.to_owned(),
+            version: matches!(branch_type, "release" | "hotfix")
+                .then(|| branch_name.to_owned())
+                .unwrap_or_default(),
+        }
+    }
 }
 
 pub(crate) fn run_tag_message_filter(

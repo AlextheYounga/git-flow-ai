@@ -1,23 +1,7 @@
-use std::path::Path;
-
-use super::support::{branch_exists, git_flow, initialize, repository};
-
-fn install_hook(directory: &Path, name: &str, script: &str) {
-    let hooks = directory.join(".git/hooks");
-    std::fs::create_dir_all(&hooks).expect("create repository hooks directory");
-    let path = hooks.join(name);
-    std::fs::write(&path, script).expect("write hook script");
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-
-        let mut permissions = std::fs::metadata(&path)
-            .expect("read hook metadata")
-            .permissions();
-        permissions.set_mode(0o755);
-        std::fs::set_permissions(path, permissions).expect("make hook executable");
-    }
-}
+use super::{
+    hooks_support::install_hook,
+    support::{branch_exists, git, git_flow, initialize, repository},
+};
 
 // A nonzero pre-start hook blocks branch creation, preserving the hook's role
 // as a policy gate before start changes repository state.
@@ -203,4 +187,81 @@ fn failing_version_filter_reports_hook_failure_without_creating_a_branch() {
     assert!(output.contains("version filter"), "{output}");
     assert!(!output.contains("branch name cannot be empty"), "{output}");
     assert!(!branch_exists(directory.path(), "release/"));
+}
+
+// Version filters are generic across topic types; an explicit hotfix version
+// must be transformed before its branch is created from the production base.
+#[test]
+fn hotfix_version_filter_changes_the_created_branch_name() {
+    let directory = repository();
+    initialize(directory.path());
+    install_hook(
+        directory.path(),
+        "filter-flow-hotfix-start-version",
+        "#!/bin/sh\nprintf 'hotfix-%s\\n' \"$1\"\n",
+    );
+
+    let start = git_flow(
+        directory.path(),
+        &["hotfix", "start", "1.0.1", "--no-fetch"],
+    );
+    let output = String::from_utf8_lossy(&start.stdout);
+
+    assert!(
+        start.status.success(),
+        "filtered hotfix start failed: {}",
+        String::from_utf8_lossy(&start.stderr)
+    );
+    assert!(output.contains("Version filter changed '1.0.1' to 'hotfix-1.0.1'"));
+    assert!(branch_exists(directory.path(), "hotfix/hotfix-1.0.1"));
+    assert!(!branch_exists(directory.path(), "hotfix/1.0.1"));
+}
+
+// Configured branch types use their own hook names and resolved parent, so
+// custom prefixes remain compatible with the same lifecycle hooks as defaults.
+#[test]
+fn custom_branch_type_hook_receives_its_configured_context() {
+    let directory = repository();
+    initialize(directory.path());
+    git(
+        directory.path(),
+        &["config", "gitflow.branch.support.prefix", "sup/"],
+    );
+    git(
+        directory.path(),
+        &["config", "gitflow.branch.support.parent", "main"],
+    );
+    let marker = directory.path().join("custom-hook-context.txt");
+    install_hook(
+        directory.path(),
+        "post-flow-support-start",
+        &format!(
+            "#!/bin/sh\n{{\nprintf 'BRANCH=%s\\n' \"$BRANCH\"\nprintf 'BRANCH_NAME=%s\\n' \"$BRANCH_NAME\"\nprintf 'BRANCH_TYPE=%s\\n' \"$BRANCH_TYPE\"\nprintf 'BASE_BRANCH=%s\\n' \"$BASE_BRANCH\"\n}} > \"{}\"\n",
+            marker.display()
+        ),
+    );
+
+    let start = git_flow(
+        directory.path(),
+        &["support", "start", "lts-1.0", "--no-fetch"],
+    );
+
+    assert!(
+        start.status.success(),
+        "custom branch start failed: {}",
+        String::from_utf8_lossy(&start.stderr)
+    );
+    assert!(branch_exists(directory.path(), "sup/lts-1.0"));
+    let context = std::fs::read_to_string(marker).expect("read custom hook context");
+    for expected in [
+        "BRANCH=sup/lts-1.0",
+        "BRANCH_NAME=lts-1.0",
+        "BRANCH_TYPE=support",
+        "BASE_BRANCH=main",
+    ] {
+        assert!(
+            context.contains(expected),
+            "missing {expected:?}: {context}"
+        );
+    }
 }
