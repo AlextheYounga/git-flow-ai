@@ -1,5 +1,6 @@
 mod add;
 mod common;
+mod delete;
 mod edit;
 mod list;
 
@@ -16,6 +17,7 @@ pub fn command() -> Command {
              Topic branches are short-living branches like feature, release, hotfix.",
         )
         .subcommand(add::command())
+        .subcommand(delete::command())
         .subcommand(edit::command())
         .subcommand(list::command())
 }
@@ -23,6 +25,7 @@ pub fn command() -> Command {
 pub fn run(matches: &ArgMatches) -> Result<(), FlowError> {
     match matches.subcommand() {
         Some(("add", arguments)) => add::run(arguments),
+        Some(("delete", arguments)) => delete::run(arguments),
         Some(("edit", arguments)) => edit::run(arguments),
         Some(("list", _)) => list::run(),
         None => {

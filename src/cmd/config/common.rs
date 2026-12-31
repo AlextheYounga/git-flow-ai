@@ -48,6 +48,28 @@ pub(super) fn persist_config(
     }
 }
 
+pub(super) fn remove_branch_section(
+    directory: &Path,
+    repo: &Repo,
+    name: &str,
+    shared: bool,
+) -> Result<(), String> {
+    let section = format!("gitflow.branch.{name}");
+    let scope = if shared {
+        ConfigScope::File(shared_config_path(repo))
+    } else {
+        ConfigScope::Default
+    };
+    git::unset_config_section(directory, &section, &scope)
+}
+
+pub(super) fn canonical_branch_name(config: &Config, name: &str) -> Result<String, FlowError> {
+    config
+        .resolve_branch_name(name)
+        .map(str::to_owned)
+        .ok_or_else(|| FlowError::BranchNotFound(name.to_owned()))
+}
+
 pub(super) fn shared_config_path(repo: &Repo) -> PathBuf {
     repo.work_tree().join(".gitflow")
 }

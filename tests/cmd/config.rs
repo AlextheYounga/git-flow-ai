@@ -1,5 +1,7 @@
 #[path = "config/add.rs"]
 mod add;
+#[path = "config/delete.rs"]
+mod delete;
 #[path = "config/edit.rs"]
 mod edit;
 #[path = "config/list.rs"]

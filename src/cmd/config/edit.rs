@@ -1,9 +1,10 @@
 use clap::{Arg, ArgMatches, Command};
 
-use crate::{config::Config, errors::FlowError};
+use crate::errors::FlowError;
 
 use super::common::{
-    bool_arg, load_config_for_edit, persist_config, shared_arg, strategy_arg, validate_strategy,
+    bool_arg, canonical_branch_name, load_config_for_edit, persist_config, shared_arg,
+    strategy_arg, validate_strategy,
 };
 
 pub(super) fn command() -> Command {
@@ -136,13 +137,6 @@ fn edit_topic(matches: &ArgMatches) -> Result<(), FlowError> {
         .map_err(|error| FlowError::git("save configuration", error))?;
     println!("✓ Updated topic branch type: {canonical_name}");
     Ok(())
-}
-
-fn canonical_branch_name(config: &Config, name: &str) -> Result<String, FlowError> {
-    config
-        .resolve_branch_name(name)
-        .map(str::to_owned)
-        .ok_or_else(|| FlowError::BranchNotFound(name.to_owned()))
 }
 
 fn value<'a>(matches: &'a ArgMatches, name: &str) -> &'a str {

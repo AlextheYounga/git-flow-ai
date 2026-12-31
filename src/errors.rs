@@ -8,6 +8,7 @@ pub enum FlowError {
     BranchExists(String),
     BranchNotFound(String),
     CircularDependency(String),
+    BranchHasDependents { branch: String, dependent: String },
     MissingUserIdentity,
     NotRepository,
     RepositoryCreationDeclined,
@@ -23,6 +24,7 @@ impl FlowError {
             Self::BranchNotFound(_) => 5,
             Self::NotInitialized => 1,
             Self::CircularDependency(_) => 6,
+            Self::BranchHasDependents { .. } => 6,
             Self::AlreadyInitialized | Self::MissingUserIdentity => 6,
             Self::NotRepository | Self::RepositoryCreationDeclined | Self::External(_) => 3,
             Self::Git { .. } => 3,
@@ -54,6 +56,10 @@ impl fmt::Display for FlowError {
             Self::CircularDependency(name) => {
                 write!(formatter, "circular dependency detected for branch '{name}'")
             }
+            Self::BranchHasDependents { branch, dependent } => write!(
+                formatter,
+                "cannot delete branch '{branch}': branch '{dependent}' depends on it"
+            ),
             Self::MissingUserIdentity => formatter.write_str(
                 "git user identity is not configured. Set it before running git flow init:\n\
                  \x20 git config --global user.name \"Your Name\"\n\
