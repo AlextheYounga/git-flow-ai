@@ -1,0 +1,33 @@
+# Opinionated defaults and worktrees
+
+intent: Make git-flow-ai reflect an opinionated workflow without maintaining older git-flow conventions: `fix` for bug fixes, `refactor` as a default topic, init driven by global git-flow configuration, no AVH import, and worktrees contained under the repository's `.worktrees` directory.
+
+## Default topics
+
+decision: Rename the built-in topic type `bugfix` to `fix` throughout the vocabulary: type name, prefix `fix/`, config keys `gitflow.branch.fix.*`, init flag `--fix`, interactive prompt, and `git flow fix ...` commands. The `bugfix` vocabulary is removed; compatibility aliases and migration are not required.
+
+decision: Add `refactor` as a built-in topic type equivalent to `feature` under a different name, with prefix `refactor/`, its own init flag and prompt, and the same parent and start point as `feature` (`develop` in built-in defaults).
+
+constraint: Built-in topic types are `feature`, `fix`, `refactor`, `release`, `hotfix`, and `support`.
+
+## Initialization defaults
+
+decision: Normal init (interactive, `--defaults`, and flag-based) resolves configuration with precedence explicit flags > global git-flow configuration > built-in defaults, and writes the resolved configuration locally. Globally configured branch settings participate in full, including parents, start points, strategies, tag settings, and worktree options, not only prefixes.
+
+decision: Global configuration may be partial. Settings it defines override matching built-in defaults; globally defined custom branches are added; unspecified built-in branches retain built-in definitions. A complete global layout supplies all defaults. Interactive prompts display resolved values, so accepting them preserves global choices.
+
+constraint: A complete global git-flow setup is a source of defaults for ordinary repository initialization, not a reason to refuse creating local configuration.
+
+## AVH compatibility
+
+decision: Remove the git-flow-avh import path together with its AVH-specific tests and documentation. Rejected: retargeting AVH keys to the new `fix` topic; maintaining compatibility is no longer required.
+
+## Worktree placement
+
+decision: With no `gitflow.worktreePath` and no `--path`, linked worktrees are placed at `<repository-root>/.worktrees/<full-branch-name>`, for example `.worktrees/fix/login`. A configured global or local path and an explicit `--path` still override that location.
+
+decision: `git flow init` ensures `.git/info/exclude` contains the root-anchored pattern `/.worktrees/`, preserving existing entries and avoiding duplicates. This rule covers the default `.worktrees` directory even when a custom worktree path overrides where worktrees are placed.
+
+## Status
+
+No implementation has started. This note records the agreed plan; implementation and behavioral verification remain pending.
