@@ -192,13 +192,9 @@ fn save_configuration(
         config::mark_initialized(directory, &shared_scope)
             .map_err(|error| FlowError::git("mark shared configuration as initialized", error))?;
 
-        let entries = git::read_config_entries(directory, "^gitflow\\.", &shared_scope)
-            .map_err(|error| FlowError::git("read shared configuration", error))?;
-        for (key, value) in entries {
-            git::write_config(directory, &key, &value, &ConfigScope::Local).map_err(|error| {
-                FlowError::git("copy shared configuration into local config", error)
-            })?;
-        }
+        config::copy_shared_to_local(directory, shared_path).map_err(|error| {
+            FlowError::git("copy shared configuration into local config", error)
+        })?;
         return Ok(());
     }
 

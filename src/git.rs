@@ -93,6 +93,40 @@ pub fn write_config(
     }
 }
 
+pub fn add_config(
+    directory: &Path,
+    key: &str,
+    value: &str,
+    scope: &ConfigScope,
+) -> Result<(), String> {
+    let mut args = vec![OsString::from("config")];
+    args.extend(scope_args(scope));
+    args.push("--add".into());
+    args.push(key.into());
+    args.push(value.into());
+
+    let output = output_at(directory, args)?;
+    if output.status.success() {
+        Ok(())
+    } else {
+        Err(output_detail(&output))
+    }
+}
+
+pub fn unset_config(directory: &Path, key: &str, scope: &ConfigScope) -> Result<(), String> {
+    let mut args = vec![OsString::from("config")];
+    args.extend(scope_args(scope));
+    args.push("--unset-all".into());
+    args.push(key.into());
+
+    let output = output_at(directory, args)?;
+    if output.status.success() || output.status.code() == Some(5) {
+        Ok(())
+    } else {
+        Err(output_detail(&output))
+    }
+}
+
 pub fn read_config_entries(
     directory: &Path,
     pattern: &str,

@@ -1,6 +1,6 @@
 use super::support::{
-    branch_exists, config_env, config_value, run_git_flow_with_env, seed_config,
-    seed_global_identity,
+    branch_exists, config_env, config_value, file_config_value, run_git, run_git_flow,
+    run_git_flow_with_env, seed_config, seed_global_identity,
 };
 
 // The upstream --init case resolves the selected trunk before invoking Git.
@@ -104,4 +104,144 @@ fn outside_repository_requires_init_opt_in() {
             .count(),
         0
     );
+}
+
+// Repository creation is deferred until after initialized-scope detection. A
+// global git-flow marker must therefore stop `--init` before it leaves a `.git`
+// directory behind in a path that the user expected to remain untouched.
+#[test]
+fn existing_global_initialization_aborts_before_repository_creation() {
+    let directory = tempfile::tempdir().expect("create invocation directory");
+    let global = tempfile::tempdir().expect("create isolated global config directory");
+    let global_file = global.path().join("gitconfig");
+    seed_global_identity(&global_file);
+    seed_config(&global_file, "gitflow.version", "1.0");
+    let env = config_env(&global_file);
+    let env = super::support::borrowed_env(&env);
+
+    let output = run_git_flow_with_env(directory.path(), &["init", "--defaults", "--init"], &env);
+    assert_eq!(output.status.code(), Some(6));
+    assert!(String::from_utf8_lossy(&output.stderr).contains("global config"));
+    assert!(!directory.path().join(".git").exists());
+}
+
+// `--init` is only an opt-in for a missing repository. When already inside one,
+// it must not reinitialize Git or change the commit that the main branch points
+// to while ordinary git-flow setup proceeds.
+#[test]
+fn init_flag_does_not_reinitialize_an_existing_repository() {
+    let directory = tempfile::tempdir().expect("create repository directory");
+    run_git(directory.path(), &["init", "--initial-branch=main"]);
+    run_git(directory.path(), &["config", "user.name", "Test User"]);
+    run_git(
+        directory.path(),
+        &["config", "user.email", "test@example.com"],
+    );
+    std::fs::write(directory.path().join("README.md"), "# Test repository")
+        .expect("write initial file");
+    run_git(directory.path(), &["add", "README.md"]);
+    run_git(directory.path(), &["commit", "-m", "Initial commit"]);
+    let initial_head = run_git(directory.path(), &["rev-parse", "HEAD"]);
+
+    let output = run_git_flow(directory.path(), &["init", "--defaults", "--init"]);
+    assert!(
+        output.status.success(),
+        "init failed: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert_eq!(
+        run_git(directory.path(), &["rev-parse", "main"]).stdout,
+        initial_head.stdout
+    );
+    assert!(!String::from_utf8_lossy(&output.stdout).contains("Initialized empty Git repository"));
+    assert_eq!(config_value(directory.path(), "gitflow.version"), "1.0");
+    assert!(branch_exists(directory.path(), "develop"));
+}
+
+// Running from a subdirectory must resolve the outer repository and configure
+// it, rather than create a nested repository. The root reported from both
+// locations and the absence of a nested `.git` establish that outcome.
+#[test]
+fn init_from_subdirectory_uses_outer_repository() {
+    let directory = tempfile::tempdir().expect("create repository directory");
+    run_git(directory.path(), &["init", "--initial-branch=main"]);
+    run_git(directory.path(), &["config", "user.name", "Test User"]);
+    run_git(
+        directory.path(),
+        &["config", "user.email", "test@example.com"],
+    );
+    std::fs::write(directory.path().join("README.md"), "# Test repository")
+        .expect("write initial file");
+    run_git(directory.path(), &["add", "README.md"]);
+    run_git(directory.path(), &["commit", "-m", "Initial commit"]);
+    let subdirectory = directory.path().join("nested");
+    std::fs::create_dir(&subdirectory).expect("create nested directory");
+
+    let output = run_git_flow(&subdirectory, &["init", "--defaults", "--init"]);
+    assert!(
+        output.status.success(),
+        "init failed: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert!(!subdirectory.join(".git").exists());
+    assert_eq!(config_value(directory.path(), "gitflow.version"), "1.0");
+    assert_eq!(
+        run_git(&subdirectory, &["rev-parse", "--show-toplevel"]).stdout,
+        run_git(directory.path(), &["rev-parse", "--show-toplevel"]).stdout
+    );
+}
+
+// If creating branches requires an initial commit but no Git identity is
+// available, the newly-created `.git` directory may remain, but no git-flow
+// marker or base branch may be written. This preserves the upstream fail-fast
+// ordering and leaves the failure reason actionable.
+#[test]
+fn missing_identity_after_init_leaves_no_flow_state() {
+    let directory = tempfile::tempdir().expect("create invocation directory");
+
+    let output = run_git_flow(directory.path(), &["init", "--defaults", "--init"]);
+    assert_eq!(output.status.code(), Some(6));
+    assert!(
+        String::from_utf8_lossy(&output.stderr).contains("git user identity is not configured")
+    );
+    assert!(directory.path().join(".git").exists());
+    assert_eq!(config_value(directory.path(), "gitflow.version"), "");
+    assert!(!branch_exists(directory.path(), "main"));
+    assert!(!branch_exists(directory.path(), "develop"));
+}
+
+// A non-local scope still permits the opt-in creation of a repository. The
+// global file must receive configuration while the new repository's local
+// config remains free of git-flow markers.
+#[test]
+fn init_with_global_scope_creates_repository_but_writes_globally() {
+    let directory = tempfile::tempdir().expect("create invocation directory");
+    let global = tempfile::tempdir().expect("create isolated global config directory");
+    let global_file = global.path().join("gitconfig");
+    seed_global_identity(&global_file);
+    let env = config_env(&global_file);
+    let env = super::support::borrowed_env(&env);
+
+    let output = run_git_flow_with_env(
+        directory.path(),
+        &[
+            "init",
+            "--defaults",
+            "--init",
+            "--global",
+            "--no-create-branches",
+        ],
+        &env,
+    );
+    assert!(
+        output.status.success(),
+        "global init failed: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert!(directory.path().join(".git").exists());
+    assert_eq!(
+        file_config_value(directory.path(), &global_file, "gitflow.version"),
+        "1.0"
+    );
+    assert_eq!(config_value(directory.path(), "gitflow.version"), "");
 }

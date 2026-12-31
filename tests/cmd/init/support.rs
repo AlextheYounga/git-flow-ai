@@ -1,7 +1,8 @@
 use std::{
     ffi::OsStr,
+    io::Write,
     path::Path,
-    process::{Command, Output},
+    process::{Command, Output, Stdio},
 };
 
 fn isolated_command(program: &OsStr, directory: &Path, args: &[&str]) -> Command {
@@ -51,6 +52,31 @@ pub(super) fn run_git_flow_with_env(
     command.output().expect("run git-flow command")
 }
 
+pub(super) fn run_git_flow_with_input_env(
+    directory: &Path,
+    args: &[&str],
+    input: &str,
+    env: &[(&str, &str)],
+) -> Output {
+    let mut command = isolated_command(OsStr::new(env!("CARGO_BIN_EXE_git-flow")), directory, args);
+    for (key, value) in env {
+        command.env(key, value);
+    }
+    let mut child = command
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .expect("start git-flow command");
+    child
+        .stdin
+        .take()
+        .expect("open git-flow stdin")
+        .write_all(input.as_bytes())
+        .expect("send input to git-flow");
+    child.wait_with_output().expect("wait for git-flow command")
+}
+
 pub(super) fn config_value(directory: &Path, key: &str) -> String {
     let output = isolated_command(
         OsStr::new("git"),
@@ -64,6 +90,17 @@ pub(super) fn config_value(directory: &Path, key: &str) -> String {
     } else {
         String::new()
     }
+}
+
+pub(super) fn config_exists(directory: &Path, key: &str) -> bool {
+    isolated_command(
+        OsStr::new("git"),
+        directory,
+        &["config", "--local", "--get-all", key],
+    )
+    .status()
+    .expect("check local Git config")
+    .success()
 }
 
 pub(super) fn file_config_value(directory: &Path, file: &Path, key: &str) -> String {
@@ -85,6 +122,23 @@ pub(super) fn file_config_value(directory: &Path, file: &Path, key: &str) -> Str
     } else {
         String::new()
     }
+}
+
+pub(super) fn file_config_exists(directory: &Path, file: &Path, key: &str) -> bool {
+    isolated_command(
+        OsStr::new("git"),
+        directory,
+        &[
+            "config",
+            "--file",
+            file.to_str().expect("UTF-8 test path"),
+            "--get-all",
+            key,
+        ],
+    )
+    .status()
+    .expect("check file-scoped Git config")
+    .success()
 }
 
 pub(super) fn branch_exists(directory: &Path, name: &str) -> bool {

@@ -2,6 +2,11 @@ use std::collections::BTreeMap;
 
 use crate::git::{self, ConfigScope};
 
+#[path = "config/shared.rs"]
+mod shared;
+
+pub(crate) use shared::copy_shared_to_local;
+
 const BASE: &str = "base";
 const TOPIC: &str = "topic";
 
