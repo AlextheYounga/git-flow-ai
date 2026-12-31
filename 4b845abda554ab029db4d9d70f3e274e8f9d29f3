@@ -9,3 +9,9 @@ constraint: Translate tests that already exist upstream, but do not add new test
 ## Learnings
 
 learned: The repository's `docs/references/git-flow-next` symlink points to the clean local Go checkout at `/home/alex/Work/go/git-flow-next`; its HEAD matches the pinned source commit `00d1b4be9ade548b1b698a42988dbd64a01ea400`.
+
+## Baseline update
+
+decision: Use the linked fork's `develop` branch at `9b89df057708809869209953e3750b7d5598a2ef` as the source baseline, because the user specified their fork's development branch. This replaces the earlier decision to use the public `main` snapshot at `00d1b4be9ade548b1b698a42988dbd64a01ea400`.
+
+learned: The linked checkout's working tree is on `upstream` at the main snapshot, while its local `develop` ref is at `9b89df057708809869209953e3750b7d5598a2ef`. Read or export the develop ref directly rather than treating files visible through the symlink as develop. This supersedes the earlier learning that the linked checkout's HEAD was the active source baseline.
