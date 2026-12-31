@@ -12,6 +12,8 @@ mod worktree;
 pub(crate) use sync::{BranchSyncStatus, FetchBranchError};
 pub(crate) use worktree::{is_within, same_path};
 
+pub(crate) const COMMIT_NOTES_REF: &str = "refs/notes/commits";
+
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum ConfigScope {
     Default,

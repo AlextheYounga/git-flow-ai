@@ -68,6 +68,7 @@ lifecycle: `start`, `publish`, `track`, `checkout`, `list`, `rename`, `delete`,
 | `git flow worktree add/remove/list/prune/path` | Linked worktrees for any branch |
 | `git flow update`, `git flow integrate` | Sync a branch from its parent; integrate a base branch upward |
 | `git flow overview` | Show workflow configuration and active topics |
+| `git flow notes` | List, view, push, pull, and sync Git notes |
 | `git flow recall` | Find relevant project reasoning in commit messages and Git notes |
 | `git flow shell-init` | Print a shell script that lets commands change your directory |
 | `git flow completion` | Emit completions for bash, zsh, fish, and PowerShell |
@@ -94,6 +95,26 @@ Paths are resolved relative to the caller and searched as repository-relative pa
 Selectors (`--path`, `--scope`, `--changed`) form a union; `--kind`, `--search`, and `--limit` narrow the result. Scope matching checks conventional-commit scopes, legacy scoped context labels, and paths containing the scope term. Each commit reports how it matched and its reachability (`current_branch`, `other_refs`, `both`, or `unreferenced`). Evidence is labelled `commit/context`, `body/<kind>`, `note/<kind>`, or `note/context`.
 
 The default output budget is 12,000 bytes. `--max-bytes 0` disables it. When output is truncated, the footer or JSON coverage reports omitted record and evidence counts; `--format json` also reports the branch window, searched paths, locality levels, and refs searched.
+
+## Notes
+
+Agents looking for project reasoning should run `git flow recall` first; `notes` is for browsing and transferring note text directly.
+
+```sh
+git flow notes list
+git flow notes list --ref review --plain
+git flow notes view HEAD --ref review
+git flow notes push
+git flow notes pull --remote upstream
+git flow notes sync
+```
+
+- `git flow notes list [--ref <REF>] [--plain]` opens an interactive selector and renders the chosen note as Markdown in a human terminal. When piped, with `--plain`, or without an interactive terminal it prints one `<short-hash>  <title>` line per note. An empty or absent ref prints `No notes found.`. If an agent harness is detected on a terminal (a non-empty `OPENCODE`, `OPENCODE_SESSION_ID`, or `CLAUDE_CODE_SESSION_ID` environment variable), it exits with an error that points to `git flow recall` and `--plain` instead of hanging on a prompt.
+- `git flow notes view [OBJECT] [--ref <REF>] [--raw]` shows the note for `OBJECT` (default `HEAD`). It renders Markdown in a human terminal and writes the exact note text when piped, with `--raw`, or when an agent harness is detected.
+- `--ref` accepts either a short name such as `review` or a full path such as `refs/notes/review`, defaults to `commits`, and is validated with `git check-ref-format`.
+- `git flow notes push`, `pull`, and `sync` transfer only `refs/notes/commits` and accept `--remote <REMOTE>`. The remote defaults to `--remote`, then git-flow's configured remote (`gitflow.origin`), then `origin`. `push` is non-force; `pull` fetches and merges with `git notes merge -s manual` and never pushes; `sync` pulls and then pushes, stopping before pushing when a merge conflict occurs and reporting the native `git notes --ref=refs/notes/commits merge --commit` / `--abort` recovery commands.
+
+`list` and `view` are read-only, do not require `git flow init`, and work in linked worktrees. Branch workflow commands (`publish`, `track`, `finish`) continue to synchronize notes tied to topic branch anchors; `notes push`, `pull`, and `sync` never transfer `refs/notes/gitflow-branches` or `refs/notes/gitflow-prompts`.
 
 ## Shell integration
 

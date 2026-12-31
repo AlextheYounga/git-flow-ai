@@ -5,9 +5,8 @@ use std::{
     time::{SystemTime, UNIX_EPOCH},
 };
 
-use super::{Repo, output_detail};
+use super::{COMMIT_NOTES_REF, Repo, output_detail};
 
-const COMMIT_NOTES_REF: &str = "refs/notes/commits";
 const BRANCH_NOTES_REF: &str = "refs/notes/gitflow-branches";
 const ANCHOR_SUBJECT_PREFIX: &str = "docs(git): note anchor for branch ";
 
@@ -132,6 +131,97 @@ impl Repo {
         Ok(())
     }
 
+    pub(crate) fn fetch_note_ref(&self, remote: &str, notes_ref: &str) -> Result<bool, String> {
+        self.fetch_notes_ref(remote, notes_ref)
+    }
+
+    pub(crate) fn push_note_ref(&self, remote: &str, notes_ref: &str) -> Result<bool, String> {
+        if !self.ref_exists(notes_ref)? {
+            return Ok(false);
+        }
+        let refspec = format!("{notes_ref}:{notes_ref}");
+        let output = self.output(["push", "--", remote, &refspec])?;
+        if output.status.success() {
+            Ok(true)
+        } else {
+            Err(format!(
+                "push notes: {} (run 'git flow notes sync' to merge remote notes first)",
+                output_detail(&output)
+            ))
+        }
+    }
+
+    pub(crate) fn full_notes_ref(&self, input: &str) -> Result<String, String> {
+        let reference = if input.starts_with("refs/notes/") {
+            input.to_owned()
+        } else {
+            format!("refs/notes/{input}")
+        };
+        let output = self.output(["check-ref-format", &reference])?;
+        if output.status.success() {
+            Ok(reference)
+        } else {
+            Err(format!("invalid notes ref '{input}'"))
+        }
+    }
+
+    pub(crate) fn list_notes(&self, notes_ref: &str) -> Result<Vec<(String, String)>, String> {
+        let output = self.output(["notes", &format!("--ref={notes_ref}"), "list"])?;
+        if !output.status.success() {
+            return Err(format!(
+                "list notes in {notes_ref}: {}",
+                output_detail(&output)
+            ));
+        }
+        let stdout = String::from_utf8(output.stdout)
+            .map_err(|_| format!("list notes in {notes_ref}: git output is not valid UTF-8"))?;
+        let mut notes = Vec::new();
+        for line in stdout.lines() {
+            let mut fields = line.split_whitespace();
+            let note_object = fields.next().ok_or_else(|| {
+                format!("list notes in {notes_ref}: unexpected output line '{line}'")
+            })?;
+            let object = fields.next().ok_or_else(|| {
+                format!("list notes in {notes_ref}: unexpected output line '{line}'")
+            })?;
+            if fields.next().is_some() {
+                return Err(format!(
+                    "list notes in {notes_ref}: unexpected output line '{line}'"
+                ));
+            }
+            let blob = self.output(["cat-file", "blob", note_object])?;
+            if !blob.status.success() {
+                return Err(format!("read note for {object}: {}", output_detail(&blob)));
+            }
+            let markdown = String::from_utf8(blob.stdout)
+                .map_err(|_| format!("read note for {object}: note is not valid UTF-8"))?;
+            notes.push((object.to_owned(), markdown));
+        }
+        Ok(notes)
+    }
+
+    pub(crate) fn note_bytes(&self, notes_ref: &str, object: &str) -> Result<Vec<u8>, String> {
+        let output = self.output(["notes", &format!("--ref={notes_ref}"), "list", object])?;
+        if !output.status.success() {
+            return Err(output_detail(&output));
+        }
+        let stdout = String::from_utf8(output.stdout)
+            .map_err(|_| format!("list note for {object}: git output is not valid UTF-8"))?;
+        let line = stdout
+            .lines()
+            .next()
+            .ok_or_else(|| format!("no note found for object {object}"))?;
+        let note_object = line
+            .split_whitespace()
+            .next()
+            .ok_or_else(|| format!("list note for {object}: unexpected output line '{line}'"))?;
+        let blob = self.output(["cat-file", "blob", note_object])?;
+        if !blob.status.success() {
+            return Err(format!("read note for {object}: {}", output_detail(&blob)));
+        }
+        Ok(blob.stdout)
+    }
+
     pub(crate) fn push_notes(&self, remote: &str) -> Result<(), String> {
         self.fetch_notes(remote)?;
 
@@ -247,11 +337,11 @@ impl Repo {
         }
     }
 
-    fn fetch_notes_ref(&self, remote: &str, notes_ref: &str) -> Result<(), String> {
+    fn fetch_notes_ref(&self, remote: &str, notes_ref: &str) -> Result<bool, String> {
         let output = self.output(["ls-remote", "--exit-code", "--", remote, notes_ref])?;
         match output.status.code() {
             Some(0) => {}
-            Some(2) => return Ok(()),
+            Some(2) => return Ok(false),
             _ => {
                 return Err(format!("inspect remote notes: {}", output_detail(&output)));
             }
@@ -289,10 +379,11 @@ impl Repo {
         ])?;
         cleanup_ref(&temporary_ref);
         if output.status.success() {
-            Ok(())
+            Ok(true)
         } else {
             Err(format!(
-                "merge remote notes (resolve with git notes --ref={notes_ref} merge --commit or --abort): {}",
+                "merge remote notes (resolve conflicts in .git/NOTES_MERGE_WORKTREE, then run \
+                 git notes --ref={notes_ref} merge --commit, or git notes --ref={notes_ref} merge --abort): {}",
                 output_detail(&output)
             ))
         }

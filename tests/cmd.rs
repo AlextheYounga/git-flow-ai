@@ -80,10 +80,18 @@ mod list_worktree_cli;
 mod list_worktree_markers;
 #[path = "cmd/list_worktrees.rs"]
 mod list_worktrees;
+#[path = "cmd/notes_inspect.rs"]
+mod notes_inspect;
 #[path = "cmd/notes_lifecycle.rs"]
 mod notes_lifecycle;
+#[path = "cmd/notes_list.rs"]
+mod notes_list;
+#[path = "cmd/notes_remote.rs"]
+mod notes_remote;
 #[path = "cmd/notes_start.rs"]
 mod notes_start;
+#[path = "cmd/notes_support.rs"]
+mod notes_support;
 #[path = "cmd/notes_sync.rs"]
 mod notes_sync;
 #[path = "cmd/overview.rs"]

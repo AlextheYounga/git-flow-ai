@@ -7,6 +7,7 @@ mod init;
 mod integrate;
 mod list;
 mod merge_workflow;
+mod notes;
 mod overview;
 mod publish;
 mod recall;
@@ -35,6 +36,7 @@ pub fn execute() -> ExitCode {
         Some(("completion", arguments)) => completion::run(arguments, &mut root),
         Some(("delete", arguments)) => delete::run_shorthand(arguments),
         Some(("integrate", arguments)) => integrate::run(arguments),
+        Some(("notes", arguments)) => notes::run(arguments),
         Some(("overview", _)) => overview::run(),
         Some(("publish", arguments)) => publish::run_shorthand(arguments),
         Some(("recall", arguments)) => recall::run(arguments),
@@ -86,6 +88,7 @@ fn root_command() -> Command {
         .subcommand(completion::command())
         .subcommand(delete::shorthand_command())
         .subcommand(integrate::command())
+        .subcommand(notes::command())
         .subcommand(finish::shorthand_command())
         .subcommand(overview::command())
         .subcommand(publish::shorthand_command())
