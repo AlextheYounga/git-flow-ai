@@ -147,7 +147,7 @@ fn list_hands_non_interactive_agents_a_plain_list_and_warns_on_agent_terminals()
         return;
     }
     for marker in HARNESS_MARKERS {
-        let output = git_flow_in_pty(directory.path(), &["notes", "list"], &[(marker, "1")], b"\n");
+        let output = git_flow_in_pty(directory.path(), &["notes", "list"], &[(marker, "1")], b"");
         assert_eq!(output.status.code(), Some(2), "{marker}: expected exit 2, got {}", combined(&output));
         let text = combined(&output);
         assert!(text.contains("git flow recall"), "{marker}: {text}");
