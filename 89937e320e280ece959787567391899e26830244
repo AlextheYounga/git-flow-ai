@@ -1,0 +1,9 @@
+# Rust linter integration intent
+
+intent: Integrate the installed Rust linters without adopting the clean-code test suite or changing the existing rustfmt formatting.
+
+decision: Keep clippy::absolute_paths enabled because the user prefers its import suggestions. Set too-many-arguments-threshold to 7 and disable missing_safety_doc and undocumented_unsafe_blocks.
+
+constraint: Preserve the user's existing cargo fmt output and rustfmt.toml settings. Exclude syn and the clean-code tests from this work.
+
+decision: Correct the remaining Clippy warnings and errors rather than suppressing them globally.
