@@ -1,0 +1,33 @@
+# Branch note reminders and agent commit guidance
+
+intent: Make agents record durable branch reasoning in the planning note without the user having to quote the git-flow skill at them. Add gentle reminders at branch milestones and an agent-only reminder on ordinary commits, while keeping normal Git use non-invasive.
+
+## Settled decisions
+
+decision: Emit a brief note reminder after a topic start creates a note anchor, for both humans and agents. The message names the branch and anchor and invites the caller to record the branch's intent and material decisions as they emerge. Respect the existing notes settings, including `gitflow.notes.enabled`, per-type `note` settings, the default `fix` and `release` exemptions, and `--note`/`--no-note`; emit only when an anchor was actually created.
+
+decision: Emit a brief note reminder during finish, for both humans and agents, when the topic has a note anchor. Remind the caller to ensure the branch planning note is up to date before integration. This is advisory only and does not block finish. Branches without an anchor (including default-exempt `fix` and `release` unless opted in) emit no reminder.
+
+decision: For ordinary `git commit`, show a note reminder only when a known agent harness marker is present in the environment (`OPENCODE`, `OPENCODE_SESSION_ID`, or `CLAUDE_CODE_SESSION_ID`) and the current branch has an existing planning note on its anchor. The reminder says that the branch has a planning note and asks the caller to update it if the work introduced durable decisions, constraints, or learnings. It must not block the commit, modify the commit message, edit notes, or change the index/working tree. It is a best-effort hint: a marker proves only that the environment was supplied to the process, not who initiated the commit; unknown agents stay quiet and a human inheriting a marker may see the reminder.
+
+decision: Deliver the ordinary-commit reminder through the existing init-installed `commit-msg` wrapper rather than installing a second competing hook. Extend its invocation to call a hidden notes reminder action independently of authorship mode, preserving chained existing hooks and prior behavior. Reminder failures fail open and never affect the commit's exit status. Existing installations can be refreshed by re-running init.
+
+decision: Do not use coordination registration or observed command behavior to classify callers. Registration identifies participants, not who ran a particular process, and humans, scripts, GUI clients, CI, and agents are not reliably distinguishable from behavior.
+
+## Constraints
+
+constraint: Start and finish reminders are non-blocking plain output. The commit reminder arrives when the commit hook runs; an agent using a shell tool normally sees it after the commit command returns, so it can prompt an immediate note update but cannot guarantee the note was updated before commit creation.
+
+constraint: The reminder cannot judge note quality. It must not require headings or fabricated content, and it must not claim that printing a message proves a model read it.
+
+constraint: Preserve existing hooks, authorship recording, note behavior, prompt/authorship modes, structured output, and normal Git exit codes.
+
+## Rejected alternatives
+
+rejected: Blocking ordinary commits or finish until a note is updated, because callers cannot be reliably classified, hooks can misfire, and blocking would disrupt normal Git integrations. An optional strict finish check can be considered later, not in v1.
+
+rejected: Showing the commit reminder to every caller, because the user wants ordinary human commits to stay quiet; start and finish reminders are non-invasive enough to show to everyone.
+
+rejected: Inferring an agent from non-interactive behavior, timing, or coordination registration, because those signals do not establish who invoked the process and several participants may share a checkout.
+
+rejected: Automatically modifying or generating the planning note, because truthful intent and decisions come from the work and agents must not fabricate context.
