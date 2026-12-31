@@ -5,3 +5,7 @@ intent: Build this repository into a Rust implementation of git-flow-next, aimin
 decision: Use the `gittower/git-flow-next` main snapshot at `00d1b4be9ade548b1b698a42988dbd64a01ea400` as the source baseline. Work on `master` without initializing Git Flow or creating a feature branch.
 
 constraint: Translate tests that already exist upstream, but do not add new tests whose purpose is to determine whether the port matches upstream. Repository guidance prohibits isolated unit tests, so any translated coverage must use an allowed product boundary; report upstream tests that cannot be represented under that constraint.
+
+## Learnings
+
+learned: The repository's `docs/references/git-flow-next` symlink points to the clean local Go checkout at `/home/alex/Work/go/git-flow-next`; its HEAD matches the pinned source commit `00d1b4be9ade548b1b698a42988dbd64a01ea400`.
