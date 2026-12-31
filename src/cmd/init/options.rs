@@ -150,8 +150,9 @@ pub(super) fn command() -> Command {
                ~/.agents/skills, or into .agents/skills at the repository root when\n\
                --local is given. Existing skill entries are never modified, and\n\
                --no-skills skips the skill installation. Init also installs and\n\
-               chains the authorship commit-msg hook, which is a no-op unless\n\
-               gitflow.authorship.mode is set to coauthor.\n\n\
+               chains a commit-msg hook: it adds authorship trailers only in\n\
+               coauthor mode and prints an agent-only branch note reminder when a\n\
+               planning note exists.\n\n\
              Outside a git repository, --init creates one in the current directory and then\n\
              initializes git-flow in it; without --init an interactive run asks first, and a\n\
              non-interactive run fails. The created repository's initial branch is the\n\

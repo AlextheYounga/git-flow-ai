@@ -111,7 +111,11 @@ Match the setup to the work before writing anything:
   for an exempt type and `--no-note` to skip it;
   `gitflow.notes.enabled=false` disables anchors globally. Write the branch's
   note as described in `references/planning.md`; find an existing anchor with
-  `git flow recall` as described in `references/recall.md`.
+  `git flow recall` as described in `references/recall.md`. Start and finish
+  print reminders about the note anchor. Ordinary commits print a reminder for
+  known agent harnesses when the branch already has a planning note; update
+  that note whenever the work introduces durable decisions, constraints, or
+  learnings, and never treat the reminder as permission to fabricate context.
 - When a separate worktree is the right choice, pass `--worktree` to
   `git flow <type> start` (or `--worktree-path PATH` to place it explicitly).
   The worktree is created at `.worktrees/<branch>` under the repository root

@@ -8,7 +8,7 @@ use clap::ArgMatches;
 use inquire::{InquireError, Select};
 use termimad::MadSkin;
 
-use crate::{cmd::terminal::agent_harness_detected, errors::FlowError, git::Repo};
+use crate::{errors::FlowError, git::Repo, harness};
 
 use super::DEFAULT_NOTES_REF;
 
@@ -49,7 +49,7 @@ pub(super) fn list(directory: &Path, arguments: &ArgMatches) -> Result<(), FlowE
         }
         return Ok(());
     }
-    if agent_harness_detected() {
+    if harness::agent_detected() {
         return Err(FlowError::InvalidInput(AGENT_TERMINAL_ERROR.to_owned()));
     }
 
@@ -72,7 +72,7 @@ pub(super) fn view(directory: &Path, arguments: &ArgMatches) -> Result<(), FlowE
         .note_bytes(&notes_ref, object)
         .map_err(|error| FlowError::External(format!("show note for {object}: {error}")))?;
 
-    if raw || !io::stdout().is_terminal() || agent_harness_detected() {
+    if raw || !io::stdout().is_terminal() || harness::agent_detected() {
         return write_raw(&bytes);
     }
     let markdown = String::from_utf8(bytes)

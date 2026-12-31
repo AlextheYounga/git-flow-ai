@@ -3,6 +3,7 @@ use crate::{
     config::{BranchConfig, Config},
     errors::FlowError,
     git::Repo,
+    note_reminders,
     prompts::capture_branch,
     workflow::{
         self,
@@ -265,6 +266,9 @@ pub(super) fn perform_finish(repo: &Repo, config: &Config, target: FinishTarget<
             "run finish",
             format!("cannot redirect finish into busy worktree {}: {operation}", operation_repo.work_tree().display(),),
         ));
+    }
+    if !state.note_anchor.is_empty() {
+        println!("{}", note_reminders::finish_reminder(&state.full_branch_name, &state.note_anchor));
     }
     state::save(&operation_repo, &state).map_err(|error| FlowError::git("save merge state", error))?;
     let state = workflow::execute(&operation_repo, config, state, "delete_branch")?;

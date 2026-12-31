@@ -1,10 +1,10 @@
 use std::{
-    io::{ErrorKind, Write},
+    io::{self, ErrorKind, IsTerminal, Write},
     path::Path,
     process::{Command, Stdio},
 };
 
-use crate::cmd::terminal::human_interactive_terminal;
+use crate::harness;
 
 struct ClipboardCommand {
     program: &'static str,
@@ -32,6 +32,10 @@ pub(super) fn announce(branch: &str, worktree: Option<&Path>, clipboard: Option<
         Ok(()) => println!("Copied starter prompt to clipboard"),
         Err(error) => eprintln!("Warning: could not copy starter prompt to clipboard: {error}"),
     }
+}
+
+fn human_interactive_terminal() -> bool {
+    io::stdin().is_terminal() && io::stdout().is_terminal() && !harness::agent_detected()
 }
 
 fn starter_prompt(branch: &str, worktree: Option<&Path>) -> String {

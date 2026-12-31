@@ -45,9 +45,11 @@ note-anchor commits by default; `fix` and `release` are exempt by default, and
 `--note` explicitly adds one. `gitflow.notes.enabled=false` or `--no-note`
 disables notes when needed. Linked
 worktrees default to `.worktrees/<branch>` under the repository root, and `init`
-adds `/.worktrees/` to `.git/info/exclude`. `init` also installs the
-authorship `commit-msg` hook; it is a no-op unless the repository selects
-`coauthor` mode.
+adds `/.worktrees/` to `.git/info/exclude`. `init` also installs and chains a
+`commit-msg` hook: it adds authorship trailers only when the repository selects
+`coauthor` mode, and otherwise stays out of commit messages. The same hook can
+print a branch-note reminder when a known agent harness is detected on a branch
+that already has a planning note; it never blocks a commit or edits the note.
 
 Starting a topic branch prints a one-line starter prompt on its own line in the
 form `Branch: <branch>`, extended with ` · Worktree: <absolute path>` when a
@@ -157,6 +159,8 @@ The default output budget is 12,000 bytes. `--max-bytes 0` disables it. When out
 ## Notes
 
 Agents looking for project reasoning should run `git flow recall` first. Use `git flow notes add` to record structured reasoning or arbitrary Markdown; the rest of `notes` browses and transfers note text directly.
+
+Starting a topic that creates a note anchor prints a brief reminder to record its intent and material decisions in the planning note. Finishing a topic that has an anchor reminds the caller to review and update that note before integration. Both reminders appear for humans and agents and never block the operation. An ordinary `git commit` also prints a reminder when a known agent harness is detected (`OPENCODE`, `OPENCODE_SESSION_ID`, or `CLAUDE_CODE_SESSION_ID` is non-empty) and the branch already has a planning note; it is best-effort, never blocks the commit, and does not modify the commit or note. Human commits and unrecognized agents stay quiet.
 
 ```sh
 git flow notes add --branch --kind decision --message "..."

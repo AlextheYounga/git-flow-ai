@@ -10,7 +10,6 @@ mod publish;
 mod recall;
 mod rename;
 mod skills;
-mod terminal;
 mod topic;
 mod update;
 pub mod version;
