@@ -8,6 +8,7 @@ mod overview;
 mod publish;
 mod recall;
 mod rename;
+mod skills;
 mod topic;
 mod update;
 pub mod version;
@@ -30,6 +31,7 @@ pub fn execute() -> ExitCode {
         Some(("publish", arguments)) => publish::run_shorthand(arguments),
         Some(("recall", arguments)) => recall::run(arguments),
         Some(("rename", arguments)) => rename::run_shorthand(arguments),
+        Some(("skills", arguments)) => skills::run(arguments),
         Some(("finish", arguments)) => finish::run_shorthand(arguments),
         Some(("update", arguments)) => update::run(None, arguments, false),
         Some(("rebase", arguments)) => update::run(None, arguments, true),
@@ -73,6 +75,7 @@ fn root_command() -> Command {
         .subcommand(publish::shorthand_command())
         .subcommand(recall::command())
         .subcommand(rename::shorthand_command())
+        .subcommand(skills::command())
         .subcommand(update::command())
         .subcommand(update::rebase_command())
         .subcommand(version::command());

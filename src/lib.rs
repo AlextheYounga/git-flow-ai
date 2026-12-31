@@ -5,6 +5,7 @@ pub(crate) mod git;
 pub(crate) mod hooks;
 mod prompts;
 mod recall;
+pub(crate) mod skills;
 pub use cmd::version;
 mod workflow;
 mod workspace;

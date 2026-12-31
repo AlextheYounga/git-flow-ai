@@ -16,6 +16,7 @@ use crate::{
     config::{self, Config},
     errors::FlowError,
     git::{self, ConfigScope, Repo},
+    skills::{self, Target},
 };
 
 use self::{
@@ -117,8 +118,26 @@ pub fn run(matches: &ArgMatches) -> Result<(), FlowError> {
     if options.create_branches {
         create_base_branches(&repo, &config)?;
     }
+    if !options.no_skills {
+        match install_agent_skills(&options, &repo) {
+            Ok(report) => print!("{report}"),
+            Err(error) => eprintln!("Warning: agent skills were not installed: {error}"),
+        }
+    }
     println!("Git flow has been initialized");
     Ok(())
+}
+
+/// Init installs the bundled agent skills automatically: globally by default,
+/// repository-local when `--local` is given. Installation is create-if-missing
+/// only, so an existing skill entry is never modified, and a failure is a
+/// warning rather than a failed initialization.
+fn install_agent_skills(options: &InitOptions, repo: &Repo) -> Result<String, FlowError> {
+    let target = if options.local { Target::Local } else { Target::Global };
+    let repo_ref = matches!(target, Target::Local).then_some(repo);
+    let directory = skills::target_directory(target, repo_ref)?;
+    let outcomes = skills::install(&directory, &skills::names(), false)?;
+    Ok(skills::install_report(&outcomes, &directory))
 }
 
 fn resolve_configuration(

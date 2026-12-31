@@ -1,7 +1,7 @@
 [package]
 name = "git-flow-ai"
 description = "An AI-first reimplementation of git-flow in Rust that streamlines agent coordination, authorship, and engineering intent, while maintaining the original spirit of git-flow."
-version = "0.2.7"
+version = "0.2.8"
 edition = "2024"
 authors=["Alex Younger <thealexyounger@proton.me>"]
 license = "BSD-2-Clause"
@@ -19,6 +19,7 @@ clap = { version = "4.5", features = ["derive", "string"] }
 inquire = "0.9.4"
 regex = "1"
 rusqlite = { version = "0.44.0", features = ["bundled"] }
+rust-embed = "8.14.0"
 semver = "1"
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order"] }

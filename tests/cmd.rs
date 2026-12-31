@@ -110,6 +110,8 @@ mod release_ship;
 mod remote_feature_support;
 #[path = "cmd/rename.rs"]
 mod rename;
+#[path = "cmd/skills.rs"]
+mod skills;
 #[path = "cmd/start.rs"]
 mod start;
 #[path = "cmd/start_worktree.rs"]
