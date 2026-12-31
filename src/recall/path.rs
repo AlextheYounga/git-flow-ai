@@ -2,7 +2,7 @@ use std::env;
 use std::fs;
 use std::path::{Component, Path, PathBuf};
 
-use anyhow::{Context, Result};
+use anyhow::{Context, Result, bail};
 use clap::ValueEnum;
 use serde::Serialize;
 
@@ -104,7 +104,7 @@ fn ancestor_directories(relative: &str) -> Vec<String> {
 
 impl GitRepository {
     pub fn resolve_path(&self, input: &Path) -> Result<ResolvedPath> {
-        let workdir = self.canonical_workdir();
+        let workdir = self.canonical_workdir()?;
         let cwd = env::current_dir()?;
         let cwd = fs::canonicalize(&cwd).unwrap_or_else(|_| normalize_lexical(&cwd));
         let absolute = if input.is_absolute() { input.to_path_buf() } else { cwd.join(input) };
@@ -128,7 +128,7 @@ impl GitRepository {
             return Ok(ResolvedPath { relative: ".".to_owned(), kind: PathKind::Directory });
         }
 
-        let workdir = self.canonical_workdir();
+        let workdir = self.canonical_workdir()?;
         if let Ok(metadata) = fs::metadata(workdir.join(relative)) {
             return Ok(ResolvedPath {
                 relative: relative.to_owned(),
@@ -150,9 +150,12 @@ impl GitRepository {
         })
     }
 
-    fn canonical_workdir(&self) -> PathBuf {
+    fn canonical_workdir(&self) -> Result<PathBuf> {
+        if self.repo().is_bare() {
+            bail!("path queries require a repository with a working tree");
+        }
         let workdir = self.repo().work_tree();
-        fs::canonicalize(workdir).unwrap_or_else(|_| normalize_lexical(workdir))
+        Ok(fs::canonicalize(workdir).unwrap_or_else(|_| normalize_lexical(workdir)))
     }
 
     fn head_tree_entry_is_directory(&self, relative: &str) -> Result<Option<bool>> {

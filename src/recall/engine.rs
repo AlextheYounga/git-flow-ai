@@ -277,7 +277,7 @@ fn make_record(
 /// `refs/notes/prompts` ref. Never fails a recall when prompt storage or
 /// OpenCode's database is unavailable.
 fn attach_prompts(git: &GitRepository, records: &mut [CommitRecord], full: bool) {
-    if records.is_empty() {
+    if records.is_empty() || git.repo().is_bare() {
         return;
     }
     let commits: Vec<CommitInfo> = records

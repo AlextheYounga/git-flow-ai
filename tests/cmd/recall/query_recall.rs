@@ -160,6 +160,93 @@ fn path_and_scope_form_a_union_before_kind_and_text_filters() {
     );
 }
 
+// Identical note text has the same blob ID on multiple commits. Loading notes
+// for one recall must not consume that shared blob before the other commit is
+// processed.
+#[test]
+fn identical_notes_on_multiple_commits_are_readable() {
+    let directory = repository();
+    fs::write(directory.path().join("first.txt"), "first\n").unwrap();
+    let first = commit(directory.path(), "docs: first note");
+    fs::write(directory.path().join("second.txt"), "second\n").unwrap();
+    let second = commit(directory.path(), "docs: second note");
+    for commit in [&first, &second] {
+        let output = run_git(
+            directory.path(),
+            &["notes", "--ref=refs/notes/commits", "add", "-m", "decision: Shared note", commit],
+        );
+        assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
+    }
+
+    let result = recall(directory.path(), &["--commit", &first, "--format", "json"]);
+    assert_eq!(result["commits"][0]["id"], first);
+    assert!(
+        result["commits"][0]["evidence"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|evidence| evidence["text"] == "decision: Shared note")
+    );
+}
+
+// The original status options did not enable rename detection. A staged
+// `git mv` therefore reports the old path as deleted and the new path as new;
+// retaining the old path is necessary for `--changed` history lookup.
+#[test]
+fn staged_rename_preserves_delete_and_add_history() {
+    let directory = repository();
+    fs::write(directory.path().join("old.txt"), "original\n").unwrap();
+    let original = commit(directory.path(), "docs: add original context");
+    run_git(directory.path(), &["mv", "old.txt", "new.txt"]);
+
+    let result = recall(directory.path(), &["--changed", "--format", "json"]);
+    let changed = result["changed_paths"].as_array().unwrap();
+    assert_eq!(changed.len(), 2, "{changed:?}");
+    assert!(changed.iter().any(|path| path["path"] == "old.txt" && path["status"] == "INDEX_DELETED"));
+    assert!(changed.iter().any(|path| path["path"] == "new.txt" && path["status"] == "INDEX_NEW"));
+    assert!(result["commits"].as_array().unwrap().iter().any(|record| record["id"] == original));
+}
+
+// Git's verbatim cleanup can retain leading blank lines. libgit2 removed
+// those leading newlines from the message, so recall must normalize them
+// before deriving the subject, body, and full evidence.
+#[test]
+fn leading_blank_lines_in_commit_messages_are_normalized() {
+    let directory = repository();
+    fs::write(directory.path().join("message.txt"), "message\n").unwrap();
+    run_git(directory.path(), &["add", "message.txt"]);
+    let output = run_git(
+        directory.path(),
+        &["commit", "-q", "--cleanup=verbatim", "-m", "\n\nLeading subject\n\ndecision: Keep body."],
+    );
+    assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
+    let id =
+        String::from_utf8(run_git(directory.path(), &["rev-parse", "HEAD"]).stdout).expect("commit ID should be UTF-8");
+
+    let result = recall(directory.path(), &["--commit", id.trim(), "--full", "--format", "json"]);
+    assert_eq!(result["commits"][0]["subject"], "Leading subject");
+    let text = result["commits"][0]["evidence"][0]["text"].as_str().unwrap();
+    assert!(text.starts_with("Leading subject"), "{text:?}");
+}
+
+// Object-only queries do not require a working tree. Bare repositories must
+// still support direct commit lookup and the same reachability/metadata reads
+// as non-bare repositories.
+#[test]
+fn object_only_recall_works_in_a_bare_repository() {
+    let source = repository();
+    fs::write(source.path().join("auth.rs"), "authentication\n").unwrap();
+    let commit = commit(source.path(), "feat(auth): add sessions");
+    let bare = tempfile::tempdir().expect("bare repository directory");
+    run_git(bare.path(), &["init", "--bare", "-q"]);
+    let bare_path = bare.path().to_str().expect("bare path should be UTF-8");
+    let push = run_git(source.path(), &["push", bare_path, "main"]);
+    assert!(push.status.success(), "{}", String::from_utf8_lossy(&push.stderr));
+
+    let result = recall(bare.path(), &["--commit", &commit, "--format", "json"]);
+    assert_eq!(result["commits"][0]["id"], commit);
+}
+
 // Changed-path recall must expose staged, unstaged, and untracked paths while
 // leaving HEAD and the worktree/index status exactly as the caller had them.
 #[test]
@@ -181,9 +268,9 @@ fn changed_path_recall_reports_changes_without_mutating_the_repository() {
     assert_eq!(result["commits"].as_array().unwrap().len(), 1);
     assert_eq!(result["commits"][0]["id"], existing_commit);
     let changed_paths = result["changed_paths"].as_array().unwrap();
-    assert!(changed_paths.iter().any(|path| path["path"] == "src/main.rs"));
-    assert!(changed_paths.iter().any(|path| path["path"] == "notes.txt"));
-    assert!(changed_paths.iter().any(|path| path["path"] == "staged.txt"));
+    assert!(changed_paths.iter().any(|path| path["path"] == "src/main.rs" && path["status"] == "WT_MODIFIED"));
+    assert!(changed_paths.iter().any(|path| path["path"] == "notes.txt" && path["status"] == "WT_NEW"));
+    assert!(changed_paths.iter().any(|path| path["path"] == "staged.txt" && path["status"] == "INDEX_NEW"));
     assert_eq!(run_git(directory.path(), &["rev-parse", "HEAD"]).stdout, before_head);
     assert_eq!(run_git(directory.path(), &["status", "--porcelain"]).stdout, before_status);
 }

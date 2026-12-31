@@ -22,7 +22,10 @@ pub(crate) struct GitRepository {
 
 impl GitRepository {
     pub fn discover() -> Result<Self> {
-        let repo = Repo::open(Path::new(".")).map_err(anyhow::Error::msg).context("not inside a Git repository")?;
+        let repo = Repo::open(Path::new("."))
+            .or_else(|error| Repo::open_bare(Path::new(".")).map_err(|_| error))
+            .map_err(anyhow::Error::msg)
+            .context("not inside a Git repository")?;
         let objects = BatchedObjects::spawn(repo.work_tree())?;
         Ok(Self {
             repo,
@@ -74,7 +77,7 @@ impl GitRepository {
     pub fn changed_paths(&self) -> Result<Vec<ChangedPath>> {
         let output = self
             .repo
-            .output(["--no-optional-locks", "status", "--porcelain=v1", "-z", "--untracked-files=all"])
+            .output(["--no-optional-locks", "status", "--porcelain=v1", "-z", "--untracked-files=all", "--no-renames"])
             .map_err(anyhow::Error::msg)?;
         let output = ensure_success(output, "git status")?;
         let mut paths = Vec::new();
@@ -84,11 +87,13 @@ impl GitRepository {
                 bail!("git status returned an invalid entry");
             }
             let status = String::from_utf8_lossy(&entry[..2]).into_owned();
-            let renamed = status.contains('R') || status.contains('C');
+            let label = libgit2_status_label(&status);
             let path = String::from_utf8(entry[3..].to_vec()).context("git returned a non-UTF-8 path")?;
-            paths.push(ChangedPath { path, status });
-            if renamed {
-                entries.next();
+            paths.push(ChangedPath { path, status: label.clone() });
+            if status.contains('R') || status.contains('C') {
+                let source = entries.next().context("git status returned a rename without a source")?;
+                let source = String::from_utf8(source.to_vec()).context("git returned a non-UTF-8 path")?;
+                paths.push(ChangedPath { path: source, status: label });
             }
         }
         Ok(paths)
@@ -215,7 +220,8 @@ impl GitRepository {
         }
         let object_text = str::from_utf8(&object.contents).context("git returned a non-UTF-8 commit")?;
         let timestamp = commit_timestamp(object_text)?;
-        let message = object_text.split_once("\n\n").map_or("", |(_, message)| message);
+        let message =
+            object_text.split_once("\n\n").map_or("", |(_, message)| message).trim_start_matches(['\r', '\n']);
         let subject = commit_subject(message);
         let body = message.split_once('\n').map_or_default(|(_, body)| body.trim().to_owned());
         Ok(CommitData {
@@ -253,10 +259,10 @@ impl GitRepository {
     fn load_notes(&self) -> Result<BTreeMap<String, String>> {
         let objects = self.repo.note_objects(NOTES_REF).map_err(anyhow::Error::msg)?;
         let ids = objects.values().cloned().collect::<Vec<_>>();
-        let mut blobs = self.read_objects(&ids)?;
+        let blobs = self.read_objects(&ids)?;
         let mut notes = BTreeMap::new();
         for (commit, object) in objects {
-            let blob = blobs.remove(object.as_str()).context("git did not return the note blob")?;
+            let blob = blobs.get(object.as_str()).context("git did not return the note blob")?;
             if blob.kind != "blob" {
                 bail!("note object {object} is not a blob");
             }
@@ -323,6 +329,40 @@ fn ensure_success(output: Output, operation: &str) -> Result<Output> {
         bail!("{operation} failed with status {}", output.status);
     }
     bail!("{operation} failed: {detail}");
+}
+
+fn libgit2_status_label(status: &str) -> String {
+    if status == "??" {
+        return "WT_NEW".to_owned();
+    }
+    if status == "!!" {
+        return "IGNORED".to_owned();
+    }
+    let mut characters = status.chars();
+    let index = characters.next().unwrap_or(' ');
+    let worktree = characters.next().unwrap_or(' ');
+    if index == 'U' || worktree == 'U' || (index == 'A' && worktree == 'A') || (index == 'D' && worktree == 'D') {
+        return "CONFLICTED".to_owned();
+    }
+
+    let mut flags = Vec::new();
+    match index {
+        'A' => flags.push("INDEX_NEW"),
+        'M' => flags.push("INDEX_MODIFIED"),
+        'D' => flags.push("INDEX_DELETED"),
+        'R' | 'C' => flags.push("INDEX_RENAMED"),
+        'T' => flags.push("INDEX_TYPECHANGE"),
+        _ => {}
+    }
+    match worktree {
+        'A' | '?' => flags.push("WT_NEW"),
+        'M' => flags.push("WT_MODIFIED"),
+        'D' => flags.push("WT_DELETED"),
+        'R' | 'C' => flags.push("WT_RENAMED"),
+        'T' => flags.push("WT_TYPECHANGE"),
+        _ => {}
+    }
+    if flags.is_empty() { status.to_owned() } else { flags.join(" | ") }
 }
 
 fn parse_commit_ids(output: &[u8]) -> Result<Vec<String>> {
