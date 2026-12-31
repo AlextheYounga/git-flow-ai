@@ -8,10 +8,15 @@ use crate::{
     git::{self, ConfigScope, Repo},
 };
 
-pub(super) fn load_config_for_edit(shared: bool) -> Result<(PathBuf, Repo, Config), FlowError> {
+pub(super) fn open_repo() -> Result<(PathBuf, Repo), FlowError> {
     let directory = std::env::current_dir()
         .map_err(|error| FlowError::git("determine current directory", error.to_string()))?;
     let repo = Repo::open(&directory).map_err(|error| FlowError::git("open repository", error))?;
+    Ok((directory, repo))
+}
+
+pub(super) fn load_config_for_edit(shared: bool) -> Result<(PathBuf, Repo, Config), FlowError> {
+    let (directory, repo) = open_repo()?;
     let config = if shared {
         let path = shared_config_path(&repo);
         if !path.is_file() {

@@ -108,13 +108,15 @@ fn parse_branch_entries(entries: &[(String, String)]) -> BTreeMap<String, Branch
                 prefix: property(&properties, "prefix"),
                 auto_update: properties
                     .get("autoupdate")
-                    .is_some_and(|value| parse_bool(value)),
-                tag: properties.get("tag").is_some_and(|value| parse_bool(value)),
+                    .is_some_and(|value| super::parse_bool(value)),
+                tag: properties
+                    .get("tag")
+                    .is_some_and(|value| super::parse_bool(value)),
                 tag_prefix: property(&properties, "tagprefix"),
                 worktree: properties
                     .get("worktree")
-                    .is_some_and(|value| parse_bool(value)),
-                note: properties.get("note").map(|value| parse_bool(value)),
+                    .is_some_and(|value| super::parse_bool(value)),
+                note: properties.get("note").map(|value| super::parse_bool(value)),
             };
             (name, branch)
         })
@@ -123,12 +125,4 @@ fn parse_branch_entries(entries: &[(String, String)]) -> BTreeMap<String, Branch
 
 fn property(properties: &BTreeMap<String, String>, name: &str) -> String {
     properties.get(name).cloned().unwrap_or_default()
-}
-
-fn parse_bool(value: &str) -> bool {
-    match value.to_ascii_lowercase().as_str() {
-        "true" | "yes" | "on" => true,
-        "false" | "no" | "off" | "0" | "" => false,
-        _ => value.parse::<i64>().is_ok_and(|number| number != 0),
-    }
 }

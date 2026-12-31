@@ -10,3 +10,5 @@ mod list;
 mod rename;
 #[path = "config/support.rs"]
 mod support;
+#[path = "config/sync_status.rs"]
+mod sync_status;

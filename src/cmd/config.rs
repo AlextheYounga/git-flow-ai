@@ -4,6 +4,8 @@ mod delete;
 mod edit;
 mod list;
 mod rename;
+mod status;
+mod sync;
 
 use clap::{ArgMatches, Command};
 
@@ -22,6 +24,8 @@ pub fn command() -> Command {
         .subcommand(edit::command())
         .subcommand(list::command())
         .subcommand(rename::command())
+        .subcommand(status::command())
+        .subcommand(sync::command())
 }
 
 pub fn run(matches: &ArgMatches) -> Result<(), FlowError> {
@@ -31,6 +35,8 @@ pub fn run(matches: &ArgMatches) -> Result<(), FlowError> {
         Some(("edit", arguments)) => edit::run(arguments),
         Some(("list", _)) => list::run(),
         Some(("rename", arguments)) => rename::run(arguments),
+        Some(("status", _)) => status::run(),
+        Some(("sync", _)) => sync::run(),
         None => {
             let mut command = command();
             command

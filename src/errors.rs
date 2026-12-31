@@ -9,6 +9,7 @@ pub enum FlowError {
     BranchNotFound(String),
     CircularDependency(String),
     BranchHasDependents { branch: String, dependent: String },
+    SharedConfigDrift,
     MissingUserIdentity,
     NotRepository,
     RepositoryCreationDeclined,
@@ -25,6 +26,7 @@ impl FlowError {
             Self::NotInitialized => 1,
             Self::CircularDependency(_) => 6,
             Self::BranchHasDependents { .. } => 6,
+            Self::SharedConfigDrift => 6,
             Self::AlreadyInitialized | Self::MissingUserIdentity => 6,
             Self::NotRepository | Self::RepositoryCreationDeclined | Self::External(_) => 3,
             Self::Git { .. } => 3,
@@ -60,6 +62,7 @@ impl fmt::Display for FlowError {
                 formatter,
                 "cannot delete branch '{branch}': branch '{dependent}' depends on it"
             ),
+            Self::SharedConfigDrift => formatter.write_str("shared configuration has drifted"),
             Self::MissingUserIdentity => formatter.write_str(
                 "git user identity is not configured. Set it before running git flow init:\n\
                  \x20 git config --global user.name \"Your Name\"\n\

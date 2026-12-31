@@ -81,3 +81,19 @@ pub(super) fn committed_repository() -> tempfile::TempDir {
     run_git(directory.path(), &["commit", "-m", "Initial commit"]);
     directory
 }
+
+pub(super) fn clear_local_gitflow_config(directory: &Path) {
+    run_git(
+        directory,
+        &["config", "--local", "--remove-section", "gitflow"],
+    );
+    for branch in [
+        "main", "develop", "feature", "bugfix", "release", "hotfix", "support",
+    ] {
+        let section = format!("gitflow.branch.{branch}");
+        run_git(
+            directory,
+            &["config", "--local", "--remove-section", &section],
+        );
+    }
+}

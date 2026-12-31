@@ -1,4 +1,6 @@
-use super::super::support::{committed_repository, git_output, run_git, run_git_flow};
+use super::super::support::{
+    clear_local_gitflow_config, committed_repository, git_output, run_git, run_git_flow,
+};
 
 // A shared edit changes the committed .gitflow value and re-syncs local config,
 // so the team file and the current checkout immediately agree on the new prefix.
@@ -54,10 +56,7 @@ fn shared_topic_edit_works_without_local_initialization() {
     let directory = committed_repository();
     let init = run_git_flow(directory.path(), &["init", "--shared", "--defaults"]);
     assert!(init.status.success());
-    run_git(
-        directory.path(),
-        &["config", "--local", "--remove-section", "gitflow"],
-    );
+    clear_local_gitflow_config(directory.path());
     run_git(
         directory.path(),
         &["config", "--local", "gitflow.shared.autoInit", "true"],
@@ -123,8 +122,7 @@ fn shared_topic_edit_works_without_local_initialization() {
 }
 
 // Without --shared, an edit remains local: it must not rewrite the committed
-// team file. This is the observable half of the upstream local-edit drift
-// scenario; config status is covered when that verb is implemented.
+// team file, and status must report the resulting managed-key drift.
 #[test]
 fn local_topic_edit_does_not_change_shared_file() {
     let directory = committed_repository();
@@ -169,4 +167,7 @@ fn local_topic_edit_does_not_change_shared_file() {
         .trim(),
         "feat/"
     );
+    let status = run_git_flow(directory.path(), &["config", "status"]);
+    assert_eq!(status.status.code(), Some(6));
+    assert!(String::from_utf8_lossy(&status.stdout).contains("gitflow.branch.feature.prefix"));
 }

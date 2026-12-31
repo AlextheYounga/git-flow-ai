@@ -8,10 +8,18 @@ mod load;
 mod shared;
 
 pub(crate) use load::{is_initialized, load as load_config, load_shared};
-pub(crate) use shared::copy_shared_to_local;
+pub(crate) use shared::{copy_shared_to_local, shared_status, sync_shared_to_local};
 
 const BASE: &str = "base";
 const TOPIC: &str = "topic";
+
+pub(crate) fn parse_bool(value: &str) -> bool {
+    match value.to_ascii_lowercase().as_str() {
+        "true" | "yes" | "on" => true,
+        "false" | "no" | "off" | "0" | "" => false,
+        _ => value.parse::<i64>().is_ok_and(|number| number != 0),
+    }
+}
 
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct BranchConfig {
