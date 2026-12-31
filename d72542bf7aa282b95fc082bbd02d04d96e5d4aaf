@@ -7,3 +7,5 @@ decision: `git flow <type> start` prints a one-line starter prompt after branch 
 decision: Interactive human terminals attempt the copy by default; `--clipboard` forces it and `--no-clipboard` skips it. Piped or agent-harness runs never touch the clipboard, and automatic `release ship` does not emit or copy a starter prompt. Copy failures warn but never fail branch creation.
 
 rejected: Imperative directions such as "Work on branch ...", because the copied text must stay meaningful when pasted anywhere in a prompt rather than only as its opening sentence.
+
+learned: Verified on feature/prompt-starters with cargo test --locked --offline --quiet (518 passed), cargo fmt --check, and Clippy with warnings denied (allowing the repository's pre-existing module_inception and duplicate_mod lints). Clipboard behavior was exercised through PATH shims and a util-linux pseudo-terminal: interactive human starts copy, piped and agent-harness starts skip, --clipboard forces, --no-clipboard opts out, and failing copy commands warn without failing branch creation.
