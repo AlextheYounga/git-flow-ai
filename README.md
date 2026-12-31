@@ -1,0 +1,91 @@
+# git-flow-ai
+
+`git-flow-ai` is a Rust reimplementation of [git-flow-next](https://github.com/gittower/git-flow-next).
+It ports the Go implementation command for command, aiming for behavioral parity,
+and installs as `git-flow`, so it drops into Git's subcommand lookup and works as
+`git flow` in any repository.
+
+Configuration is compatible out of the box: it reads the same Git config keys and
+committable `.gitflow` file, and it imports existing git-flow-avh configuration on
+`init`. An AI-first orientation shows up in the workflow surface: every topic
+lifecycle command runs pre and post hooks a repository can attach policy to, and
+branch note anchors survive publish, track, rename, update, and finish.
+
+## Install
+
+Requires Rust 1.85 or newer (edition 2024).
+
+```sh
+git clone https://github.com/AlextheYounga/git-flow-ai
+cd git-flow-ai
+cargo install --locked
+```
+
+This installs the executable as `git-flow` in `~/.cargo/bin`. Git resolves
+`git flow ...` to any `PATH` executable named `git-flow`, so no alias is needed.
+`compile.sh` is an alternative that builds a release binary into `./bin/`.
+
+## Quick start
+
+```sh
+git flow init --defaults     # classic layout: main, develop, feature, release, hotfix
+git flow feature start login-flow
+git flow feature finish login-flow
+```
+
+`init` also offers the `classic`, `github`, and `gitlab` presets, interactive
+`--custom` setup, per-scope config targets (`--local`, `--global`, `--system`,
+`--file=<path>`), and `--shared`, which writes a committable `.gitflow` file and
+mirrors it into local Git config. Every clone can verify its copy with
+`git flow config status` and re-apply it with `git flow config sync`.
+
+## Commands
+
+Topic types (`feature`, `bugfix`, `release`, `hotfix`, `support`) share one
+lifecycle: `start`, `publish`, `track`, `checkout`, `list`, `rename`, `delete`,
+`finish`, and `update`. Top-level `finish`, `delete`, `publish`, `rename`, and
+`rebase` act on the currently checked-out topic without repeating its type.
+
+| Command | Purpose |
+| --- | --- |
+| `git flow init` | Initialize a repository, with presets or custom configuration |
+| `git flow config add/delete/edit/rename/list/status/sync` | Manage base branches and topic types, including shared `.gitflow` |
+| `git flow <type> ...` | Full topic lifecycle for each branch type |
+| `git flow worktree add/remove/list/prune/path` | Linked worktrees for any branch |
+| `git flow update`, `git flow integrate` | Sync a branch from its parent; integrate a base branch upward |
+| `git flow overview` | Show workflow configuration and active topics |
+| `git flow shell-init` | Print a shell script that lets commands change your directory |
+| `git flow completion` | Emit completions for bash, zsh, fish, and PowerShell |
+
+Run `git flow <command> --help` for the full option set of any command.
+
+## Shell integration
+
+git-flow commands that switch branches or worktrees can move your shell with them.
+Source the generated wrapper in your startup file:
+
+```sh
+eval "$(git flow shell-init bash)"   # also: zsh, fish
+```
+
+The wrapper runs `git-flow` with a navigation channel (`GIT_FLOW_CD_FILE`) and
+enters the destination the command reports, covering `start --worktree`,
+`checkout`, `finish`, `delete`, and `worktree add/remove`.
+
+## Development
+
+```sh
+cargo test          # CLI scenarios run the real binary against isolated Git repositories
+./compile.sh        # release build into ./bin/
+```
+
+The test suite translates scenarios from the upstream Go implementation and
+executes them through the real `git-flow` binary in temporary repositories,
+including local bare remotes, hooks, and GPG signing where the scenario calls for
+them. `docs/references/git-flow-next` may point at a local checkout of the
+upstream source for comparison while porting.
+
+## License
+
+BSD 2-Clause. See [LICENSE](LICENSE) for the full text and attribution to
+git-flow-next, git-flow (AVH Edition), and the original git-flow.
