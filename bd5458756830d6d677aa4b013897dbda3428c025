@@ -1,0 +1,23 @@
+# Integrate recall into git-flow-ai
+
+intent: Make git flow recall the first step toward a fuller Git notes workflow in git-flow-ai, bringing relevant project reasoning from commit messages and notes into the existing Git Flow command surface.
+
+decision: Fold the existing standalone git-recall implementation into the git-flow binary and expose it as git flow recall. Use the standalone repository at /home/alex/Work/rust/git-recall as the implementation reference; its source and tests matched /home/alex/Work/devops/mygit/src/recall when inspected.
+
+constraint: This branch is scoped to integrating recall. Do not redesign note writing, note lifecycle semantics, synchronization policy, or the wider Git Flow notes workflow as part of this feature.
+
+constraint: Preserve existing recall query behavior, text and JSON output, coverage and truncation reporting, and read-only guarantees. Recall should work in Git repositories without requiring Git Flow initialization and should not depend on a separately installed git-recall executable.
+
+## Expected behavior
+
+The user can run git flow recall and its existing query options through the git-flow binary. Help, errors, shell completion, documentation, and functional verification fit the existing git-flow command surface. Existing topic and notes lifecycle behavior remains unchanged.
+
+## Later work
+
+intent: Develop a fuller notes workflow in git-flow-ai after recall is integrated. Revisit and align the semantics of recall, note authoring, branch context, and the Git Flow notes lifecycle in that later work rather than assuming the existing tools already form a finished design.
+
+## Open questions
+
+Should git-flow-ai also provide a git-recall compatibility executable, or should git flow recall be the only entry point it installs? Existing personal skills and instructions invoke git recall and will need a deliberate migration if the latter is chosen.
+
+What should the eventual notes workflow and its semantics be, including how context is written, maintained, preserved through history changes, and shared? These decisions are outside this branch's integration scope.
