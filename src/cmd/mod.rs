@@ -1,6 +1,8 @@
 mod config;
 mod init;
 mod start;
+mod topic;
+mod track;
 mod version;
 
 use std::process::ExitCode;
@@ -23,7 +25,7 @@ pub fn execute() -> ExitCode {
             println!();
             Ok(())
         }
-        Some((branch_type, arguments)) => start::run(branch_type, arguments),
+        Some((branch_type, arguments)) => topic::run(branch_type, arguments),
     };
 
     match result {
@@ -54,7 +56,7 @@ fn root_command() -> Command {
         .subcommand(init::command())
         .subcommand(config::command())
         .subcommand(version::command());
-    for branch_command in start::commands() {
+    for branch_command in topic::commands() {
         root = root.subcommand(branch_command);
     }
     root

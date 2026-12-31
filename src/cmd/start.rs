@@ -1,5 +1,3 @@
-use std::collections::BTreeSet;
-
 use clap::{Arg, ArgAction, ArgMatches, Command};
 
 use crate::{
@@ -8,89 +6,37 @@ use crate::{
     git::{self, ConfigScope, Repo},
 };
 
-pub(super) fn commands() -> Vec<Command> {
-    let mut branch_types = BTreeSet::new();
-    if let Ok(directory) = std::env::current_dir()
-        && let Ok(repo) = git::Repo::open(&directory)
-    {
-        let config = config::load_config(&directory).unwrap_or_else(|_| config::default_config());
-        branch_types.extend(topic_types(&config));
-
-        let shared_path = repo.work_tree().join(".gitflow");
-        if shared_path.is_file()
-            && let Ok(shared) = config::load_shared(&directory, &shared_path)
-        {
-            branch_types.extend(topic_types(&shared));
-        }
-    }
-    if branch_types.is_empty() {
-        branch_types = topic_types(&config::default_config());
-    }
-
-    branch_types.into_iter().map(branch_command).collect()
-}
-
-fn topic_types(config: &Config) -> BTreeSet<String> {
-    config
-        .branches
-        .iter()
-        .filter(|(_, branch)| branch.branch_type == "topic")
-        .map(|(name, _)| name.clone())
-        .collect()
-}
-
-fn branch_command(branch_type: String) -> Command {
-    Command::new(branch_type.clone())
-        .about(format!("Manage {branch_type} branches"))
-        .subcommand(
-            Command::new("start")
-                .about(format!("Start a new {branch_type} branch"))
-                .arg(
-                    Arg::new("name")
-                        .index(1)
-                        .value_name("NAME")
-                        .help("Name of the new branch"),
-                )
-                .arg(
-                    Arg::new("base")
-                        .index(2)
-                        .value_name("BASE")
-                        .help("Branch, tag, or commit to start from"),
-                )
-                .arg(
-                    Arg::new("fetch")
-                        .long("fetch")
-                        .action(ArgAction::SetTrue)
-                        .conflicts_with("no-fetch")
-                        .help("Fetch from the configured remote before starting"),
-                )
-                .arg(
-                    Arg::new("no-fetch")
-                        .long("no-fetch")
-                        .action(ArgAction::SetTrue)
-                        .help("Do not fetch before starting"),
-                ),
+pub(super) fn command(branch_type: &str) -> Command {
+    Command::new("start")
+        .about(format!("Start a new {branch_type} branch"))
+        .arg(
+            Arg::new("name")
+                .index(1)
+                .value_name("NAME")
+                .help("Name of the new branch"),
+        )
+        .arg(
+            Arg::new("base")
+                .index(2)
+                .value_name("BASE")
+                .help("Branch, tag, or commit to start from"),
+        )
+        .arg(
+            Arg::new("fetch")
+                .long("fetch")
+                .action(ArgAction::SetTrue)
+                .conflicts_with("no-fetch")
+                .help("Fetch from the configured remote before starting"),
+        )
+        .arg(
+            Arg::new("no-fetch")
+                .long("no-fetch")
+                .action(ArgAction::SetTrue)
+                .help("Do not fetch before starting"),
         )
 }
 
 pub(super) fn run(branch_type: &str, matches: &ArgMatches) -> Result<(), FlowError> {
-    match matches.subcommand() {
-        Some(("start", arguments)) => start(branch_type, arguments),
-        None => {
-            let mut command = branch_command(branch_type.to_owned());
-            command
-                .print_help()
-                .map_err(|error| FlowError::git("print branch help", error.to_string()))?;
-            println!();
-            Ok(())
-        }
-        Some((name, _)) => Err(FlowError::InvalidInput(format!(
-            "unregistered branch command: {name}"
-        ))),
-    }
-}
-
-fn start(branch_type: &str, matches: &ArgMatches) -> Result<(), FlowError> {
     let directory = std::env::current_dir()
         .map_err(|error| FlowError::git("determine current directory", error.to_string()))?;
     let repo = Repo::open(&directory).map_err(|error| FlowError::git("open repository", error))?;

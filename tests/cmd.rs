@@ -4,5 +4,7 @@ mod config;
 mod init;
 #[path = "cmd/start.rs"]
 mod start;
+#[path = "cmd/track.rs"]
+mod track;
 #[path = "cmd/version.rs"]
 mod version;

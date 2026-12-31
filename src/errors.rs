@@ -7,6 +7,8 @@ pub enum FlowError {
     NotInitialized,
     BranchExists(String),
     BranchNotFound(String),
+    RemoteBranchNotFound { remote: String, branch: String },
+    RemoteNotConfigured { remote: String, operation: String },
     CircularDependency(String),
     BranchHasDependents { branch: String, dependent: String },
     SharedConfigDrift,
@@ -23,6 +25,8 @@ impl FlowError {
             Self::InvalidInput(_) => 2,
             Self::BranchExists(_) => 4,
             Self::BranchNotFound(_) => 5,
+            Self::RemoteBranchNotFound { .. } => 5,
+            Self::RemoteNotConfigured { .. } => 3,
             Self::NotInitialized => 1,
             Self::CircularDependency(_) => 6,
             Self::BranchHasDependents { .. } => 6,
@@ -54,6 +58,15 @@ impl fmt::Display for FlowError {
             Self::BranchExists(name) => write!(formatter, "branch '{name}' already exists"),
             Self::BranchNotFound(name) => {
                 write!(formatter, "start point branch '{name}' does not exist")
+            }
+            Self::RemoteBranchNotFound { remote, branch } => {
+                write!(formatter, "branch '{branch}' not found on remote '{remote}'")
+            }
+            Self::RemoteNotConfigured { remote, operation } => {
+                write!(
+                    formatter,
+                    "No remote '{remote}' configured. Cannot {operation}."
+                )
             }
             Self::CircularDependency(name) => {
                 write!(formatter, "circular dependency detected for branch '{name}'")

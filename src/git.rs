@@ -261,6 +261,21 @@ impl Repo {
         }
     }
 
+    pub fn create_tracking_branch(
+        &self,
+        local_branch: &str,
+        remote: &str,
+        remote_branch: &str,
+    ) -> Result<(), String> {
+        let remote_ref = format!("{remote}/{remote_branch}");
+        let output = self.output(["checkout", "-b", local_branch, "--track", &remote_ref])?;
+        if output.status.success() {
+            Ok(())
+        } else {
+            Err(output_detail(&output))
+        }
+    }
+
     pub fn rename_branch(&self, old_name: &str, new_name: &str) -> Result<(), String> {
         self.rename_branch_with_force(old_name, new_name, false)
     }
