@@ -7,6 +7,7 @@ use crate::{
     errors::FlowError,
     git::{self, ConfigScope, Repo},
     hooks::{self, HookAction, HookContext},
+    workflow::sync_preflight,
 };
 
 use crate::worktree::cleanup::{self, WorktreeCleanupOptions};
@@ -166,9 +167,9 @@ fn run_with_branch_type(branch_type: Option<&str>, matches: &ArgMatches) -> Resu
                 .map_err(|error| FlowError::git(format!("checkout parent branch '{}'", branch_config.parent), error))?;
         }
 
-        crate::workflow::sync_preflight::run(
+        sync_preflight::run(
             &repo,
-            crate::workflow::sync_preflight::SyncPreflightRequest {
+            sync_preflight::SyncPreflightRequest {
                 remote: &config.remote,
                 branch_type,
                 topic_branch: &full_branch,
