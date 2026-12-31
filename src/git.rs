@@ -270,6 +270,29 @@ impl Repo {
     }
 }
 
+pub fn branch_name_is_valid(directory: &Path, name: &str) -> Result<bool, String> {
+    let output = output_at(directory, ["check-ref-format", "--branch", name])?;
+    Ok(output.status.success())
+}
+
+pub fn unset_config_section(
+    directory: &Path,
+    section: &str,
+    scope: &ConfigScope,
+) -> Result<(), String> {
+    let mut args = vec![OsString::from("config")];
+    args.extend(scope_args(scope));
+    args.push("--remove-section".into());
+    args.push(section.into());
+
+    let output = output_at(directory, args)?;
+    if output.status.success() || output.status.code() == Some(5) {
+        Ok(())
+    } else {
+        Err(output_detail(&output))
+    }
+}
+
 pub fn init_repository(directory: &Path, initial_branch: &str) -> Result<String, String> {
     let initial_branch = format!("--initial-branch={initial_branch}");
     let output = output_at(directory, ["init", &initial_branch])?;

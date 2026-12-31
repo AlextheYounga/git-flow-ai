@@ -1,4 +1,7 @@
-use std::{collections::BTreeMap, path::Path};
+use std::{
+    collections::BTreeMap,
+    path::{Path, PathBuf},
+};
 
 use crate::git::{self, ConfigScope};
 
@@ -38,6 +41,32 @@ pub(crate) fn load(directory: &Path) -> Result<Config, String> {
     Ok(Config {
         version,
         branches,
+        remote,
+        command_config,
+    })
+}
+
+pub(crate) fn load_shared(directory: &Path, path: &Path) -> Result<Config, String> {
+    let entries = git::read_config_entries(
+        directory,
+        "^gitflow\\.",
+        &ConfigScope::File(PathBuf::from(path)),
+    )?;
+    let command_config: BTreeMap<_, _> = entries.iter().cloned().collect();
+    let version = command_config
+        .get("gitflow.version")
+        .filter(|value| !value.is_empty())
+        .cloned()
+        .unwrap_or_else(|| "1.0".to_owned());
+    let remote = command_config
+        .get("gitflow.origin")
+        .filter(|value| !value.is_empty())
+        .cloned()
+        .unwrap_or_else(|| "origin".to_owned());
+
+    Ok(Config {
+        version,
+        branches: parse_branch_entries(&entries),
         remote,
         command_config,
     })

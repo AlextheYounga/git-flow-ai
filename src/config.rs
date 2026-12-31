@@ -7,7 +7,7 @@ mod load;
 #[path = "config/shared.rs"]
 mod shared;
 
-pub(crate) use load::{is_initialized, load as load_config};
+pub(crate) use load::{is_initialized, load as load_config, load_shared};
 pub(crate) use shared::copy_shared_to_local;
 
 const BASE: &str = "base";
@@ -37,6 +37,16 @@ pub struct Config {
 }
 
 impl Config {
+    pub fn resolve_branch_name(&self, name: &str) -> Option<&str> {
+        if let Some((canonical, _)) = self.branches.get_key_value(name) {
+            return Some(canonical);
+        }
+        self.branches
+            .keys()
+            .find(|candidate| candidate.eq_ignore_ascii_case(name))
+            .map(String::as_str)
+    }
+
     pub fn trunk_branch(&self) -> Option<&str> {
         self.branches
             .iter()

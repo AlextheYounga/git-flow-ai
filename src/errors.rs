@@ -4,6 +4,10 @@ use std::fmt;
 pub enum FlowError {
     InvalidInput(String),
     AlreadyInitialized,
+    NotInitialized,
+    BranchExists(String),
+    BranchNotFound(String),
+    CircularDependency(String),
     MissingUserIdentity,
     NotRepository,
     RepositoryCreationDeclined,
@@ -15,6 +19,10 @@ impl FlowError {
     pub fn exit_code(&self) -> u8 {
         match self {
             Self::InvalidInput(_) => 2,
+            Self::BranchExists(_) => 4,
+            Self::BranchNotFound(_) => 5,
+            Self::NotInitialized => 1,
+            Self::CircularDependency(_) => 6,
             Self::AlreadyInitialized | Self::MissingUserIdentity => 6,
             Self::NotRepository | Self::RepositoryCreationDeclined | Self::External(_) => 3,
             Self::Git { .. } => 3,
@@ -36,6 +44,16 @@ impl fmt::Display for FlowError {
             Self::AlreadyInitialized => formatter.write_str(
                 "git-flow is already initialized in this repository. Use --force to reconfigure",
             ),
+            Self::NotInitialized => {
+                formatter.write_str("git flow is not initialized (run 'git flow init' first)")
+            }
+            Self::BranchExists(name) => write!(formatter, "branch '{name}' already exists"),
+            Self::BranchNotFound(name) => {
+                write!(formatter, "start point branch '{name}' does not exist")
+            }
+            Self::CircularDependency(name) => {
+                write!(formatter, "circular dependency detected for branch '{name}'")
+            }
             Self::MissingUserIdentity => formatter.write_str(
                 "git user identity is not configured. Set it before running git flow init:\n\
                  \x20 git config --global user.name \"Your Name\"\n\

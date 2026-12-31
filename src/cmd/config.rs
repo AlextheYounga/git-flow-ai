@@ -1,3 +1,4 @@
+mod add;
 mod list;
 
 use clap::{ArgMatches, Command};
@@ -12,11 +13,13 @@ pub fn command() -> Command {
              Base branches are long-living branches like main, develop, staging, production.\n\
              Topic branches are short-living branches like feature, release, hotfix.",
         )
+        .subcommand(add::command())
         .subcommand(list::command())
 }
 
 pub fn run(matches: &ArgMatches) -> Result<(), FlowError> {
     match matches.subcommand() {
+        Some(("add", arguments)) => add::run(arguments),
         Some(("list", _)) => list::run(),
         None => {
             let mut command = command();

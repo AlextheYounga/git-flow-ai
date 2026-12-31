@@ -24,15 +24,19 @@ fn null_device() -> &'static str {
 }
 
 pub(super) fn run_git(directory: &Path, args: &[&str]) -> Output {
-    let output = isolated_command(OsStr::new("git"), directory, args)
-        .output()
-        .expect("run Git command");
+    let output = git_output(directory, args);
     assert!(
         output.status.success(),
         "git {args:?} failed: {}",
         String::from_utf8_lossy(&output.stderr)
     );
     output
+}
+
+pub(super) fn git_output(directory: &Path, args: &[&str]) -> Output {
+    isolated_command(OsStr::new("git"), directory, args)
+        .output()
+        .expect("run Git command")
 }
 
 pub(super) fn run_git_flow(directory: &Path, args: &[&str]) -> Output {

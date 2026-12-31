@@ -1,3 +1,5 @@
+#[path = "config/add.rs"]
+mod add;
 #[path = "config/list.rs"]
 mod list;
 #[path = "config/support.rs"]
