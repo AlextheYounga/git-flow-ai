@@ -1,0 +1,11 @@
+# CLI-mirrored source layout and shared concerns
+
+intent: Make `src/cmd.rs` and `src/cmd/` mirror the top-level `git flow --help` screen while keeping shared concerns with their domain owners and avoiding duplicated command logic.
+
+decision: Keep `delete`, `finish`, `publish`, `rename`, and `update`/`rebase` directly under `src/cmd/` because they are top-level help entries; reuse those modules from `topic.rs` for `<type>` commands. Keep `topic.rs` and `topic/` only for the dynamic `<type>` template and subcommands with no top-level entry. Merge `src/version.rs` into `src/cmd/version.rs` and `src/recall/cli.rs` into `src/cmd/recall.rs`. Add shared `Workspace` initialization, branch-name/config helpers, and worktree navigation helpers outside `src/cmd/` rather than creating `cmd/common.rs` or `cmd/helpers.rs`.
+
+rejected: Keeping shared top-level verbs under `cmd/topic/` and adding CLI helper modules under `src/cmd/`. Those choices hid top-level help entries behind a non-help folder and scattered shared concerns instead of giving each concern one domain owner.
+
+constraint: Preserve command names, dynamic topic-type registration, initialization exceptions, navigation behavior, and all existing black-box CLI behavior. Verify with the existing functional test suite, formatting, and Clippy; do not add unit tests for implementation internals.
+
+supersedes: 5eef62f (the earlier `cmd/topic/` grouping for shared top-level verbs)
