@@ -1,11 +1,9 @@
 use crate::recall::model;
 use std::collections::{BTreeMap, BTreeSet};
 
-use crate::git::Repo;
 use crate::prompts::{CommitInfo, display_text, prompts_for_commits};
 
 use anyhow::{Context, Result, bail};
-use git2::Oid;
 
 use crate::recall::git::GitRepository;
 use crate::recall::model::{
@@ -14,7 +12,7 @@ use crate::recall::model::{
 };
 use crate::recall::path::{Locality, PathKind, PathSearch, ResolvedPath, levels_for};
 
-type Candidates = BTreeMap<Oid, BTreeSet<String>>;
+type Candidates = BTreeMap<String, BTreeSet<String>>;
 
 pub(crate) fn run(options: &RecallOptions) -> Result<RecallOutput> {
     if options.locality != Locality::Exact && options.path.is_empty() && !options.changed {
@@ -34,7 +32,7 @@ pub(crate) fn run(options: &RecallOptions) -> Result<RecallOutput> {
 
     let mut refs_searched = Vec::new();
     let (candidates, mode, selection_window, path_searches) = if branch_mode {
-        let (candidates, selection_window) = branch_candidates(&git, branch.as_deref(), head)?;
+        let (candidates, selection_window) = branch_candidates(&git, branch.as_deref(), head.as_deref())?;
         refs_searched =
             branch.as_ref().map_or_else(|| vec!["HEAD".to_owned()], |branch| vec![format!("refs/heads/{branch}")]);
         (candidates, "branch".to_owned(), selection_window, Vec::new())
@@ -47,8 +45,8 @@ pub(crate) fn run(options: &RecallOptions) -> Result<RecallOutput> {
     let reachability = git.reachability()?;
     let mut records = Vec::new();
     for (oid, reasons) in &candidates {
-        let data = git.read_commit(*oid)?;
-        let record = make_record(options, data, reasons.iter().cloned().collect(), reachability.label(*oid))?;
+        let data = git.read_commit(oid)?;
+        let record = make_record(options, data, reasons.iter().cloned().collect(), reachability.label(oid))?;
         if let Some(record) = record {
             records.push(record);
         }
@@ -65,7 +63,7 @@ pub(crate) fn run(options: &RecallOptions) -> Result<RecallOutput> {
 
     Ok(RecallOutput {
         branch,
-        head: head.map(|oid| oid.to_string()),
+        head,
         changed_paths,
         commits: records,
         coverage: Coverage {
@@ -87,25 +85,25 @@ pub(crate) fn run(options: &RecallOptions) -> Result<RecallOutput> {
 fn branch_candidates(
     git: &GitRepository,
     branch: Option<&str>,
-    head: Option<Oid>,
+    head: Option<&str>,
 ) -> Result<(Candidates, Option<String>)> {
     let mut candidates = Candidates::new();
     let Some(head) = head else {
         return Ok((candidates, None));
     };
     let Some(branch) = branch else {
-        candidates.insert(head, BTreeSet::from(["branch:detached-head".to_owned()]));
+        candidates.insert(head.to_owned(), BTreeSet::from(["branch:detached-head".to_owned()]));
         return Ok((candidates, None));
     };
     let (history, anchor) = git.branch_history(branch, head)?;
     for oid in history {
         candidates.entry(oid).or_default().insert("branch:recent".to_owned());
     }
+    let selection_window =
+        anchor.is_none().then(|| "up to latest 20 first-parent commits; no branch anchor found".to_owned());
     if let Some(anchor) = anchor {
         candidates.entry(anchor).or_default().insert("branch:anchor".to_owned());
     }
-    let selection_window =
-        anchor.is_none().then(|| "up to latest 20 first-parent commits; no branch anchor found".to_owned());
     Ok((candidates, selection_window))
 }
 
@@ -142,9 +140,9 @@ fn query_candidates(
                 add_candidate(&mut candidates, oid, format!("path-scope:{scope}"));
             }
             for oid in &all_commits {
-                let data = git.read_commit(*oid)?;
+                let data = git.read_commit_metadata(oid)?;
                 if subject_scope_matches(&data.subject, scope) || legacy_scope_matches(&data.body, scope) {
-                    add_candidate(&mut candidates, *oid, format!("scope:{scope}"));
+                    add_candidate(&mut candidates, oid.clone(), format!("scope:{scope}"));
                 }
             }
         }
@@ -282,12 +280,6 @@ fn attach_prompts(git: &GitRepository, records: &mut [CommitRecord], full: bool)
     if records.is_empty() {
         return;
     }
-    let Ok(workdir) = git.work_dir() else {
-        return;
-    };
-    let Ok(repo) = Repo::open(&workdir) else {
-        return;
-    };
     let commits: Vec<CommitInfo> = records
         .iter()
         .map(|record| CommitInfo {
@@ -297,7 +289,7 @@ fn attach_prompts(git: &GitRepository, records: &mut [CommitRecord], full: bool)
             subject: record.subject.clone(),
         })
         .collect();
-    let prompts = prompts_for_commits(&repo, &commits);
+    let prompts = prompts_for_commits(git.repo(), &commits);
     for record in records.iter_mut() {
         let Some(records) = prompts.get(&record.id) else {
             continue;
@@ -324,6 +316,6 @@ impl LiteralSearch {
     }
 }
 
-fn add_candidate(candidates: &mut Candidates, oid: Oid, reason: String) {
+fn add_candidate(candidates: &mut Candidates, oid: String, reason: String) {
     candidates.entry(oid).or_default().insert(reason);
 }

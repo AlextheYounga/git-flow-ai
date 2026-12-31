@@ -20,6 +20,27 @@ fn scope_path_matching_includes_detached_head() {
     assert_eq!(result["coverage"]["refs_searched"], json!(["HEAD"]));
 }
 
+// Tags that point to blobs are not commit history tips. They must remain
+// visible in coverage without making scope and path queries fail or inventing
+// a commit record for the blob.
+#[test]
+fn non_commit_tags_do_not_break_history_queries() {
+    let directory = repository();
+    fs::write(directory.path().join("auth.rs"), "authentication\n").unwrap();
+    let commit = commit(directory.path(), "feat(auth): add sessions");
+    fs::write(directory.path().join("blob.txt"), "not a commit\n").unwrap();
+    let blob = run_git(directory.path(), &["hash-object", "-w", "blob.txt"]);
+    let blob = String::from_utf8(blob.stdout).expect("blob ID should be UTF-8");
+    run_git(directory.path(), &["update-ref", "refs/tags/blob", blob.trim()]);
+
+    let result = recall(directory.path(), &["--scope", "auth", "--format", "json"]);
+    assert_eq!(result["commits"][0]["id"], commit);
+    assert!(result["coverage"]["refs_searched"].as_array().unwrap().contains(&json!("refs/tags/blob")));
+
+    let path_result = recall(directory.path(), &["--path", "auth.rs", "--format", "json"]);
+    assert_eq!(path_result["commits"][0]["id"], commit);
+}
+
 // Path and scope selectors are a union; kind and literal-text filters then
 // narrow evidence without losing source provenance, including renamed paths.
 #[test]
@@ -56,7 +77,7 @@ fn path_and_scope_form_a_union_before_kind_and_text_filters() {
             "--ref=refs/notes/commits",
             "add",
             "-m",
-            "# Audit note\n\nconstraint: Keep the note term available to search.",
+            "# Audit note\n\nconstraint: Keep [NOTE TERM]. available to search.",
             &path_commit,
         ],
     );
@@ -107,7 +128,7 @@ fn path_and_scope_form_a_union_before_kind_and_text_filters() {
             "--kind",
             "constraint",
             "--search",
-            "NOTE TERM",
+            "[note term].",
             "--format",
             "json",
         ],
