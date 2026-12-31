@@ -1,0 +1,15 @@
+# Slim dependency graph for refactor/dependencies
+
+intent: Remove dependencies whose transitive build and maintenance cost exceeds their use in this repository.
+
+decision: Replace `git2` and `ripgrep-api` in `recall` with batched Git CLI reads and a precompiled literal `regex` matcher, while keeping `anyhow` for the existing recall error flow.
+
+decision: Move `tempfile` to dev-dependencies because production use is limited to one Yarn lockfile temporary directory.
+
+decision: Keep `inquire` and `termimad` for the existing interactive human-terminal notes browser.
+
+constraint: Preserve `recall` text and JSON output, path/scope/reachability behavior, read-only operation without `--prompts`, and the existing functional test suite.
+
+## Expected behavior
+
+`recall` returns the same commit and evidence selection through Git CLI without embedding a second Git library. Searches remain case-insensitive literal text, and temporary files are only needed by tests.
