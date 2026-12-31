@@ -1,7 +1,23 @@
+use std::path::PathBuf;
+
 use clap::ValueEnum;
 use serde::Serialize;
 
-use crate::recall::path::PathSearch;
+use crate::recall::path::{Locality, PathSearch};
+
+#[derive(Clone, Debug)]
+pub(crate) struct RecallOptions {
+    pub path: Vec<PathBuf>,
+    pub locality: Locality,
+    pub scope: Vec<String>,
+    pub search: Option<String>,
+    pub kind: Vec<ContextKind>,
+    pub changed: bool,
+    pub commit: Option<String>,
+    pub full: bool,
+    pub limit: Option<usize>,
+    pub prompts: bool,
+}
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, ValueEnum)]
 #[serde(rename_all = "snake_case")]
