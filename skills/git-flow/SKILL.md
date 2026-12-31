@@ -1,11 +1,11 @@
 ---
 name: git-flow
 description: >-
-  Work with the project's git-flow workflow: feature, fix, refactor, release,
-  hotfix, and support branches, worktrees, publishing, updating, finishing,
-  hooks, and conflict recovery. Also covers recording durable planning notes in
-  Git notes and recalling project intent, decisions, constraints, and
-  learnings with `git flow recall`.
+  Work with the project's git-flow workflow: feature, bugfix, fix, refactor,
+  release, hotfix, and support branches, worktrees, publishing, updating,
+  finishing, hooks, and conflict recovery. Also covers recording durable
+  planning notes in Git notes and recalling project intent, decisions,
+  constraints, and learnings with `git flow recall`.
 license: MIT
 ---
 
@@ -62,8 +62,10 @@ Match the setup to the work before writing anything:
 ## Inspect first
 
 1. Read the repository's instructions and check `git status`, the current
-   branch, worktrees, and relevant local and remote branches. Preserve existing
-   changes; never stash, discard, reset, or clean them without permission.
+   branch, worktrees, and relevant local and remote branches. `git flow
+   overview` summarizes the configured workflow and active topic branches.
+   Preserve existing changes; never stash, discard, reset, or clean them
+   without permission.
 2. Check that git-flow is installed with `git flow version`, and consult
    `git flow <command> --help` before using unfamiliar flags.
 3. Inspect Git Flow configuration with `git flow config list` and
@@ -81,13 +83,12 @@ Match the setup to the work before writing anything:
 
 ## Work with branches
 
-- Use the project's configured prefixes for branch types. The defaults are
-  `feature/`, `fix/`, `refactor/`, `release/`, `hotfix/`, and `support/` for
-  topics starting from `develop`; `release` also starts from `develop` and
-  targets the production branch, `hotfix` starts from the production branch,
-  and `support` branches from the production branch. Check
-  `git flow config list` and the repository's existing branches rather than
-  assuming.
+- Use the project's configured prefixes and start points for branch types.
+  By default `feature`, `bugfix`, `fix`, and `refactor` topics start from
+  `develop` (`bugfix` and `fix` share the `fix/` prefix), `release` starts
+  from `develop` and targets the production branch, and `hotfix` and
+  `support` start from the production branch. Check `git flow config list`
+  and the repository's existing branches rather than assuming.
 - Work from `develop`. If the checkout is on the production branch or another
   base branch, switch to `develop` before starting a topic branch; do not
   start work from the production branch, and do not ask before switching

@@ -40,7 +40,8 @@ Refine any query with:
   `coverage.truncated` and the omitted counts instead of assuming a complete
   result.
 
-Run `git flow recall --help` for the option summary.
+Run `git flow recall -h` for the option summary or `--help` for the full
+help.
 
 ## Reading the Output
 

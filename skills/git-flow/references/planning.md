@@ -44,9 +44,9 @@ standalone planning note.
   `contextual-commits` describes.
 - Create an empty anchor only when a durable record is needed before a
   suitable commit will exist. `git flow <type> start` creates a note-anchor
-  commit by default (skip it with `--no-note`); follow `SKILL.md` for branch
-  setup. If an anchor is needed on an existing branch, keep staged changes
-  out of it:
+  commit by default (skip it with `--no-note`, force it with `--note`);
+  follow `SKILL.md` for branch setup. If an anchor is needed on an existing
+  branch, keep staged changes out of it:
   `git commit --allow-empty --only -m "docs(git): note anchor for branch <branch>"`.
   For a topic without its own branch, look it up with
   `git flow recall --search "note anchor for <topic>"` before creating a
