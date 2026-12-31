@@ -1,3 +1,3 @@
 fn main() {
-    println!("Hello, world!");
+    git_flow::cmd::execute();
 }
