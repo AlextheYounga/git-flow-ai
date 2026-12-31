@@ -246,10 +246,15 @@ fn resolve_target(
         });
     }
 
-    let branch_name = match requested_name {
-        Some(name) => name.to_owned(),
-        None => current_branch(repo)?,
-    };
+    let current = current_branch(repo)?;
+    if let Some(branch_type) = super::topic::current_branch_type(&current, config)? {
+        return Ok(Target {
+            branch_name: current,
+            config_name: branch_type,
+        });
+    }
+
+    let branch_name = requested_name.unwrap_or(&current).to_owned();
     if let Some((name, _branch)) = config
         .branches
         .iter()
@@ -260,14 +265,10 @@ fn resolve_target(
             config_name: name.clone(),
         });
     }
-    if let Some((name, _)) = config.branches.iter().find(|(_, branch)| {
-        branch.branch_type == "topic"
-            && !branch.prefix.is_empty()
-            && branch_name.starts_with(&branch.prefix)
-    }) {
+    if let Some(name) = super::topic::type_for_branch_name(&branch_name, config)? {
         return Ok(Target {
             branch_name,
-            config_name: name.clone(),
+            config_name: name,
         });
     }
     Ok(Target {

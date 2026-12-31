@@ -32,6 +32,8 @@ pub fn execute() -> ExitCode {
         Some(("delete", arguments)) => delete::run_shorthand(arguments),
         Some(("integrate", arguments)) => integrate::run(arguments),
         Some(("overview", _)) => overview::run(),
+        Some(("publish", arguments)) => publish::run_shorthand(arguments),
+        Some(("rename", arguments)) => rename::run_shorthand(arguments),
         Some(("finish", arguments)) => finish::run_shorthand(arguments),
         Some(("update", arguments)) => update::run(None, arguments, false),
         Some(("rebase", arguments)) => update::run(None, arguments, true),
@@ -79,6 +81,8 @@ fn root_command() -> Command {
         .subcommand(integrate::command())
         .subcommand(finish::shorthand_command())
         .subcommand(overview::command())
+        .subcommand(publish::shorthand_command())
+        .subcommand(rename::shorthand_command())
         .subcommand(update::command())
         .subcommand(update::rebase_command())
         .subcommand(version::command());

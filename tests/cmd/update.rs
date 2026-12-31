@@ -1,5 +1,5 @@
 use super::{
-    support::{branch_exists, git, git_flow, initialize, repository},
+    support::{branch_exists, git, git_flow, git_flow_with_input, initialize, repository},
     update_support::{assert_success, branch_tip, commit_file, output_text, start_topic},
 };
 
@@ -101,6 +101,78 @@ fn updates_the_current_topic_branch() {
     let updated = git_flow(directory.path(), &["feature", "update"]);
     assert_success(&updated, "update");
     assert!(directory.path().join("parent.txt").is_file());
+}
+
+// The top-level alias must infer a topic's parent from the checked-out branch
+// and integrate parent commits without requiring the type-specific command.
+#[test]
+fn update_shorthand_updates_the_current_topic_branch() {
+    let directory = repository();
+    initialize(directory.path());
+    start_topic(directory.path(), "feature", "shorthand-update");
+    commit_file(
+        directory.path(),
+        "develop",
+        "shorthand-parent.txt",
+        "parent update\n",
+        "parent update",
+    );
+    git(directory.path(), &["checkout", "feature/shorthand-update"]);
+
+    let updated = git_flow(directory.path(), &["update"]);
+
+    assert_success(&updated, "update shorthand");
+    assert!(output_text(&updated).contains("Successfully updated branch"));
+    assert!(directory.path().join("shorthand-parent.txt").is_file());
+}
+
+// Overlapping configured prefixes cannot identify a unique parent strategy;
+// declining the explicit-command prompt prevents shorthand update from
+// choosing a topic type based on map iteration order.
+#[test]
+fn update_shorthand_stops_on_ambiguous_topic_prefix() {
+    let directory = repository();
+    initialize(directory.path());
+    git(
+        directory.path(),
+        &["config", "gitflow.branch.feature.prefix", "feat/"],
+    );
+    git(
+        directory.path(),
+        &["config", "gitflow.branch.hotfix.prefix", "feat/"],
+    );
+    git(directory.path(), &["checkout", "-b", "feat/ambiguous"]);
+
+    let updated = git_flow_with_input(directory.path(), &["update"], "n\n");
+    let output = output_text(&updated);
+
+    assert!(!updated.status.success());
+    assert!(output.contains("Ambiguous branch"), "{output}");
+    assert!(output.contains("operation cancelled"), "{output}");
+}
+
+// Rebase shares the same topic inference as update, so an ambiguous prefix
+// must be rejected before any base branch or strategy is selected.
+#[test]
+fn rebase_shorthand_stops_on_ambiguous_topic_prefix() {
+    let directory = repository();
+    initialize(directory.path());
+    git(
+        directory.path(),
+        &["config", "gitflow.branch.feature.prefix", "feat/"],
+    );
+    git(
+        directory.path(),
+        &["config", "gitflow.branch.hotfix.prefix", "feat/"],
+    );
+    git(directory.path(), &["checkout", "-b", "feat/ambiguous"]);
+
+    let updated = git_flow_with_input(directory.path(), &["rebase"], "n\n");
+    let output = output_text(&updated);
+
+    assert!(!updated.status.success());
+    assert!(output.contains("Ambiguous branch"), "{output}");
+    assert!(output.contains("operation cancelled"), "{output}");
 }
 
 // Updating a base branch uses its configured parent and leaves the user on the

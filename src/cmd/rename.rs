@@ -7,25 +7,44 @@ use crate::{
 };
 
 pub(super) fn command(branch_type: &str) -> Command {
-    Command::new("rename")
-        .about(format!("Rename a {branch_type} branch"))
-        .arg(
+    build_command(format!("Rename a {branch_type} branch"), true)
+}
+
+pub(super) fn shorthand_command() -> Command {
+    build_command("Rename the current topic branch".to_owned(), false)
+}
+
+fn build_command(about: String, include_old_name: bool) -> Command {
+    let command = Command::new("rename").about(about);
+    let command = if include_old_name {
+        command.arg(
             Arg::new("old-name")
                 .index(1)
                 .required(true)
                 .value_name("OLD_NAME")
                 .help("Current branch name"),
         )
-        .arg(
-            Arg::new("new-name")
-                .index(2)
-                .required(true)
-                .value_name("NEW_NAME")
-                .help("Replacement branch name"),
-        )
+    } else {
+        command
+    };
+    command.arg(
+        Arg::new("new-name")
+            .index(if include_old_name { 2 } else { 1 })
+            .required(true)
+            .value_name("NEW_NAME")
+            .help("Replacement branch name"),
+    )
 }
 
 pub(super) fn run(branch_type: &str, matches: &ArgMatches) -> Result<(), FlowError> {
+    run_with_branch_type(Some(branch_type), matches)
+}
+
+pub(super) fn run_shorthand(matches: &ArgMatches) -> Result<(), FlowError> {
+    run_with_branch_type(None, matches)
+}
+
+fn run_with_branch_type(branch_type: Option<&str>, matches: &ArgMatches) -> Result<(), FlowError> {
     let directory = std::env::current_dir()
         .map_err(|error| FlowError::git("determine current directory", error.to_string()))?;
     let repo = Repo::open(&directory).map_err(|error| FlowError::git("open repository", error))?;
@@ -37,14 +56,36 @@ pub(super) fn run(branch_type: &str, matches: &ArgMatches) -> Result<(), FlowErr
 
     let config = config::load_config(&directory)
         .map_err(|error| FlowError::git("load configuration", error))?;
+    let is_shorthand = branch_type.is_none();
+    let branch_type = match branch_type {
+        Some(branch_type) => branch_type.to_owned(),
+        None => super::topic::detect_current_branch_type(&repo, &config)?,
+    };
     let branch_config = config
         .branches
-        .get(branch_type)
+        .get(&branch_type)
         .filter(|branch| branch.branch_type == "topic")
         .ok_or_else(|| FlowError::InvalidInput(format!("invalid branch type '{branch_type}'")))?;
-    let old_name = matches
-        .get_one::<String>("old-name")
-        .expect("required by the command");
+    let current_branch = if is_shorthand {
+        Some(
+            repo.current_branch()
+                .map_err(|error| FlowError::git("get current branch", error))?
+                .filter(|branch| !branch.is_empty() && branch != "HEAD")
+                .ok_or_else(|| FlowError::InvalidInput("no current branch".to_owned()))?,
+        )
+    } else {
+        None
+    };
+    let old_name = match current_branch.as_deref() {
+        Some(branch) => branch.strip_prefix(&branch_config.prefix).ok_or_else(|| {
+            FlowError::InvalidInput(format!(
+                "current branch '{branch}' is not a {branch_type} branch"
+            ))
+        })?,
+        None => matches
+            .get_one::<String>("old-name")
+            .expect("required by the typed command"),
+    };
     let new_name = matches
         .get_one::<String>("new-name")
         .expect("required by the command");

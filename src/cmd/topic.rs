@@ -51,6 +51,18 @@ pub(super) fn detect_current_branch_type(
         .map_err(|error| FlowError::git("get current branch", error))?
         .filter(|branch| !branch.is_empty() && branch != "HEAD")
         .ok_or_else(|| FlowError::InvalidInput("no current branch".to_owned()))?;
+    match current_branch_type(&current, config)? {
+        Some(branch_type) => Ok(branch_type),
+        None => Err(FlowError::InvalidInput(format!(
+            "current branch '{current}' is not a valid topic branch (use explicit command, e.g., git flow feature finish)"
+        ))),
+    }
+}
+
+pub(super) fn current_branch_type(
+    current: &str,
+    config: &Config,
+) -> Result<Option<String>, FlowError> {
     let matches = config
         .branches
         .iter()
@@ -59,10 +71,8 @@ pub(super) fn detect_current_branch_type(
         .collect::<Vec<_>>();
 
     match matches.as_slice() {
-        [branch_type] => Ok(branch_type.clone()),
-        [] => Err(FlowError::InvalidInput(format!(
-            "current branch '{current}' is not a valid topic branch (use explicit command, e.g., git flow feature finish)"
-        ))),
+        [branch_type] => Ok(Some(branch_type.clone())),
+        [] => Ok(None),
         _ => {
             println!(
                 "Ambiguous branch '{current}' matches multiple types: {}",
@@ -91,6 +101,18 @@ pub(super) fn detect_type_from_branch_name(
     full_name: &str,
     config: &Config,
 ) -> Result<String, FlowError> {
+    match type_for_branch_name(full_name, config)? {
+        Some(branch_type) => Ok(branch_type),
+        None => Err(FlowError::InvalidInput(format!(
+            "branch '{full_name}' is not a valid topic branch"
+        ))),
+    }
+}
+
+pub(super) fn type_for_branch_name(
+    full_name: &str,
+    config: &Config,
+) -> Result<Option<String>, FlowError> {
     let matches = config
         .branches
         .iter()
@@ -100,10 +122,8 @@ pub(super) fn detect_type_from_branch_name(
         .map(|(branch_type, _)| branch_type.clone())
         .collect::<Vec<_>>();
     match matches.as_slice() {
-        [branch_type] => Ok(branch_type.clone()),
-        [] => Err(FlowError::InvalidInput(format!(
-            "branch '{full_name}' is not a valid topic branch"
-        ))),
+        [branch_type] => Ok(Some(branch_type.clone())),
+        [] => Ok(None),
         _ => Err(FlowError::InvalidInput(format!(
             "ambiguous branch '{full_name}' matches multiple topic types"
         ))),

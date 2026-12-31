@@ -79,6 +79,32 @@ fn renames_the_current_branch_and_moves_its_base_state() {
     );
 }
 
+// The top-level alias derives the source name and type from the checked-out
+// branch, while retaining nested path components in the destination.
+#[test]
+fn shorthand_renames_the_current_topic_branch() {
+    let directory = repository();
+    initialize(directory.path());
+    start_feature(directory.path(), "with/slashes-and-dashes");
+
+    let rename = git_flow(directory.path(), &["rename", "new/with-slashes"]);
+    let output = String::from_utf8_lossy(&rename.stdout);
+
+    assert!(
+        rename.status.success(),
+        "shorthand rename failed: {}",
+        String::from_utf8_lossy(&rename.stderr)
+    );
+    assert!(output.contains(
+        "Renamed branch 'feature/with/slashes-and-dashes' to 'feature/new/with-slashes'"
+    ));
+    assert!(!branch_exists(
+        directory.path(),
+        "feature/with/slashes-and-dashes"
+    ));
+    assert!(branch_exists(directory.path(), "feature/new/with-slashes"));
+}
+
 // A missing source branch is reported before any per-branch state can be
 // written under the requested destination name.
 #[test]
