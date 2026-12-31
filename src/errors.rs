@@ -118,6 +118,7 @@ impl fmt::Display for SyncPreflightError {
 #[derive(Debug)]
 pub enum FlowError {
     InvalidInput(String),
+    InvalidCommandArgument(String),
     AlreadyInitialized,
     NotInitialized,
     BranchExists(String),
@@ -126,15 +127,66 @@ pub enum FlowError {
     NoParentBranch(String),
     SelfParent(String),
     NoUpstreamStrategy(String),
-    NotFastForwardable { parent: String, topic: String },
+    NotFastForwardable {
+        parent: String,
+        topic: String,
+    },
     TagEnabledNoName,
     LocalBranchNotFound(String),
-    RemoteBranchExists { remote: String, branch: String },
-    RemoteBranchNotFound { remote: String, branch: String },
-    RemoteNotConfigured { remote: String, operation: String },
+    RemoteBranchExists {
+        remote: String,
+        branch: String,
+    },
+    RemoteBranchNotFound {
+        remote: String,
+        branch: String,
+    },
+    RemoteNotConfigured {
+        remote: String,
+        operation: String,
+    },
     CircularDependency(String),
-    BranchHasDependents { branch: String, dependent: String },
+    BranchHasDependents {
+        branch: String,
+        dependent: String,
+    },
     SharedConfigDrift,
+    WorktreePathOccupied(String),
+    WorktreeRemovalRefused {
+        path: String,
+        reason: String,
+    },
+    WorktreeExists {
+        branch: String,
+        path: String,
+    },
+    BranchCheckedOutElsewhere {
+        branch: String,
+        path: String,
+    },
+    WorktreeNotFound(String),
+    MainWorktree {
+        operation: String,
+        path: String,
+    },
+    WorktreeDirty {
+        branch: String,
+        path: String,
+        force_flag: String,
+    },
+    WorktreeOperationInProgress {
+        branch: String,
+        path: String,
+        operation: String,
+    },
+    RebaseWorktree {
+        branch: String,
+        path: String,
+    },
+    ChildBranchWorktree {
+        branch: String,
+        path: String,
+    },
     SyncPreflight(Box<SyncPreflightError>),
     UnresolvedConflicts,
     NoMergeInProgress,
@@ -143,13 +195,17 @@ pub enum FlowError {
     NotRepository,
     RepositoryCreationDeclined,
     External(String),
-    Git { operation: String, detail: String },
+    Git {
+        operation: String,
+        detail: String,
+    },
 }
 
 impl FlowError {
     pub fn exit_code(&self) -> u8 {
         match self {
             Self::InvalidInput(_) => 2,
+            Self::InvalidCommandArgument(_) => 1,
             Self::BranchExists(_) => 4,
             Self::RemoteBranchExists { .. } => 4,
             Self::BranchNotFound(_) => 5,
@@ -166,6 +222,16 @@ impl FlowError {
             Self::CircularDependency(_) => 6,
             Self::BranchHasDependents { .. } => 6,
             Self::SharedConfigDrift => 6,
+            Self::WorktreePathOccupied(_) => 6,
+            Self::WorktreeRemovalRefused { .. } => 6,
+            Self::WorktreeExists { .. } => 4,
+            Self::BranchCheckedOutElsewhere { .. }
+            | Self::MainWorktree { .. }
+            | Self::WorktreeDirty { .. }
+            | Self::WorktreeOperationInProgress { .. }
+            | Self::RebaseWorktree { .. }
+            | Self::ChildBranchWorktree { .. } => 6,
+            Self::WorktreeNotFound(_) => 5,
             Self::SyncPreflight(error) => error.exit_code(),
             Self::UnresolvedConflicts | Self::NoMergeInProgress | Self::UpdateInProgress(_) => 3,
             Self::AlreadyInitialized | Self::MissingUserIdentity => 6,
@@ -186,6 +252,7 @@ impl fmt::Display for FlowError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::InvalidInput(message) => formatter.write_str(message),
+            Self::InvalidCommandArgument(message) => formatter.write_str(message),
             Self::AlreadyInitialized => formatter.write_str(
                 "git-flow is already initialized in this repository. Use --force to reconfigure",
             ),
@@ -238,6 +305,54 @@ impl fmt::Display for FlowError {
                 "cannot delete branch '{branch}': branch '{dependent}' depends on it"
             ),
             Self::SharedConfigDrift => formatter.write_str("shared configuration has drifted"),
+            Self::WorktreePathOccupied(path) => {
+                write!(
+                    formatter,
+                    "path {path} already exists and is not empty; move it aside or choose another location"
+                )
+            }
+            Self::WorktreeRemovalRefused { path, reason } => {
+                write!(formatter, "refusing to remove {path} because {reason}")
+            }
+            Self::WorktreeExists { branch, path } => write!(
+                formatter,
+                "a worktree for branch '{branch}' already exists at {path}"
+            ),
+            Self::BranchCheckedOutElsewhere { branch, path } => write!(
+                formatter,
+                "branch '{branch}' is already checked out at {path}; a branch cannot be checked out in two worktrees"
+            ),
+            Self::WorktreeNotFound(branch) => {
+                write!(formatter, "there is no worktree for branch '{branch}'")
+            }
+            Self::MainWorktree { operation, path } => write!(
+                formatter,
+                "refusing to {operation} the main worktree at {path}: git-flow never removes or detaches the main worktree"
+            ),
+            Self::WorktreeDirty {
+                branch,
+                path,
+                force_flag,
+            } => write!(
+                formatter,
+                "worktree for branch '{branch}' at {path} has uncommitted or untracked changes; commit them or pass {force_flag} to discard them"
+            ),
+            Self::WorktreeOperationInProgress {
+                branch,
+                path,
+                operation,
+            } => write!(
+                formatter,
+                "worktree for branch '{branch}' at {path} has a {operation} in progress; resolve or abort it there before finishing or deleting the branch"
+            ),
+            Self::RebaseWorktree { branch, path } => write!(
+                formatter,
+                "cannot finish '{branch}' with the rebase strategy: it has its own worktree at {path}; use --merge or --squash instead, or remove that worktree first ('git flow worktree remove {branch}')"
+            ),
+            Self::ChildBranchWorktree { branch, path } => write!(
+                formatter,
+                "cannot finish: child base branch '{branch}' has its own worktree at {path}, which this finish cannot check out; remove or detach that worktree first ('git flow worktree remove {branch}')"
+            ),
             Self::SyncPreflight(error) => write!(formatter, "{error}"),
             Self::UnresolvedConflicts => {
                 formatter.write_str("there are still unresolved conflicts. Resolve them and try again")

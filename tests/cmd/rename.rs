@@ -177,3 +177,174 @@ fn requires_git_flow_initialization() {
     assert!(!branch_exists(directory.path(), "feature/old-name"));
     assert!(!branch_exists(directory.path(), "feature/new-name"));
 }
+
+// A managed worktree's raw provenance marker follows the renamed ref, allowing
+// worktree listing and cleanup to retain the original ownership distinction.
+#[test]
+fn migrates_worktree_provenance_when_renaming_a_branch() {
+    let directory = repository();
+    initialize(directory.path());
+    let worktree_root = tempfile::tempdir().expect("create worktree root");
+    let template = format!("{}/{{{{ branch }}}}", worktree_root.path().display());
+    git(
+        directory.path(),
+        &["config", "gitflow.worktreePath", &template],
+    );
+    let started = git_flow(
+        directory.path(),
+        &[
+            "feature",
+            "start",
+            "old",
+            "--worktree",
+            "--no-fetch",
+            "--quiet",
+        ],
+    );
+    assert!(
+        started.status.success(),
+        "start failed: {}",
+        String::from_utf8_lossy(&started.stderr)
+    );
+    let destination = worktree_root.path().join("feature/old");
+
+    let renamed = git_flow(directory.path(), &["feature", "rename", "old", "new"]);
+    assert!(
+        renamed.status.success(),
+        "rename failed: {}",
+        String::from_utf8_lossy(&renamed.stderr)
+    );
+    assert_eq!(
+        config_value(directory.path(), "gitflow.worktree.feature/new.managed").as_deref(),
+        Some("true")
+    );
+    assert_eq!(
+        config_value(directory.path(), "gitflow.worktree.feature/old.managed"),
+        None
+    );
+    let listing = git_flow(directory.path(), &["feature", "list", "--worktrees"]);
+    assert!(listing.status.success());
+    let output = String::from_utf8_lossy(&listing.stdout);
+    assert!(output.contains("new"));
+    assert!(output.contains("feature/old"));
+    assert!(!output.contains("(unmanaged)"));
+
+    let removed = git_flow(directory.path(), &["worktree", "remove", "feature/new"]);
+    assert!(
+        removed.status.success(),
+        "remove failed: {}",
+        String::from_utf8_lossy(&removed.stderr)
+    );
+    assert!(!destination.exists());
+    assert_eq!(
+        config_value(directory.path(), "gitflow.worktree.feature/new.managed"),
+        None
+    );
+}
+
+// Provenance migration must preserve an explicit false value rather than
+// turning a hand-adjusted marker into a claim of managed ownership.
+#[test]
+fn preserves_a_false_worktree_marker_when_renaming() {
+    let directory = repository();
+    initialize(directory.path());
+    let worktree_root = tempfile::tempdir().expect("create worktree root");
+    let template = format!("{}/{{{{ branch }}}}", worktree_root.path().display());
+    git(
+        directory.path(),
+        &["config", "gitflow.worktreePath", &template],
+    );
+    let started = git_flow(
+        directory.path(),
+        &[
+            "feature",
+            "start",
+            "old",
+            "--worktree",
+            "--no-fetch",
+            "--quiet",
+        ],
+    );
+    assert!(started.status.success());
+    git(
+        directory.path(),
+        &[
+            "config",
+            "--local",
+            "gitflow.worktree.feature/old.managed",
+            "false",
+        ],
+    );
+
+    let renamed = git_flow(directory.path(), &["feature", "rename", "old", "new"]);
+    assert!(renamed.status.success());
+    assert_eq!(
+        config_value(directory.path(), "gitflow.worktree.feature/new.managed").as_deref(),
+        Some("false")
+    );
+    let listing = git_flow(directory.path(), &["worktree", "list"]);
+    assert!(listing.status.success());
+    assert!(String::from_utf8_lossy(&listing.stdout).contains("(unmanaged)"));
+}
+
+// Renaming from a linked checkout keeps it attached to the new branch and
+// migrates the exact branch spelling in both base and provenance config keys.
+#[test]
+fn rename_from_inside_a_worktree_preserves_dotted_mixed_case_keys() {
+    let directory = repository();
+    initialize(directory.path());
+    let worktree_root = tempfile::tempdir().expect("create worktree root");
+    let template = format!("{}/{{{{ branch }}}}", worktree_root.path().display());
+    git(
+        directory.path(),
+        &["config", "gitflow.worktreePath", &template],
+    );
+    let started = git_flow(
+        directory.path(),
+        &[
+            "feature",
+            "start",
+            "A.b/Cd",
+            "--worktree",
+            "--no-fetch",
+            "--quiet",
+        ],
+    );
+    assert!(
+        started.status.success(),
+        "start failed: {}",
+        String::from_utf8_lossy(&started.stderr)
+    );
+    let linked_path = worktree_root.path().join("feature/A.b/Cd");
+
+    let renamed = std::process::Command::new(env!("CARGO_BIN_EXE_git-flow"))
+        .args(["feature", "rename", "A.b/Cd", "E.f/Gh"])
+        .current_dir(&linked_path)
+        .output()
+        .expect("rename from the topic worktree");
+    assert!(
+        renamed.status.success(),
+        "rename failed: {}",
+        String::from_utf8_lossy(&renamed.stderr)
+    );
+    assert_eq!(
+        String::from_utf8_lossy(&git(&linked_path, &["branch", "--show-current"]).stdout).trim(),
+        "feature/E.f/Gh"
+    );
+    assert_eq!(
+        config_value(directory.path(), &base_key("feature/E.f/Gh")).as_deref(),
+        Some("develop")
+    );
+    assert_eq!(
+        config_value(directory.path(), "gitflow.worktree.feature/E.f/Gh.managed").as_deref(),
+        Some("true")
+    );
+    assert_eq!(
+        config_value(directory.path(), &base_key("feature/A.b/Cd")),
+        None
+    );
+    assert_eq!(
+        config_value(directory.path(), "gitflow.worktree.feature/A.b/Cd.managed"),
+        None
+    );
+}

@@ -1,11 +1,11 @@
-use clap::{Arg, ArgAction, ArgMatches, Command};
-
 use crate::{
     config::{self, Config},
     errors::FlowError,
     git::{self, ConfigScope, Repo},
     hooks::{self, HookAction, HookContext},
+    navigate, worktree,
 };
+use clap::{Arg, ArgAction, ArgMatches, Command};
 
 pub(super) fn command(branch_type: &str) -> Command {
     Command::new("start")
@@ -51,6 +51,47 @@ pub(super) fn command(branch_type: &str) -> Command {
                 .long("no-note")
                 .action(ArgAction::SetTrue)
                 .help("Do not create a note anchor, overriding configured defaults"),
+        )
+        .arg(
+            Arg::new("worktree")
+                .short('w')
+                .long("worktree")
+                .action(ArgAction::Append)
+                .num_args(0..=1)
+                .require_equals(true)
+                .default_missing_value("true")
+                .value_parser(clap::value_parser!(bool))
+                .help("Create a worktree for the new branch"),
+        )
+        .arg(
+            Arg::new("no-worktree")
+                .long("no-worktree")
+                .action(ArgAction::Append)
+                .num_args(0..=1)
+                .require_equals(true)
+                .default_missing_value("true")
+                .value_parser(clap::value_parser!(bool))
+                .help("Do not create a worktree, even if the branch type defaults to one"),
+        )
+        .arg(
+            Arg::new("worktree-path")
+                .long("worktree-path")
+                .action(ArgAction::Append)
+                .value_name("PATH")
+                .help("Create the worktree at this path (implies --worktree)"),
+        )
+        .arg(
+            Arg::new("no-cd")
+                .long("no-cd")
+                .action(ArgAction::SetTrue)
+                .help("Do not write a navigation destination for the calling shell"),
+        )
+        .arg(
+            Arg::new("quiet")
+                .short('q')
+                .long("quiet")
+                .action(ArgAction::SetTrue)
+                .help("Do not print the shell-init tip"),
         )
 }
 
@@ -106,6 +147,34 @@ pub(super) fn run(branch_type: &str, matches: &ArgMatches) -> Result<(), FlowErr
     };
 
     let full_branch_name = format!("{}{name}", branch_config.prefix);
+    let (create_worktree, worktree_path) = resolve_worktree_intent(matches, branch_config.worktree);
+    if create_worktree {
+        if !repo
+            .has_commits()
+            .map_err(|error| FlowError::git("check for commits", error))?
+        {
+            return Err(FlowError::InvalidInput(
+                "cannot create a worktree in a repository with no commits; commit first, then start the branch"
+                    .to_owned(),
+            ));
+        }
+        let target = worktree::resolve_target(
+            &directory,
+            &config,
+            &repo,
+            &full_branch_name,
+            &worktree_path,
+        )
+        .map_err(|error| FlowError::git("compute worktree path", error))?;
+        if worktree::target_is_occupied(&target)
+            .map_err(|error| FlowError::git("inspect target path", error))?
+        {
+            return Err(FlowError::WorktreePathOccupied(
+                target.display().to_string(),
+            ));
+        }
+    }
+
     let configured_start_point = if branch_config.start_point.is_empty() {
         &branch_config.parent
     } else {
@@ -154,20 +223,95 @@ pub(super) fn run(branch_type: &str, matches: &ArgMatches) -> Result<(), FlowErr
             return Err(FlowError::BranchNotFound(start_point.to_owned()));
         }
 
-        repo.create_branch(&full_branch_name, start_point)
-            .map_err(|error| FlowError::git("create branch", error))?;
+        if create_worktree {
+            repo.create_branch_without_checkout(&full_branch_name, start_point)
+                .map_err(|error| FlowError::git("create branch", error))?;
+        } else {
+            repo.create_branch(&full_branch_name, start_point)
+                .map_err(|error| FlowError::git("create branch", error))?;
+        }
         let key = git::base_branch_key(&full_branch_name);
         if let Err(error) = git::write_config(&directory, &key, start_point, &ConfigScope::Default)
         {
             eprintln!("Warning: Failed to store base branch: {error}");
         }
         println!("Created branch '{full_branch_name}' from '{start_point}'");
-        if create_note {
+        if create_worktree {
+            let target = worktree::create_at(
+                &directory,
+                &config,
+                &repo,
+                &full_branch_name,
+                &worktree_path,
+                false,
+            )?;
+            if create_note {
+                let worktree_repo = Repo::open(&target)
+                    .map_err(|error| FlowError::git("open new worktree", error))?;
+                worktree_repo
+                    .create_note_anchor(&full_branch_name, note_template.as_deref())
+                    .map_err(|error| FlowError::git("create note anchor", error))?;
+            }
+            println!(
+                "Created worktree for branch '{full_branch_name}' at {}",
+                target.display()
+            );
+            println!("To switch to it: cd {}", target.display());
+            navigate::shell_init_tip(matches.get_flag("quiet"));
+            if !matches.get_flag("no-cd")
+                && let Err(error) = navigate::write_destination(&target)
+            {
+                eprintln!("Warning: {error}");
+            }
+        } else if create_note {
             repo.create_note_anchor(&full_branch_name, note_template.as_deref())
                 .map_err(|error| FlowError::git("create note anchor", error))?;
         }
         Ok(())
     })
+}
+
+fn resolve_worktree_intent(matches: &ArgMatches, default: bool) -> (bool, String) {
+    let mut intent = default;
+    let mut last_index = 0;
+
+    if let (Some(indices), Some(values)) = (
+        matches.indices_of("worktree"),
+        matches.get_many::<bool>("worktree"),
+    ) {
+        for (index, value) in indices.zip(values) {
+            if index >= last_index {
+                last_index = index;
+                intent = *value;
+            }
+        }
+    }
+    if let (Some(indices), Some(values)) = (
+        matches.indices_of("no-worktree"),
+        matches.get_many::<bool>("no-worktree"),
+    ) {
+        for (index, value) in indices.zip(values) {
+            if index >= last_index {
+                last_index = index;
+                intent = !*value;
+            }
+        }
+    }
+
+    let path = matches
+        .get_many::<String>("worktree-path")
+        .and_then(|mut values| values.next_back())
+        .cloned()
+        .unwrap_or_default();
+    if !path.trim().is_empty()
+        && matches
+            .indices_of("worktree-path")
+            .and_then(|mut indices| indices.next_back())
+            .is_some_and(|index| index >= last_index)
+    {
+        intent = true;
+    }
+    (intent, path)
 }
 
 fn note_template(repo: &Repo) -> Result<Option<std::path::PathBuf>, FlowError> {

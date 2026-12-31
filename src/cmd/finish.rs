@@ -14,6 +14,7 @@ use crate::{
 };
 
 use self::options::FinishOptions;
+use super::worktree_cleanup::{self, WorktreeCleanupOptions};
 
 pub(super) fn command(branch_type: &str) -> Command {
     cli::command(branch_type)
@@ -34,7 +35,8 @@ pub(super) fn run_shorthand(matches: &ArgMatches) -> Result<(), FlowError> {
 fn run_with_branch_type(branch_type: Option<&str>, matches: &ArgMatches) -> Result<(), FlowError> {
     let directory = std::env::current_dir()
         .map_err(|error| FlowError::git("determine current directory", error.to_string()))?;
-    let repo = Repo::open(&directory).map_err(|error| FlowError::git("open repository", error))?;
+    let mut repo =
+        Repo::open(&directory).map_err(|error| FlowError::git("open repository", error))?;
     if !config::is_initialized(&directory)
         .map_err(|error| FlowError::git("check if git-flow is initialized", error))?
     {
@@ -53,7 +55,16 @@ fn run_with_branch_type(branch_type: Option<&str>, matches: &ArgMatches) -> Resu
         .filter(|branch| branch.branch_type == "topic")
         .ok_or_else(|| FlowError::InvalidInput(format!("invalid topic type '{branch_type}'")))?;
 
-    if let Some(state) = load_operation_state(&repo)? {
+    let mut operation_state = load_operation_state(&repo)?;
+    if operation_state.is_none()
+        && (matches.get_flag("continue") || matches.get_flag("abort"))
+        && let Ok((full_branch, _)) = resolve_branch_name(&repo, branch_config, matches)
+        && let Some((state_repo, state)) = find_finish_state_across_worktrees(&repo, &full_branch)?
+    {
+        repo = state_repo;
+        operation_state = Some(state);
+    }
+    if let Some(state) = operation_state {
         if state.action == "finish"
             && (can_resume_without_git_operation(&state) || repo.has_git_operation_in_progress())
         {
@@ -76,6 +87,18 @@ fn run_with_branch_type(branch_type: Option<&str>, matches: &ArgMatches) -> Resu
                 state.keep_remote = options.keep_remote;
                 state.push_branches = options.push_branches;
                 state.push_tag = options.push_tag;
+                state.keep_worktree |= matches.get_flag("keep-worktree");
+                state.force_worktree |= matches.get_flag("force-worktree");
+                if !state.keep_local {
+                    worktree_cleanup::preflight(
+                        &repo,
+                        &state.full_branch_name,
+                        WorktreeCleanupOptions {
+                            keep: state.keep_worktree,
+                            force: state.force_worktree,
+                        },
+                    )?;
+                }
                 if state.current_step == "create_tag" {
                     state.should_tag = options.should_tag;
                     state.tag_name = options.tag_name;
@@ -94,7 +117,7 @@ fn run_with_branch_type(branch_type: Option<&str>, matches: &ArgMatches) -> Resu
                     state,
                     "delete_branch",
                 )?;
-                return complete_finish(&repo, &directory, &config, &state);
+                return complete_finish(&repo, &config, &state);
             }
             return Err(FlowError::git(
                 "run finish",
@@ -201,6 +224,25 @@ fn run_with_branch_type(branch_type: Option<&str>, matches: &ArgMatches) -> Resu
             topic: full_name,
         });
     }
+    if options.strategy == "rebase"
+        && !options.require_fast_forward
+        && let Some(entry) = repo
+            .worktree_for_branch(&full_name)
+            .map_err(|error| FlowError::git("look up worktree for branch", error))?
+            .filter(|entry| !entry.main)
+    {
+        return Err(FlowError::RebaseWorktree {
+            branch: full_name,
+            path: entry.path.display().to_string(),
+        });
+    }
+    let worktree_options = WorktreeCleanupOptions {
+        keep: matches.get_flag("keep-worktree"),
+        force: matches.get_flag("force-worktree"),
+    };
+    if !options.keep_local {
+        worktree_cleanup::preflight(&repo, &full_name, worktree_options)?;
+    }
     let (child_branches, child_strategies) = auto_update_children(&config, &branch_config.parent);
     for child in &child_branches {
         println!("Found child base branch '{child}' with auto-update enabled");
@@ -235,14 +277,69 @@ fn run_with_branch_type(branch_type: Option<&str>, matches: &ArgMatches) -> Resu
         signing_key: options.signing_key,
         keep_local: options.keep_local,
         keep_remote: options.keep_remote,
+        keep_worktree: worktree_options.keep,
+        force_worktree: worktree_options.force,
         push_branches: options.push_branches,
         push_tag: options.push_tag,
         ..MergeState::default()
     };
     hooks::run_pre(&repo, &state, &config.remote, branch_config.tag)?;
-    merge_state::save(&repo, &state).map_err(|error| FlowError::git("save merge state", error))?;
-    let state = super::merge_workflow::execute(&repo, &config, state, "delete_branch")?;
-    complete_finish(&repo, &directory, &config, &state)
+    if !state.keep_local {
+        worktree_cleanup::preflight(
+            &repo,
+            &state.full_branch_name,
+            WorktreeCleanupOptions {
+                keep: state.keep_worktree,
+                force: state.force_worktree,
+            },
+        )?;
+    }
+    for child in &state.child_branches {
+        if let Some(entry) = repo
+            .worktree_for_branch(child)
+            .map_err(|error| FlowError::git("look up child worktree", error))?
+            .filter(|entry| !entry.main)
+        {
+            return Err(FlowError::ChildBranchWorktree {
+                branch: child.clone(),
+                path: entry.path.display().to_string(),
+            });
+        }
+    }
+    let (operation_repo, redirected) = worktree_cleanup::redirect_preferring_parent_worktree(
+        &repo,
+        &state.full_branch_name,
+        &state.parent_branch,
+    )?;
+    let redirected_state = if redirected {
+        merge_state::load(&operation_repo)
+            .map_err(|error| FlowError::git("inspect operation worktree state", error))?
+    } else {
+        None
+    };
+    if redirected && (redirected_state.is_some() || operation_repo.has_git_operation_in_progress())
+    {
+        let operation = redirected_state.map_or_else(
+            || "another Git operation is in progress".to_owned(),
+            |state| {
+                format!(
+                    "{} for branch '{}' is in progress",
+                    state.action, state.full_branch_name
+                )
+            },
+        );
+        return Err(FlowError::git(
+            "run finish",
+            format!(
+                "cannot redirect finish into busy worktree {}: {operation}",
+                operation_repo.work_tree().display(),
+            ),
+        ));
+    }
+    merge_state::save(&operation_repo, &state)
+        .map_err(|error| FlowError::git("save merge state", error))?;
+    let state = super::merge_workflow::execute(&operation_repo, &config, state, "delete_branch")?;
+    complete_finish(&operation_repo, &config, &state)
 }
 
 fn load_operation_state(repo: &Repo) -> Result<Option<MergeState>, FlowError> {
@@ -323,12 +420,7 @@ fn auto_update_children(
     (children, strategies)
 }
 
-fn complete_finish(
-    repo: &Repo,
-    directory: &std::path::Path,
-    config: &Config,
-    state: &MergeState,
-) -> Result<(), FlowError> {
+fn complete_finish(repo: &Repo, config: &Config, state: &MergeState) -> Result<(), FlowError> {
     merge_state::clear(repo).map_err(|error| FlowError::git("clear merge state", error))?;
 
     if !state.keep_remote
@@ -368,12 +460,23 @@ fn complete_finish(
     }
 
     if !state.keep_local {
-        repo.delete_branch(&state.full_branch_name, true)
+        let preferred = worktree_cleanup::parent_worktree_path(repo, landing_branch)?;
+        let operation_repo = worktree_cleanup::free(
+            repo,
+            &state.full_branch_name,
+            WorktreeCleanupOptions {
+                keep: state.keep_worktree,
+                force: state.force_worktree,
+            },
+            preferred.as_deref(),
+        )?;
+        operation_repo
+            .delete_branch(&state.full_branch_name, true)
             .map_err(|error| {
                 FlowError::git(format!("delete branch '{}'", state.full_branch_name), error)
             })?;
         let key = git::base_branch_key(&state.full_branch_name);
-        if let Err(error) = git::unset_config_if_present(directory, &key) {
+        if let Err(error) = git::unset_config_if_present(operation_repo.work_tree(), &key) {
             eprintln!("Warning: Failed to clean up base config: {error}");
         }
     }
@@ -388,4 +491,30 @@ fn complete_finish(
     println!("You are now on branch '{landing_branch}'");
     hooks::run_post(repo, state, &config.remote);
     Ok(())
+}
+
+fn find_finish_state_across_worktrees(
+    repo: &Repo,
+    branch: &str,
+) -> Result<Option<(Repo, MergeState)>, FlowError> {
+    for entry in repo
+        .list_worktrees()
+        .map_err(|error| FlowError::git("list worktrees", error))?
+    {
+        if git::same_path(&entry.path, repo.work_tree()) {
+            continue;
+        }
+        let Ok(candidate) = Repo::open(&entry.path) else {
+            continue;
+        };
+        let state = merge_state::load(&candidate)
+            .map_err(|error| FlowError::git("load merge state", error))?;
+        if let Some(state) = state
+            && state.action == "finish"
+            && state.full_branch_name == branch
+        {
+            return Ok(Some((candidate, state)));
+        }
+    }
+    Ok(None)
 }

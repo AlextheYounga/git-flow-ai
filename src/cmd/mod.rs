@@ -10,12 +10,15 @@ mod merge_workflow;
 mod overview;
 mod publish;
 mod rename;
+mod shell_init;
 mod start;
 mod sync_preflight;
 mod topic;
 mod track;
 mod update;
 mod version;
+mod worktree;
+mod worktree_cleanup;
 
 use std::process::ExitCode;
 
@@ -34,6 +37,7 @@ pub fn execute() -> ExitCode {
         Some(("overview", _)) => overview::run(),
         Some(("publish", arguments)) => publish::run_shorthand(arguments),
         Some(("rename", arguments)) => rename::run_shorthand(arguments),
+        Some(("shell-init", arguments)) => shell_init::run(arguments),
         Some(("finish", arguments)) => finish::run_shorthand(arguments),
         Some(("update", arguments)) => update::run(None, arguments, false),
         Some(("rebase", arguments)) => update::run(None, arguments, true),
@@ -41,6 +45,7 @@ pub fn execute() -> ExitCode {
             version::run();
             Ok(())
         }
+        Some(("worktree", arguments)) => worktree::run(arguments),
         None => {
             let _ = root.print_help();
             println!();
@@ -83,9 +88,11 @@ fn root_command() -> Command {
         .subcommand(overview::command())
         .subcommand(publish::shorthand_command())
         .subcommand(rename::shorthand_command())
+        .subcommand(shell_init::command())
         .subcommand(update::command())
         .subcommand(update::rebase_command())
         .subcommand(version::command());
+    root = root.subcommand(worktree::command());
     for branch_command in topic::commands() {
         root = root.subcommand(branch_command);
     }

@@ -7,6 +7,8 @@ use crate::{
     hooks::{self, HookAction, HookContext},
 };
 
+use super::worktree_cleanup::{self, WorktreeCleanupOptions};
+
 pub(super) fn command(branch_type: &str) -> Command {
     build_command(format!("Delete a {branch_type} branch"), true)
 }
@@ -68,6 +70,19 @@ fn build_command(about: String, require_name: bool) -> Command {
                 .long("no-fetch")
                 .action(ArgAction::SetTrue)
                 .help("Do not fetch before deleting"),
+        )
+        .arg(
+            Arg::new("keep-worktree")
+                .long("keep-worktree")
+                .action(ArgAction::SetTrue)
+                .help("Keep the branch's worktree by detaching it"),
+        )
+        .arg(
+            Arg::new("force-worktree")
+                .short('W')
+                .long("force-worktree")
+                .action(ArgAction::SetTrue)
+                .help("Remove a managed worktree even with uncommitted or untracked changes"),
         )
 }
 
@@ -170,6 +185,15 @@ fn run_with_branch_type(branch_type: Option<&str>, matches: &ArgMatches) -> Resu
         &branch_config.parent,
         &config.remote,
     );
+    let worktree_options = WorktreeCleanupOptions {
+        keep: matches.get_flag("keep-worktree"),
+        force: matches.get_flag("force-worktree"),
+    };
+    let (repo, redirected) = worktree_cleanup::redirect_preferring_parent_worktree(
+        &repo,
+        &full_branch,
+        &branch_config.parent,
+    )?;
     hooks::with_hooks(&repo, HookAction::Delete, hook_context, || {
         if delete_remote
             && !repo
@@ -182,11 +206,13 @@ fn run_with_branch_type(branch_type: Option<&str>, matches: &ArgMatches) -> Resu
             });
         }
 
-        if repo
+        worktree_cleanup::preflight(&repo, &full_branch, worktree_options)?;
+
+        let current_branch = repo
             .current_branch()
-            .map_err(|error| FlowError::git("get current branch", error))?
-            .as_deref()
-            == Some(&full_branch)
+            .map_err(|error| FlowError::git("get current branch", error))?;
+        if current_branch.as_deref() == Some(&full_branch)
+            || (redirected && current_branch.as_deref() != Some(&branch_config.parent))
         {
             if branch_config.parent.is_empty() {
                 return Err(FlowError::git(
@@ -220,12 +246,36 @@ fn run_with_branch_type(branch_type: Option<&str>, matches: &ArgMatches) -> Resu
             },
         )?;
 
+        if !force {
+            let merge_target = match repo
+                .tracking_branch(&full_branch)
+                .map_err(|error| FlowError::git("find branch upstream", error))?
+            {
+                Some(tracking) => tracking,
+                None => repo
+                    .current_branch()
+                    .map_err(|error| FlowError::git("get current branch", error))?
+                    .ok_or_else(|| FlowError::git("get current branch", "no current branch"))?,
+            };
+            if !repo
+                .is_ancestor(&full_branch, &merge_target)
+                .map_err(|error| FlowError::git("check whether branch is merged", error))?
+            {
+                return Err(FlowError::git(
+                    format!("delete branch '{full_branch}'"),
+                    format!(
+                        "the branch is not fully merged into '{merge_target}'; use --force to delete it anyway"
+                    ),
+                ));
+            }
+        }
+
+        let repo = worktree_cleanup::free(&repo, &full_branch, worktree_options, None)?;
         repo.delete_branch(&full_branch, force)
             .map_err(|error| FlowError::git(format!("delete branch '{full_branch}'"), error))?;
         if delete_remote {
-            let remote_ref = format!("refs/remotes/{}/{full_branch}", config.remote);
             if repo
-                .ref_exists(&remote_ref)
+                .remote_branch_exists(&config.remote, &full_branch)
                 .map_err(|error| FlowError::git("check remote branch", error))?
             {
                 repo.delete_remote_branch(&config.remote, &full_branch)
@@ -241,7 +291,7 @@ fn run_with_branch_type(branch_type: Option<&str>, matches: &ArgMatches) -> Resu
         }
 
         let base_key = git::base_branch_key(&full_branch);
-        if let Err(error) = git::unset_config_if_present(&directory, &base_key) {
+        if let Err(error) = git::unset_config_if_present(repo.work_tree(), &base_key) {
             eprintln!("Warning: Failed to clean up base config: {error}");
         }
         Ok(())

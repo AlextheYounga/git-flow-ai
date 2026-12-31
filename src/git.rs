@@ -7,8 +7,10 @@ use std::{
 mod merge;
 mod notes;
 pub(crate) mod sync;
+mod worktree;
 
 pub(crate) use sync::{BranchSyncStatus, FetchBranchError};
+pub(crate) use worktree::{is_within, same_path};
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum ConfigScope {
@@ -358,6 +360,25 @@ impl Repo {
         }
     }
 
+    pub fn tracking_branch(&self, branch: &str) -> Result<Option<String>, String> {
+        let reference = format!("{branch}@{{upstream}}");
+        let output = self.output(["rev-parse", "--abbrev-ref", &reference])?;
+        if output.status.success() {
+            let tracking = String::from_utf8_lossy(&output.stdout).trim().to_owned();
+            return Ok((!tracking.is_empty()).then_some(tracking));
+        }
+
+        let detail = output_detail(&output);
+        if detail.contains("no upstream configured")
+            || detail.contains("does not have any upstream")
+            || detail.contains("no upstream")
+        {
+            Ok(None)
+        } else {
+            Err(detail)
+        }
+    }
+
     pub fn is_ancestor(&self, ancestor: &str, descendant: &str) -> Result<bool, String> {
         let output = self.output(["merge-base", "--is-ancestor", ancestor, descendant])?;
         match output.status.code() {
@@ -544,6 +565,19 @@ impl Repo {
 
     pub fn checkout(&self, branch: &str) -> Result<(), String> {
         let output = self.output(["checkout", branch])?;
+        if output.status.success() {
+            Ok(())
+        } else {
+            Err(output_detail(&output))
+        }
+    }
+
+    pub fn create_branch_without_checkout(
+        &self,
+        name: &str,
+        start_point: &str,
+    ) -> Result<(), String> {
+        let output = self.output(["branch", name, start_point])?;
         if output.status.success() {
             Ok(())
         } else {

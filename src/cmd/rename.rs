@@ -4,6 +4,7 @@ use crate::{
     config,
     errors::FlowError,
     git::{self, Repo},
+    worktree,
 };
 
 pub(super) fn command(branch_type: &str) -> Command {
@@ -118,13 +119,18 @@ fn run_with_branch_type(branch_type: Option<&str>, matches: &ArgMatches) -> Resu
                 error,
             )
         })?;
-    repo.rename_note_anchor(&note_anchor, &new_branch)
-        .map_err(|error| FlowError::git("record renamed branch note anchor", error))?;
+    let old_marker = worktree::marker_key(&old_branch);
+    let new_marker = worktree::marker_key(&new_branch);
+    if let Err(error) = git::move_config_local(&directory, &old_marker, &new_marker) {
+        eprintln!("Warning: Failed to move config {old_marker} to {new_marker}: {error}");
+    }
     let old_key = git::base_branch_key(&old_branch);
     let new_key = git::base_branch_key(&new_branch);
     if let Err(error) = git::move_config_local(&directory, &old_key, &new_key) {
         eprintln!("Warning: Failed to move config {old_key} to {new_key}: {error}");
     }
+    repo.rename_note_anchor(&note_anchor, &new_branch)
+        .map_err(|error| FlowError::git("record renamed branch note anchor", error))?;
     println!("Renamed branch '{old_branch}' to '{new_branch}'");
     Ok(())
 }

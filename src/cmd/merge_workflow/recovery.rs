@@ -127,9 +127,12 @@ pub(in crate::cmd) fn abort(repo: &Repo, state: &MergeState) -> Result<(), FlowE
         Ok(())
     };
     abort_result.map_err(|error| FlowError::git(format!("abort {operation}"), error))?;
-    if repo
-        .branch_exists(&state.full_branch_name)
-        .map_err(|error| FlowError::git("check source branch", error))?
+    let source_has_separate_worktree =
+        crate::cmd::worktree_cleanup::topic_has_separate_worktree(repo, &state.full_branch_name)?;
+    if !source_has_separate_worktree
+        && repo
+            .branch_exists(&state.full_branch_name)
+            .map_err(|error| FlowError::git("check source branch", error))?
     {
         repo.checkout(&state.full_branch_name).map_err(|error| {
             FlowError::git(

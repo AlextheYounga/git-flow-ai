@@ -134,6 +134,19 @@ fn build_command(about: String, include_name: bool) -> Command {
                 .help("Delete the local branch after finishing"),
         )
         .arg(
+            Arg::new("keep-worktree")
+                .long("keep-worktree")
+                .action(ArgAction::SetTrue)
+                .help("Keep the branch's worktree by detaching it"),
+        )
+        .arg(
+            Arg::new("force-worktree")
+                .short('W')
+                .long("force-worktree")
+                .action(ArgAction::SetTrue)
+                .help("Remove a managed worktree even with uncommitted or untracked changes"),
+        )
+        .arg(
             Arg::new("rebase")
                 .short('r')
                 .long("rebase")

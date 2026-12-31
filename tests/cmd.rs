@@ -1,5 +1,7 @@
 #[path = "cmd/checkout.rs"]
 mod checkout;
+#[path = "cmd/checkout_worktree.rs"]
+mod checkout_worktree;
 #[path = "cmd/completion.rs"]
 mod completion;
 #[path = "cmd/config.rs"]
@@ -10,6 +12,8 @@ mod delete;
 mod delete_shorthand;
 #[path = "cmd/delete_sync.rs"]
 mod delete_sync;
+#[path = "cmd/delete_worktree.rs"]
+mod delete_worktree;
 #[path = "cmd/finish.rs"]
 mod finish;
 #[path = "cmd/finish_nonstandard.rs"]
@@ -28,6 +32,16 @@ mod finish_push_support;
 mod finish_shorthand;
 #[path = "cmd/finish_sync.rs"]
 mod finish_sync;
+#[path = "cmd/finish_worktree.rs"]
+mod finish_worktree;
+#[path = "cmd/finish_worktree_navigation.rs"]
+mod finish_worktree_navigation;
+#[path = "cmd/finish_worktree_preflight.rs"]
+mod finish_worktree_preflight;
+#[path = "cmd/finish_worktree_recovery.rs"]
+mod finish_worktree_recovery;
+#[path = "cmd/finish_worktree_support.rs"]
+mod finish_worktree_support;
 #[path = "cmd/hooks_finish.rs"]
 mod hooks_finish;
 #[path = "cmd/hooks_lifecycle.rs"]
@@ -72,8 +86,14 @@ mod publish_push_option;
 mod remote_feature_support;
 #[path = "cmd/rename.rs"]
 mod rename;
+#[path = "cmd/shell_init.rs"]
+mod shell_init;
 #[path = "cmd/start.rs"]
 mod start;
+#[path = "cmd/start_worktree.rs"]
+mod start_worktree;
+#[path = "cmd/start_worktree_options.rs"]
+mod start_worktree_options;
 #[path = "cmd/support.rs"]
 mod support;
 #[path = "cmd/track.rs"]
@@ -88,3 +108,9 @@ mod update_state;
 mod update_support;
 #[path = "cmd/version.rs"]
 mod version;
+#[path = "cmd/worktree.rs"]
+mod worktree;
+#[path = "cmd/worktree_navigation.rs"]
+mod worktree_navigation;
+#[path = "cmd/worktree_validation.rs"]
+mod worktree_validation;
