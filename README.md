@@ -5,9 +5,9 @@ It ports the Go implementation command for command, aiming for behavioral parity
 and installs as `git-flow`, so it drops into Git's subcommand lookup and works as
 `git flow` in any repository.
 
-Configuration is compatible out of the box: it reads the same Git config keys and
-committable `.gitflow` file, and it imports existing git-flow-avh configuration on
-`init`. An AI-first orientation shows up in the workflow surface: every topic
+Configuration lives in Git config and an optional committable `.gitflow` file.
+Normal `init` uses globally configured git-flow settings as defaults for the new
+repository. An AI-first orientation shows up in the workflow surface: every topic
 lifecycle command runs pre and post hooks a repository can attach policy to, and
 branch note anchors survive publish, track, rename, update, and finish.
 
@@ -35,10 +35,15 @@ release binary into `./bin/`.
 ## Quick start
 
 ```sh
-git flow init --defaults     # classic layout: main, develop, feature, release, hotfix
+git flow init --defaults     # main, develop, feature, fix, refactor, release, hotfix, support
 git flow feature start login-flow
 git flow feature finish login-flow
 ```
+
+`init` resolves settings with precedence: explicit flags, then global git-flow
+configuration, then built-in defaults. Linked worktrees default to
+`.worktrees/<branch>` under the repository root, and `init` adds `/.worktrees/`
+to `.git/info/exclude`.
 
 `init` also offers the `classic`, `github`, and `gitlab` presets, interactive
 `--custom` setup, per-scope config targets (`--local`, `--global`, `--system`,
@@ -48,7 +53,7 @@ mirrors it into local Git config. Every clone can verify its copy with
 
 ## Commands
 
-Topic types (`feature`, `bugfix`, `release`, `hotfix`, `support`) share one
+Topic types (`feature`, `fix`, `refactor`, `release`, `hotfix`, `support`) share one
 lifecycle: `start`, `publish`, `track`, `checkout`, `list`, `rename`, `delete`,
 `finish`, and `update`. Top-level `finish`, `delete`, `publish`, `rename`, and
 `rebase` act on the currently checked-out topic without repeating its type.

@@ -5,25 +5,19 @@ use std::{
 
 use crate::git::{self, ConfigScope};
 
-use super::{BranchConfig, Config, avh_config_exists, default_config, import_avh_config};
+use super::{BranchConfig, Config, default_config, parse_bool};
 
 pub(crate) fn is_initialized(directory: &Path) -> Result<bool, String> {
-    if git::read_config(directory, "gitflow.version", &ConfigScope::Default)?
-        .is_some_and(|version| !version.is_empty())
-    {
-        return Ok(true);
-    }
-    avh_config_exists(directory)
+    Ok(
+        git::read_config(directory, "gitflow.version", &ConfigScope::Default)?
+            .is_some_and(|version| !version.is_empty()),
+    )
 }
 
 pub(crate) fn load(directory: &Path) -> Result<Config, String> {
     let version = git::read_config(directory, "gitflow.version", &ConfigScope::Default)?;
     let Some(version) = version.filter(|value| !value.is_empty()) else {
-        return if avh_config_exists(directory)? {
-            import_avh_config(directory)
-        } else {
-            Ok(default_config())
-        };
+        return Ok(default_config());
     };
 
     let entries = git::read_config_entries(directory, "^gitflow\\.", &ConfigScope::Default)?;
@@ -72,7 +66,79 @@ pub(crate) fn load_shared(directory: &Path, path: &Path) -> Result<Config, Strin
     })
 }
 
-fn parse_branch_entries(entries: &[(String, String)]) -> BTreeMap<String, BranchConfig> {
+pub(crate) fn init_defaults(directory: &Path) -> Result<Config, String> {
+    let mut entries = git::read_config_entries(directory, "^gitflow\\.", &ConfigScope::System)?;
+    entries.extend(git::read_config_entries(
+        directory,
+        "^gitflow\\.",
+        &ConfigScope::Global,
+    )?);
+
+    let version = entries
+        .iter()
+        .find(|(key, _)| key.eq_ignore_ascii_case("gitflow.version"))
+        .map(|(_, value)| value)
+        .filter(|value| !value.is_empty())
+        .cloned();
+    let configured = collect_branch_properties(&entries);
+    let complete_layout = version.is_some()
+        && configured.values().any(|properties| {
+            properties
+                .get("type")
+                .is_some_and(|branch_type| branch_type == "base")
+        })
+        && configured.values().any(|properties| {
+            properties
+                .get("type")
+                .is_some_and(|branch_type| branch_type == "topic")
+        });
+
+    let mut config = default_config();
+    if complete_layout {
+        config.branches = configured
+            .iter()
+            .map(|(name, properties)| (name.clone(), branch_from_properties(properties)))
+            .collect();
+    } else {
+        for (name, properties) in &configured {
+            if let Some(existing) = config
+                .branches
+                .keys()
+                .find(|candidate| candidate.eq_ignore_ascii_case(name))
+                .cloned()
+            {
+                if let Some(branch) = config.branches.get_mut(&existing) {
+                    apply_branch_properties(branch, properties);
+                }
+            } else if properties
+                .get("type")
+                .is_some_and(|branch_type| branch_type == "base" || branch_type == "topic")
+            {
+                config
+                    .branches
+                    .insert(name.clone(), branch_from_properties(properties));
+            }
+        }
+    }
+
+    if let Some(version) = version {
+        config.version = version;
+    }
+    if let Some(remote) = entries
+        .iter()
+        .find(|(key, _)| key.eq_ignore_ascii_case("gitflow.origin"))
+        .map(|(_, value)| value)
+        .filter(|value| !value.is_empty())
+    {
+        config.remote.clone_from(remote);
+    }
+    config.command_config = entries.into_iter().collect();
+    Ok(config)
+}
+
+fn collect_branch_properties(
+    entries: &[(String, String)],
+) -> BTreeMap<String, BTreeMap<String, String>> {
     let mut canonical_names = BTreeMap::<String, String>::new();
     let mut branch_properties = BTreeMap::<String, BTreeMap<String, String>>::new();
 
@@ -97,32 +163,53 @@ fn parse_branch_entries(entries: &[(String, String)]) -> BTreeMap<String, Branch
     }
 
     branch_properties
+}
+
+fn parse_branch_entries(entries: &[(String, String)]) -> BTreeMap<String, BranchConfig> {
+    collect_branch_properties(entries)
         .into_iter()
-        .map(|(name, properties)| {
-            let branch = BranchConfig {
-                branch_type: property(&properties, "type"),
-                parent: property(&properties, "parent"),
-                start_point: property(&properties, "startpoint"),
-                upstream_strategy: property(&properties, "upstreamstrategy"),
-                downstream_strategy: property(&properties, "downstreamstrategy"),
-                prefix: property(&properties, "prefix"),
-                auto_update: properties
-                    .get("autoupdate")
-                    .is_some_and(|value| super::parse_bool(value)),
-                tag: properties
-                    .get("tag")
-                    .is_some_and(|value| super::parse_bool(value)),
-                tag_prefix: property(&properties, "tagprefix"),
-                worktree: properties
-                    .get("worktree")
-                    .is_some_and(|value| super::parse_bool(value)),
-                note: properties.get("note").map(|value| super::parse_bool(value)),
-            };
-            (name, branch)
-        })
+        .map(|(name, properties)| (name, branch_from_properties(&properties)))
         .collect()
 }
 
-fn property(properties: &BTreeMap<String, String>, name: &str) -> String {
-    properties.get(name).cloned().unwrap_or_default()
+fn branch_from_properties(properties: &BTreeMap<String, String>) -> BranchConfig {
+    let mut branch = BranchConfig::default();
+    apply_branch_properties(&mut branch, properties);
+    branch
+}
+
+fn apply_branch_properties(branch: &mut BranchConfig, properties: &BTreeMap<String, String>) {
+    if let Some(value) = properties.get("type") {
+        branch.branch_type.clone_from(value);
+    }
+    if let Some(value) = properties.get("parent") {
+        branch.parent.clone_from(value);
+    }
+    if let Some(value) = properties.get("startpoint") {
+        branch.start_point.clone_from(value);
+    }
+    if let Some(value) = properties.get("upstreamstrategy") {
+        branch.upstream_strategy.clone_from(value);
+    }
+    if let Some(value) = properties.get("downstreamstrategy") {
+        branch.downstream_strategy.clone_from(value);
+    }
+    if let Some(value) = properties.get("prefix") {
+        branch.prefix.clone_from(value);
+    }
+    if let Some(value) = properties.get("autoupdate") {
+        branch.auto_update = parse_bool(value);
+    }
+    if let Some(value) = properties.get("tag") {
+        branch.tag = parse_bool(value);
+    }
+    if let Some(value) = properties.get("tagprefix") {
+        branch.tag_prefix.clone_from(value);
+    }
+    if let Some(value) = properties.get("worktree") {
+        branch.worktree = parse_bool(value);
+    }
+    if let Some(value) = properties.get("note") {
+        branch.note = Some(parse_bool(value));
+    }
 }

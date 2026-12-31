@@ -99,38 +99,6 @@ pub(super) fn remote_tag_exists(directory: &Path, tag: &str) -> bool {
     .is_empty()
 }
 
-pub(super) fn setup_avh_remote() -> (tempfile::TempDir, tempfile::TempDir) {
-    let directory = repository();
-    for (key, value) in [
-        ("gitflow.branch.master", "main"),
-        ("gitflow.branch.develop", "develop"),
-        ("gitflow.prefix.feature", "feature/"),
-        ("gitflow.prefix.release", "release/"),
-        ("gitflow.prefix.hotfix", "hotfix/"),
-        ("gitflow.prefix.support", "support/"),
-        ("gitflow.origin", "origin"),
-    ] {
-        git(directory.path(), &["config", key, value]);
-    }
-    git(directory.path(), &["checkout", "-b", "develop"]);
-    git(directory.path(), &["checkout", "main"]);
-
-    let remote = tempfile::tempdir().expect("create bare remote directory");
-    git(remote.path(), &["init", "--bare", "--initial-branch=main"]);
-    git(
-        directory.path(),
-        &[
-            "remote",
-            "add",
-            "origin",
-            remote.path().to_str().expect("UTF-8 remote path"),
-        ],
-    );
-    git(directory.path(), &["push", "-u", "origin", "main"]);
-    git(directory.path(), &["push", "-u", "origin", "develop"]);
-    (directory, remote)
-}
-
 pub(super) fn setup_classic_with_remote() -> (tempfile::TempDir, tempfile::TempDir) {
     repository_with_remote("origin")
 }

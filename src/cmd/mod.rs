@@ -67,8 +67,8 @@ fn root_command() -> Command {
     let mut root = Command::new("git-flow")
         .about("git-flow-next is a modern reimplementation of git-flow")
         .long_about(
-            "git-flow-next is a modern reimplementation of git-flow in Rust that offers \
-             greater flexibility while maintaining backward compatibility with git-flow-avh.\n\n\
+            "git-flow-next is a modern reimplementation of git-flow in Rust with an \
+             opinionated default workflow.\n\n\
              It provides commands for working with Git branches according to the git-flow model.",
         )
         .arg(

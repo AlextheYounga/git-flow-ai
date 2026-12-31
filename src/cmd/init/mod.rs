@@ -84,7 +84,7 @@ pub fn run(matches: &ArgMatches) -> Result<(), FlowError> {
         println!("Reconfiguring git-flow (--force specified)...");
     }
 
-    let mut config = resolve_configuration(&options, &directory, repo.is_some(), &mut input)?;
+    let mut config = resolve_configuration(&options, &directory, &mut input)?;
     config::apply_overrides(&mut config, &options.overrides());
 
     if create_repository {
@@ -123,6 +123,8 @@ pub fn run(matches: &ArgMatches) -> Result<(), FlowError> {
     }
 
     save_configuration(&directory, &config, &options, &scope, &shared_path)?;
+    crate::worktree::ensure_default_directory_excluded(&repo)
+        .map_err(|error| FlowError::git("update .git/info/exclude", error))?;
     if options.create_branches {
         create_base_branches(&repo, &config)?;
     }
@@ -133,24 +135,8 @@ pub fn run(matches: &ArgMatches) -> Result<(), FlowError> {
 fn resolve_configuration(
     options: &InitOptions,
     directory: &Path,
-    has_repository: bool,
     input: &mut impl std::io::BufRead,
 ) -> Result<Config, FlowError> {
-    if has_repository
-        && !options.defaults
-        && options.preset.is_empty()
-        && !options.custom
-        && !options.has_config_overrides()
-        && config::avh_config_exists(directory)
-            .map_err(|error| FlowError::git("check git-flow-avh configuration", error))?
-    {
-        println!("Found existing git-flow-avh configuration, importing...");
-        let config = config::import_avh_config(directory)
-            .map_err(|error| FlowError::git("import git-flow-avh configuration", error))?;
-        println!("Successfully imported git-flow-avh configuration");
-        return Ok(config);
-    }
-
     if !options.preset.is_empty() {
         println!("Initializing git-flow with {} preset", options.preset);
         return Ok(config::preset_config(&options.preset));
@@ -159,17 +145,19 @@ fn resolve_configuration(
         println!("Initializing git-flow with custom configuration");
         return Ok(custom_configuration(input));
     }
+
+    let mut config = config::init_defaults(directory)
+        .map_err(|error| FlowError::git("load configured defaults", error))?;
     if options.defaults {
         println!("Initializing git-flow with default settings");
-        return Ok(config::default_config());
+        return Ok(config);
     }
     if options.has_config_overrides() {
         println!("Initializing git-flow");
-        return Ok(config::default_config());
+        return Ok(config);
     }
 
-    let overrides = interactive_overrides(input)?;
-    let mut config = config::default_config();
+    let overrides = interactive_overrides(input, &config)?;
     config::apply_overrides(&mut config, &overrides);
     Ok(config)
 }

@@ -79,8 +79,10 @@ fn shows_custom_base_names_and_topic_prefixes() {
             "custom-dev",
             "--feature",
             "f/",
-            "--bugfix",
+            "--fix",
             "b/",
+            "--refactor",
+            "rf/",
             "--release",
             "r/",
             "--hotfix",
@@ -100,7 +102,7 @@ fn shows_custom_base_names_and_topic_prefixes() {
     let output = overview(directory.path());
     assert!(output.contains("custom-dev → custom-main [auto-update]"));
     assert!(output.contains("custom-main (root)"));
-    for prefix in ["f/", "r/", "h/", "s/"] {
+    for prefix in ["f/", "b/", "rf/", "r/", "h/", "s/"] {
         assert!(output.contains(&format!("{prefix}*:")));
     }
 }
@@ -124,34 +126,6 @@ fn marks_the_current_topic_branch() {
     assert!(output.contains("* feature/my-feature (feature)"));
 }
 
-// Existing git-flow-avh settings are imported for reads even before an
-// explicit migration, keeping overview useful during an upgrade.
-#[test]
-fn reads_existing_avh_configuration() {
-    let directory = repository();
-    for (key, value) in [
-        ("gitflow.branch.master", "main"),
-        ("gitflow.branch.develop", "develop"),
-        ("gitflow.prefix.feature", "feature/"),
-        ("gitflow.prefix.bugfix", "bugfix/"),
-        ("gitflow.prefix.release", "release/"),
-        ("gitflow.prefix.hotfix", "hotfix/"),
-        ("gitflow.prefix.support", "support/"),
-        ("gitflow.prefix.versiontag", "v"),
-    ] {
-        set_config(directory.path(), key, value);
-    }
-    create_branch(directory.path(), "develop", "main");
-    create_branch(directory.path(), "feature/test-feature", "develop");
-
-    let output = overview(directory.path());
-    assert!(output.contains("develop → main [auto-update]"));
-    for prefix in ["feature/", "bugfix/", "release/", "hotfix/", "support/"] {
-        assert!(output.contains(&format!("{prefix}*:")));
-    }
-    assert!(output.contains("* feature/test-feature (feature)"));
-}
-
 // Topic types are rendered in a stable alphabetical order, avoiding
 // nondeterministic reports from hash-map iteration.
 #[test]
@@ -164,9 +138,10 @@ fn sorts_topic_type_sections() {
     assert_eq!(
         headers,
         [
-            "bugfix/*:",
             "feature/*:",
+            "fix/*:",
             "hotfix/*:",
+            "refactor/*:",
             "release/*:",
             "support/*:"
         ]

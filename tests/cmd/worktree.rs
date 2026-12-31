@@ -6,16 +6,7 @@ use super::support::{branch_exists, git, git_flow, initialize, repository};
 fn reports_the_default_worktree_path_without_creating_it() {
     let directory = repository();
     initialize(directory.path());
-    let repository_name = directory
-        .path()
-        .file_name()
-        .expect("repository directory name")
-        .to_string_lossy();
-    let expected = directory
-        .path()
-        .parent()
-        .expect("repository parent")
-        .join(format!("{repository_name}-worktrees/feature/example"));
+    let expected = directory.path().join(".worktrees/feature/example");
 
     let path = git_flow(directory.path(), &["worktree", "path", "feature/example"]);
     assert!(
@@ -28,6 +19,39 @@ fn reports_the_default_worktree_path_without_creating_it() {
         expected.display().to_string()
     );
     assert!(!expected.exists());
+}
+
+// The default location is inside the repository at `.worktrees/<branch>`, and
+// init's exclude entry keeps the linked checkout out of the main working tree's
+// status. Exercising creation through the CLI verifies both the path and the
+// ignore behavior together.
+#[test]
+fn creates_default_worktree_inside_repository_and_ignores_it() {
+    let directory = repository();
+    initialize(directory.path());
+    git(directory.path(), &["branch", "fix/example", "develop"]);
+
+    let added = git_flow(
+        directory.path(),
+        &["worktree", "add", "fix/example", "--quiet", "--no-cd"],
+    );
+    assert!(
+        added.status.success(),
+        "worktree add failed: {}",
+        String::from_utf8_lossy(&added.stderr)
+    );
+    let destination = directory.path().join(".worktrees/fix/example");
+    assert!(destination.join(".git").exists());
+    git(
+        directory.path(),
+        &["check-ignore", "--no-index", ".worktrees/fix/example"],
+    );
+    let status = git(directory.path(), &["status", "--porcelain"]);
+    assert!(
+        status.stdout.is_empty(),
+        "default worktree directory must be ignored: {}",
+        String::from_utf8_lossy(&status.stdout)
+    );
 }
 
 // Adding a worktree for an existing, unoccupied branch must mark its provenance;

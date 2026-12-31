@@ -24,7 +24,7 @@ fn committed_repository() -> tempfile::TempDir {
 #[test]
 fn interactive_answers_configure_names_and_create_base_branches() {
     let directory = committed_repository();
-    let input = "custom-main\ncustom-dev\nf/\nb/\nr/\nh/\ns/\n\n";
+    let input = "custom-main\ncustom-dev\nf/\nb/\nrf/\nr/\nh/\ns/\n\n";
 
     let output = run_git_flow_with_input_env(directory.path(), &["init"], input, &[]);
     assert!(
@@ -46,6 +46,14 @@ fn interactive_answers_configure_names_and_create_base_branches() {
         config_value(directory.path(), "gitflow.branch.feature.prefix"),
         "f/"
     );
+    assert_eq!(
+        config_value(directory.path(), "gitflow.branch.fix.prefix"),
+        "b/"
+    );
+    assert_eq!(
+        config_value(directory.path(), "gitflow.branch.refactor.prefix"),
+        "rf/"
+    );
     assert!(branch_exists(directory.path(), "custom-main"));
     assert!(branch_exists(directory.path(), "custom-dev"));
 }
@@ -55,7 +63,8 @@ fn interactive_answers_configure_names_and_create_base_branches() {
 #[test]
 fn interactive_empty_tag_prefix_stays_empty() {
     let directory = committed_repository();
-    let output = run_git_flow_with_input_env(directory.path(), &["init"], "\n\n\n\n\n\n\n\n", &[]);
+    let output =
+        run_git_flow_with_input_env(directory.path(), &["init"], "\n\n\n\n\n\n\n\n\n", &[]);
     assert!(
         output.status.success(),
         "interactive init failed: {}",
@@ -76,7 +85,8 @@ fn interactive_empty_tag_prefix_stays_empty() {
 #[test]
 fn interactive_tag_prefix_applies_to_release_and_hotfix() {
     let directory = committed_repository();
-    let output = run_git_flow_with_input_env(directory.path(), &["init"], "\n\n\n\n\n\n\nv\n", &[]);
+    let output =
+        run_git_flow_with_input_env(directory.path(), &["init"], "\n\n\n\n\n\n\n\nv\n", &[]);
     assert!(
         output.status.success(),
         "interactive init failed: {}",
@@ -102,7 +112,7 @@ fn confirms_interactive_reconfiguration() {
     assert!(initial.status.success());
 
     let output =
-        run_git_flow_with_input_env(directory.path(), &["init"], "y\n\n\n\n\n\n\n\n\n", &[]);
+        run_git_flow_with_input_env(directory.path(), &["init"], "y\n\n\n\n\n\n\n\n\n\n", &[]);
     assert!(
         output.status.success(),
         "reconfiguration failed: {}",
@@ -195,7 +205,8 @@ fn accepting_repository_creation_uses_later_interactive_answers() {
     let config = config_env(&global_file);
     let mut env = super::support::borrowed_env(&config);
     env.push(("GIT_FLOW_ASSUME_INTERACTIVE", "1"));
-    let input = "y\ncustom-main\ncustom-dev\nfeature/\nbugfix/\nrelease/\nhotfix/\nsupport/\n\n";
+    let input =
+        "y\ncustom-main\ncustom-dev\nfeature/\nfix/\nrefactor/\nrelease/\nhotfix/\nsupport/\n\n";
 
     let output = run_git_flow_with_input_env(directory.path(), &["init"], input, &env);
     assert!(

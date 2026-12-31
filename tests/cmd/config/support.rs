@@ -88,7 +88,7 @@ pub(super) fn clear_local_gitflow_config(directory: &Path) {
         &["config", "--local", "--remove-section", "gitflow"],
     );
     for branch in [
-        "main", "develop", "feature", "bugfix", "release", "hotfix", "support",
+        "main", "develop", "feature", "fix", "refactor", "release", "hotfix", "support",
     ] {
         let section = format!("gitflow.branch.{branch}");
         run_git(

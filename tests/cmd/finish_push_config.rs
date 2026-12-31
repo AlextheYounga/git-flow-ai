@@ -1,7 +1,7 @@
 use super::{
     finish_push_support::{
         branch_matches_remote, commits_ahead_of_remote, create_topic_commit, remote_tag_exists,
-        setup_avh_remote, setup_classic_with_remote, setup_single_track_with_remote,
+        setup_classic_with_remote, setup_single_track_with_remote,
         setup_single_track_without_remote,
     },
     integrate_support::output_text,
@@ -9,7 +9,6 @@ use super::{
 };
 
 const PUSH_HEADER: &str = "Pushing to remote 'origin'...";
-const DEVELOP_PUSH: &str = "  develop -> origin/develop";
 
 // Per-branch config controls branch pushes, `pushtag` overrides the derived
 // tag default, and an explicit CLI tag flag can re-enable a suppressed tag
@@ -258,34 +257,4 @@ fn push_without_remote_is_skipped_after_local_finish() {
             .success()
     );
     assert!(!output.contains("Error:"));
-}
-
-// Imported git-flow-avh configuration still provides the per-topic push key,
-// so the option behaves identically without a gitflow.version marker.
-#[test]
-fn avh_style_configuration_enables_finish_push() {
-    let (directory, _remote) = setup_avh_remote();
-    git(
-        directory.path(),
-        &["config", "gitflow.feature.finish.push", "true"],
-    );
-    create_topic_commit(
-        directory.path(),
-        "feature",
-        "login",
-        "login.txt",
-        "login content\n",
-    );
-
-    let finished = git_flow(
-        directory.path(),
-        &["feature", "finish", "login", "--no-fetch"],
-    );
-    assert!(
-        finished.status.success(),
-        "AVH-style finish failed: {}",
-        output_text(&finished)
-    );
-    assert!(branch_matches_remote(directory.path(), "develop"));
-    assert!(output_text(&finished).contains(DEVELOP_PUSH));
 }

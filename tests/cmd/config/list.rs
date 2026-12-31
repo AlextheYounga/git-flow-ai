@@ -40,6 +40,10 @@ fn lists_default_base_and_topic_configuration() {
     assert!(stdout.contains("feature:"));
     assert!(stdout.contains("  Parent: develop"));
     assert!(stdout.contains("  Prefix: feature/"));
+    assert!(stdout.contains("fix:"));
+    assert!(stdout.contains("  Prefix: fix/"));
+    assert!(stdout.contains("refactor:"));
+    assert!(stdout.contains("  Prefix: refactor/"));
     assert!(stdout.contains("  Creates tags: yes"));
 }
 
@@ -96,7 +100,14 @@ fn lists_base_branches_and_topic_types_in_stable_order() {
         .collect();
     assert_eq!(
         topic_headers,
-        ["bugfix:", "feature:", "hotfix:", "release:", "support:"]
+        [
+            "feature:",
+            "fix:",
+            "hotfix:",
+            "refactor:",
+            "release:",
+            "support:"
+        ]
     );
 }
 

@@ -41,7 +41,7 @@ fn shared_scope_writes_and_activates_shared_configuration() {
             "shared config must omit worktree defaults for base branch {base}"
         );
     }
-    for topic in ["feature", "bugfix", "release", "hotfix", "support"] {
+    for topic in ["feature", "fix", "refactor", "release", "hotfix", "support"] {
         assert_eq!(
             file_config_value(
                 directory.path(),

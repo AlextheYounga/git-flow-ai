@@ -118,11 +118,10 @@ fn rejects_mutually_exclusive_scopes_without_writing_configuration() {
     assert_eq!(config_value(directory.path(), "gitflow.version"), "");
 }
 
-// Default scope reads effective config but writes locally. A global marker must
-// therefore block a second default initialization with a message that identifies
-// its source and offers `--local`, rather than silently creating a local copy.
+// Default scope writes locally. A complete global git-flow setup is a source
+// of defaults rather than a reason to refuse creating the local configuration.
 #[test]
-fn default_scope_detects_existing_global_configuration() {
+fn default_scope_initializes_locally_over_existing_global_configuration() {
     let directory = tempfile::tempdir().expect("create repository directory");
     run_git(directory.path(), &["init", "--initial-branch=main"]);
     run_git(directory.path(), &["config", "user.name", "Test User"]);
@@ -144,12 +143,17 @@ fn default_scope_detects_existing_global_configuration() {
         run_git_flow_with_env(directory.path(), &["init", "--defaults", "--global"], &env);
     assert!(initial.status.success());
 
-    let repeated = run_git_flow_with_env(directory.path(), &["init", "--defaults"], &env);
-    assert_eq!(repeated.status.code(), Some(6));
-    let stderr = String::from_utf8_lossy(&repeated.stderr);
-    assert!(stderr.contains("global config"));
-    assert!(stderr.contains("--local"));
-    assert_eq!(config_value(directory.path(), "gitflow.version"), "");
+    let local_init = run_git_flow_with_env(directory.path(), &["init", "--defaults"], &env);
+    assert!(
+        local_init.status.success(),
+        "default init failed: {}",
+        String::from_utf8_lossy(&local_init.stderr)
+    );
+    assert_eq!(config_value(directory.path(), "gitflow.version"), "1.0");
+    assert_eq!(
+        config_value(directory.path(), "gitflow.branch.fix.prefix"),
+        "fix/"
+    );
 }
 
 // Explicit global scope must ignore local initialization state. This is the

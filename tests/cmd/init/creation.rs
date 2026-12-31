@@ -106,23 +106,32 @@ fn outside_repository_requires_init_opt_in() {
     );
 }
 
-// Repository creation is deferred until after initialized-scope detection. A
-// global git-flow marker must therefore stop `--init` before it leaves a `.git`
-// directory behind in a path that the user expected to remain untouched.
+// A global git-flow setup supplies defaults for a new repository; it is not
+// an existing local initialization that should block `--init`. The new
+// repository must exist and receive the resolved configuration locally.
 #[test]
-fn existing_global_initialization_aborts_before_repository_creation() {
+fn existing_global_initialization_does_not_abort_repository_creation() {
     let directory = tempfile::tempdir().expect("create invocation directory");
     let global = tempfile::tempdir().expect("create isolated global config directory");
     let global_file = global.path().join("gitconfig");
     seed_global_identity(&global_file);
     seed_config(&global_file, "gitflow.version", "1.0");
+    seed_config(&global_file, "gitflow.branch.fix.prefix", "repair/");
     let env = config_env(&global_file);
     let env = super::support::borrowed_env(&env);
 
     let output = run_git_flow_with_env(directory.path(), &["init", "--defaults", "--init"], &env);
-    assert_eq!(output.status.code(), Some(6));
-    assert!(String::from_utf8_lossy(&output.stderr).contains("global config"));
-    assert!(!directory.path().join(".git").exists());
+    assert!(
+        output.status.success(),
+        "init --init failed: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert!(directory.path().join(".git").exists());
+    assert_eq!(config_value(directory.path(), "gitflow.version"), "1.0");
+    assert_eq!(
+        config_value(directory.path(), "gitflow.branch.fix.prefix"),
+        "repair/"
+    );
 }
 
 // `--init` is only an opt-in for a missing repository. When already inside one,

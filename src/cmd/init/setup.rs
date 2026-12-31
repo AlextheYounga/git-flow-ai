@@ -15,24 +15,17 @@ pub(super) fn initialized_scope(
     directory: &Path,
     requested_scope: &ConfigScope,
 ) -> Option<ConfigScope> {
-    let scopes = match requested_scope {
-        ConfigScope::Default => vec![ConfigScope::Local, ConfigScope::Global, ConfigScope::System],
-        scope => vec![scope.clone()],
+    let scope = match requested_scope {
+        ConfigScope::Default => ConfigScope::Local,
+        scope => scope.clone(),
     };
-    scopes.into_iter().find(|scope| {
-        git::read_config(directory, "gitflow.version", scope)
-            .is_ok_and(|value| value.is_some_and(|value| !value.is_empty()))
-    })
+    git::read_config(directory, "gitflow.version", &scope)
+        .is_ok_and(|value| value.is_some_and(|value| !value.is_empty()))
+        .then_some(scope)
 }
 
 pub(super) fn configured_message(scope: &ConfigScope, source_scope: &ConfigScope) -> String {
     match (scope, source_scope) {
-        (ConfigScope::Default, ConfigScope::Global) => {
-            "Git-flow is configured via global config. Use --local to create repo-specific config, or --force to reconfigure.".to_owned()
-        }
-        (ConfigScope::Default, ConfigScope::System) => {
-            "Git-flow is configured via system config. Use --local to create repo-specific config, or --force to reconfigure.".to_owned()
-        }
         (ConfigScope::Default, ConfigScope::Local) => {
             "Git-flow is already configured in this repository.".to_owned()
         }
@@ -141,42 +134,98 @@ pub(super) fn confirm_create_repository(reader: &mut impl BufRead) -> Result<boo
 
 pub(super) fn interactive_overrides(
     reader: &mut impl BufRead,
+    config: &Config,
 ) -> Result<ConfigOverrides, FlowError> {
+    let main = config.trunk_branch().unwrap_or("main").to_owned();
+    let develop = development_branch_name(config);
+    let feature = branch_prefix(config, "feature", "feature/");
+    let fix = branch_prefix(config, "fix", "fix/");
+    let refactor = branch_prefix(config, "refactor", "refactor/");
+    let release = branch_prefix(config, "release", "release/");
+    let hotfix = branch_prefix(config, "hotfix", "hotfix/");
+    let support = branch_prefix(config, "support", "support/");
+    let tag = configured_tag_prefix(config);
+
     let mut overrides = ConfigOverrides::default();
     for (label, field) in [
         (
-            "Branch name for production releases [main]: ",
+            format!("Branch name for production releases [{main}]: "),
             &mut overrides.main_branch,
         ),
         (
-            "Branch name for development [develop]: ",
+            format!("Branch name for development [{develop}]: "),
             &mut overrides.develop_branch,
         ),
         (
-            "Feature branch prefix [feature/]: ",
+            format!("Feature branch prefix [{feature}]: "),
             &mut overrides.feature_prefix,
         ),
         (
-            "Bugfix branch prefix [bugfix/]: ",
-            &mut overrides.bugfix_prefix,
+            format!("Fix branch prefix [{fix}]: "),
+            &mut overrides.fix_prefix,
         ),
         (
-            "Release branch prefix [release/]: ",
+            format!("Refactor branch prefix [{refactor}]: "),
+            &mut overrides.refactor_prefix,
+        ),
+        (
+            format!("Release branch prefix [{release}]: "),
             &mut overrides.release_prefix,
         ),
         (
-            "Hotfix branch prefix [hotfix/]: ",
+            format!("Hotfix branch prefix [{hotfix}]: "),
             &mut overrides.hotfix_prefix,
         ),
         (
-            "Support branch prefix [support/]: ",
+            format!("Support branch prefix [{support}]: "),
             &mut overrides.support_prefix,
         ),
-        ("Version tag prefix []: ", &mut overrides.tag_prefix),
+        (
+            format!("Version tag prefix [{tag}]: "),
+            &mut overrides.tag_prefix,
+        ),
     ] {
-        *field = prompt_line(reader, label)?;
+        *field = prompt_line(reader, &label)?;
     }
     Ok(overrides)
+}
+
+fn branch_prefix(config: &Config, name: &str, fallback: &str) -> String {
+    config
+        .resolve_branch_name(name)
+        .and_then(|canonical| config.branches.get(canonical))
+        .map(|branch| branch.prefix.clone())
+        .unwrap_or_else(|| fallback.to_owned())
+}
+
+fn development_branch_name(config: &Config) -> String {
+    if config.branches.contains_key("develop") {
+        return "develop".to_owned();
+    }
+    let trunk = config.trunk_branch();
+    config
+        .branches
+        .iter()
+        .find(|(name, branch)| {
+            branch.branch_type == "base"
+                && Some(name.as_str()) != trunk
+                && Some(branch.parent.as_str()) == trunk
+        })
+        .map(|(name, _)| name.clone())
+        .unwrap_or_else(|| "develop".to_owned())
+}
+
+fn configured_tag_prefix(config: &Config) -> String {
+    for name in ["release", "hotfix"] {
+        if let Some(branch) = config
+            .resolve_branch_name(name)
+            .and_then(|canonical| config.branches.get(canonical))
+            && !branch.tag_prefix.is_empty()
+        {
+            return branch.tag_prefix.clone();
+        }
+    }
+    String::new()
 }
 
 pub(super) fn custom_configuration(reader: &mut impl BufRead) -> Config {

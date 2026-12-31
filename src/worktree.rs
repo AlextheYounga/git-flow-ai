@@ -6,9 +6,49 @@ use crate::{
     git::{self, ConfigScope, Repo},
 };
 
-pub(crate) const DEFAULT_PATH_TEMPLATE: &str = "../{{ repo }}-worktrees/{{ branch }}";
+pub(crate) const DEFAULT_PATH_TEMPLATE: &str = ".worktrees/{{ branch }}";
+pub(crate) const DEFAULT_EXCLUDE_PATTERN: &str = "/.worktrees/";
 pub(crate) const MARKER_PREFIX: &str = "gitflow.worktree.";
 pub(crate) const MARKER_SUFFIX: &str = ".managed";
+
+pub(crate) fn ensure_default_directory_excluded(repo: &Repo) -> Result<(), String> {
+    let exclude_path = repo.common_git_dir()?.join("info").join("exclude");
+    let contents = match std::fs::read_to_string(&exclude_path) {
+        Ok(contents) => contents,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => String::new(),
+        Err(error) => {
+            return Err(format!(
+                "failed to read {}: {error}",
+                exclude_path.display()
+            ));
+        }
+    };
+    if contents
+        .lines()
+        .any(|line| line.trim_end_matches('\r') == DEFAULT_EXCLUDE_PATTERN)
+    {
+        return Ok(());
+    }
+
+    let parent = exclude_path
+        .parent()
+        .ok_or_else(|| format!("{} has no parent directory", exclude_path.display()))?;
+    std::fs::create_dir_all(parent)
+        .map_err(|error| format!("failed to create {}: {error}", parent.display()))?;
+    let mut file = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(&exclude_path)
+        .map_err(|error| format!("failed to open {}: {error}", exclude_path.display()))?;
+    use std::io::Write;
+    if !contents.is_empty() && !contents.ends_with('\n') {
+        writeln!(file)
+            .map_err(|error| format!("failed to write {}: {error}", exclude_path.display()))?;
+    }
+    writeln!(file, "{DEFAULT_EXCLUDE_PATTERN}")
+        .map_err(|error| format!("failed to write {}: {error}", exclude_path.display()))?;
+    Ok(())
+}
 
 pub(crate) fn marker_key(branch: &str) -> String {
     format!("{MARKER_PREFIX}{branch}{MARKER_SUFFIX}")

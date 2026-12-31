@@ -7,7 +7,7 @@ mod load;
 #[path = "config/shared.rs"]
 mod shared;
 
-pub(crate) use load::{is_initialized, load as load_config, load_shared};
+pub(crate) use load::{init_defaults, is_initialized, load as load_config, load_shared};
 pub(crate) use shared::{copy_shared_to_local, shared_status, sync_shared_to_local};
 
 const BASE: &str = "base";
@@ -70,7 +70,8 @@ pub struct ConfigOverrides {
     pub production_branch: String,
     pub staging_branch: String,
     pub feature_prefix: String,
-    pub bugfix_prefix: String,
+    pub fix_prefix: String,
+    pub refactor_prefix: String,
     pub release_prefix: String,
     pub hotfix_prefix: String,
     pub support_prefix: String,
@@ -121,8 +122,12 @@ pub fn default_config() -> Config {
         topic_branch("develop", "develop", "merge", "rebase", "feature/", false),
     );
     branches.insert(
-        "bugfix".to_owned(),
-        topic_branch("develop", "develop", "merge", "rebase", "bugfix/", false),
+        "fix".to_owned(),
+        topic_branch("develop", "develop", "merge", "rebase", "fix/", false),
+    );
+    branches.insert(
+        "refactor".to_owned(),
+        topic_branch("develop", "develop", "merge", "rebase", "refactor/", false),
     );
     branches.insert(
         "release".to_owned(),
@@ -227,38 +232,65 @@ pub fn apply_overrides(config: &mut Config, overrides: &ConfigOverrides) {
     for (old_name, new_name) in [
         ("production", overrides.production_branch.as_str()),
         ("staging", overrides.staging_branch.as_str()),
-        ("main", overrides.main_branch.as_str()),
     ] {
         if !new_name.is_empty() {
             rename_branch(config, old_name, new_name);
         }
     }
 
+    let main_source = if config.branches.contains_key("main") {
+        "main".to_owned()
+    } else {
+        config.trunk_branch().unwrap_or("main").to_owned()
+    };
+    let develop_source = if config.branches.contains_key("develop") {
+        "develop".to_owned()
+    } else {
+        config
+            .branches
+            .iter()
+            .find(|(name, branch)| {
+                branch.branch_type == BASE
+                    && name.as_str() != main_source
+                    && branch.parent == main_source
+            })
+            .map(|(name, _)| name.clone())
+            .unwrap_or_else(|| "develop".to_owned())
+    };
+
+    if !overrides.main_branch.is_empty() {
+        rename_branch(config, &main_source, &overrides.main_branch);
+    }
+    let main_name = if overrides.main_branch.is_empty() {
+        main_source
+    } else {
+        overrides.main_branch.clone()
+    };
+
     if !overrides.develop_branch.is_empty() {
-        let mut develop = config.branches.remove("develop").unwrap_or_default();
-        if !overrides.main_branch.is_empty() {
-            develop.parent.clone_from(&overrides.main_branch);
-        }
+        let mut develop = config.branches.remove(&develop_source).unwrap_or_default();
+        develop.parent.clone_from(&main_name);
         config
             .branches
             .insert(overrides.develop_branch.clone(), develop);
         for branch in config.branches.values_mut() {
-            if branch.parent == "develop" {
+            if branch.parent == develop_source {
                 branch.parent.clone_from(&overrides.develop_branch);
             }
-            if branch.start_point == "develop" {
+            if branch.start_point == develop_source {
                 branch.start_point.clone_from(&overrides.develop_branch);
             }
         }
     } else if !overrides.main_branch.is_empty()
-        && let Some(develop) = config.branches.get_mut("develop")
+        && let Some(develop) = config.branches.get_mut(&develop_source)
     {
-        develop.parent.clone_from(&overrides.main_branch);
+        develop.parent.clone_from(&main_name);
     }
 
     for (branch_name, prefix) in [
         ("feature", overrides.feature_prefix.as_str()),
-        ("bugfix", overrides.bugfix_prefix.as_str()),
+        ("fix", overrides.fix_prefix.as_str()),
+        ("refactor", overrides.refactor_prefix.as_str()),
         ("release", overrides.release_prefix.as_str()),
         ("hotfix", overrides.hotfix_prefix.as_str()),
         ("support", overrides.support_prefix.as_str()),
@@ -279,67 +311,6 @@ pub fn apply_overrides(config: &mut Config, overrides: &ConfigOverrides) {
             branch.tag = true;
         }
     }
-}
-
-pub fn avh_config_exists(directory: &std::path::Path) -> Result<bool, String> {
-    for key in ["gitflow.branch.master", "gitflow.prefix.feature"] {
-        if git::read_config(directory, key, &ConfigScope::Default)?.is_some_and(|v| !v.is_empty()) {
-            return Ok(true);
-        }
-    }
-    Ok(false)
-}
-
-pub fn import_avh_config(directory: &std::path::Path) -> Result<Config, String> {
-    let entries = git::read_config_entries(directory, "^gitflow\\.", &ConfigScope::Default)?;
-    let values: BTreeMap<_, _> = entries.into_iter().collect();
-    let mut config = default_config();
-    config.command_config.clone_from(&values);
-    if let Some(remote) = values
-        .get("gitflow.origin")
-        .filter(|value| !value.is_empty())
-    {
-        config.remote.clone_from(remote);
-    }
-
-    for (avh_name, our_name) in [("master", "main"), ("develop", "develop")] {
-        if let Some(branch_name) = values
-            .get(&format!("gitflow.branch.{avh_name}"))
-            .filter(|value| !value.is_empty())
-        {
-            rename_branch(&mut config, our_name, branch_name);
-        }
-    }
-
-    for (avh_name, our_name) in [
-        ("feature", "feature"),
-        ("bugfix", "bugfix"),
-        ("release", "release"),
-        ("hotfix", "hotfix"),
-        ("support", "support"),
-    ] {
-        if let (Some(prefix), Some(branch)) = (
-            values
-                .get(&format!("gitflow.prefix.{avh_name}"))
-                .filter(|value| !value.is_empty()),
-            config.branches.get_mut(our_name),
-        ) {
-            branch.prefix.clone_from(prefix);
-        }
-    }
-
-    if let Some(prefix) = values
-        .get("gitflow.prefix.versiontag")
-        .filter(|value| !value.is_empty())
-    {
-        for name in ["release", "hotfix"] {
-            if let Some(branch) = config.branches.get_mut(name) {
-                branch.tag_prefix.clone_from(prefix);
-                branch.tag = true;
-            }
-        }
-    }
-    Ok(config)
 }
 
 pub fn save_config(

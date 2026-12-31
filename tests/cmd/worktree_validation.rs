@@ -205,11 +205,7 @@ fn path_expands_worktree_template_placeholders_without_creating_directories() {
 
     git(directory.path(), &["config", "gitflow.worktreePath", ""]);
     let fallback = git_flow(directory.path(), &["worktree", "path", "feature/example"]);
-    let default_path = directory
-        .path()
-        .parent()
-        .expect("repository parent")
-        .join(format!("{repository_name}-worktrees/feature/example"));
+    let default_path = directory.path().join(".worktrees/feature/example");
     assert!(fallback.status.success());
     assert_eq!(
         String::from_utf8_lossy(&fallback.stdout).trim(),
