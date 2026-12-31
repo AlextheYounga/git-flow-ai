@@ -122,42 +122,27 @@ impl Repo {
     }
 
     pub(crate) fn full_notes_ref(&self, input: &str) -> Result<String, String> {
-        let reference = if input.starts_with("refs/notes/") {
-            input.to_owned()
-        } else {
-            format!("refs/notes/{input}")
-        };
+        let reference = if input.starts_with("refs/notes/") { input.to_owned() } else { format!("refs/notes/{input}") };
         let output = self.output(["check-ref-format", &reference])?;
-        if output.status.success() {
-            Ok(reference)
-        } else {
-            Err(format!("invalid notes ref '{input}'"))
-        }
+        if output.status.success() { Ok(reference) } else { Err(format!("invalid notes ref '{input}'")) }
     }
 
     pub(crate) fn list_notes(&self, notes_ref: &str) -> Result<Vec<(String, String)>, String> {
         let output = self.output(["notes", &format!("--ref={notes_ref}"), "list"])?;
         if !output.status.success() {
-            return Err(format!(
-                "list notes in {notes_ref}: {}",
-                output_detail(&output)
-            ));
+            return Err(format!("list notes in {notes_ref}: {}", output_detail(&output)));
         }
         let stdout = String::from_utf8(output.stdout)
             .map_err(|_| format!("list notes in {notes_ref}: git output is not valid UTF-8"))?;
         let mut notes = Vec::new();
         for line in stdout.lines() {
             let mut fields = line.split_whitespace();
-            let note_object = fields.next().ok_or_else(|| {
-                format!("list notes in {notes_ref}: unexpected output line '{line}'")
-            })?;
-            let object = fields.next().ok_or_else(|| {
-                format!("list notes in {notes_ref}: unexpected output line '{line}'")
-            })?;
+            let note_object =
+                fields.next().ok_or_else(|| format!("list notes in {notes_ref}: unexpected output line '{line}'"))?;
+            let object =
+                fields.next().ok_or_else(|| format!("list notes in {notes_ref}: unexpected output line '{line}'"))?;
             if fields.next().is_some() {
-                return Err(format!(
-                    "list notes in {notes_ref}: unexpected output line '{line}'"
-                ));
+                return Err(format!("list notes in {notes_ref}: unexpected output line '{line}'"));
             }
             let blob = self.output(["cat-file", "blob", note_object])?;
             if !blob.status.success() {
@@ -177,10 +162,7 @@ impl Repo {
         }
         let stdout = String::from_utf8(output.stdout)
             .map_err(|_| format!("list note for {object}: git output is not valid UTF-8"))?;
-        let line = stdout
-            .lines()
-            .next()
-            .ok_or_else(|| format!("no note found for object {object}"))?;
+        let line = stdout.lines().next().ok_or_else(|| format!("no note found for object {object}"))?;
         let note_object = line
             .split_whitespace()
             .next()

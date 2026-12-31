@@ -1,6 +1,8 @@
 mod inspect;
 mod sync;
 
+use std::env;
+
 use clap::{Arg, ArgAction, ArgMatches, Command};
 
 use crate::errors::FlowError;
@@ -102,8 +104,8 @@ fn remote_arg() -> Arg {
 }
 
 pub(super) fn run(matches: &ArgMatches) -> Result<(), FlowError> {
-    let directory = std::env::current_dir()
-        .map_err(|error| FlowError::git("determine current directory", error.to_string()))?;
+    let directory =
+        env::current_dir().map_err(|error| FlowError::git("determine current directory", error.to_string()))?;
     match matches.subcommand() {
         Some(("list", arguments)) => inspect::list(&directory, arguments),
         Some(("view", arguments)) => inspect::view(&directory, arguments),
@@ -111,17 +113,13 @@ pub(super) fn run(matches: &ArgMatches) -> Result<(), FlowError> {
         Some(("pull", arguments)) => sync::pull(&directory, arguments),
         Some(("sync", arguments)) => sync::sync(&directory, arguments),
         None => print_help(),
-        Some((name, _)) => Err(FlowError::InvalidInput(format!(
-            "unregistered notes command: {name}"
-        ))),
+        Some((name, _)) => Err(FlowError::InvalidInput(format!("unregistered notes command: {name}"))),
     }
 }
 
 fn print_help() -> Result<(), FlowError> {
     let mut command = command();
-    command
-        .print_help()
-        .map_err(|error| FlowError::git("print notes help", error.to_string()))?;
+    command.print_help().map_err(|error| FlowError::git("print notes help", error.to_string()))?;
     println!();
     Ok(())
 }

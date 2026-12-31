@@ -1,5 +1,5 @@
 use std::{
-    fmt,
+    env, fmt,
     io::{self, IsTerminal, Write},
     path::Path,
 };
@@ -35,11 +35,7 @@ pub(super) fn list(directory: &Path, arguments: &ArgMatches) -> Result<(), FlowE
         .list_notes(&notes_ref)
         .map_err(FlowError::External)?
         .into_iter()
-        .map(|(object, markdown)| NoteEntry {
-            title: note_title(&markdown),
-            object,
-            markdown,
-        })
+        .map(|(object, markdown)| NoteEntry { title: note_title(&markdown), object, markdown })
         .collect();
     if entries.is_empty() {
         println!("No notes found.");
@@ -62,9 +58,7 @@ pub(super) fn list(directory: &Path, arguments: &ArgMatches) -> Result<(), FlowE
         Ok(entry) => entry,
         Err(InquireError::OperationCanceled | InquireError::OperationInterrupted) => return Ok(()),
         Err(error) => {
-            return Err(FlowError::External(format!(
-                "select note from {notes_ref}: {error}"
-            )));
+            return Err(FlowError::External(format!("select note from {notes_ref}: {error}")));
         }
     };
     render_markdown(&selected.markdown)
@@ -73,10 +67,7 @@ pub(super) fn list(directory: &Path, arguments: &ArgMatches) -> Result<(), FlowE
 pub(super) fn view(directory: &Path, arguments: &ArgMatches) -> Result<(), FlowError> {
     let repo = open_repository(directory)?;
     let notes_ref = selected_notes_ref(&repo, arguments)?;
-    let object = arguments
-        .get_one::<String>("object")
-        .map(String::as_str)
-        .unwrap_or("HEAD");
+    let object = arguments.get_one::<String>("object").map_or("HEAD", String::as_str);
     let raw = arguments.get_flag("raw");
     let bytes = repo
         .note_bytes(&notes_ref, object)
@@ -85,9 +76,8 @@ pub(super) fn view(directory: &Path, arguments: &ArgMatches) -> Result<(), FlowE
     if raw || !io::stdout().is_terminal() || agent_harness_detected() {
         return write_raw(&bytes);
     }
-    let markdown = String::from_utf8(bytes).map_err(|_| {
-        FlowError::External(format!("show note for {object}: note is not valid UTF-8"))
-    })?;
+    let markdown = String::from_utf8(bytes)
+        .map_err(|_| FlowError::External(format!("show note for {object}: note is not valid UTF-8")))?;
     render_markdown(&markdown)
 }
 
@@ -96,25 +86,18 @@ fn open_repository(directory: &Path) -> Result<Repo, FlowError> {
 }
 
 fn selected_notes_ref(repo: &Repo, arguments: &ArgMatches) -> Result<String, FlowError> {
-    let input = arguments
-        .get_one::<String>("ref")
-        .map(String::as_str)
-        .unwrap_or(DEFAULT_NOTES_REF);
+    let input = arguments.get_one::<String>("ref").map_or(DEFAULT_NOTES_REF, String::as_str);
     repo.full_notes_ref(input).map_err(FlowError::InvalidInput)
 }
 
 fn agent_harness_detected() -> bool {
-    HARNESS_MARKERS
-        .iter()
-        .any(|name| std::env::var_os(name).is_some_and(|value| !value.is_empty()))
+    HARNESS_MARKERS.iter().any(|name| env::var_os(name).is_some_and(|value| !value.is_empty()))
 }
 
 fn render_markdown(markdown: &str) -> Result<(), FlowError> {
     let skin = MadSkin::default();
     print!("{}", skin.term_text(markdown));
-    io::stdout()
-        .flush()
-        .map_err(|error| FlowError::git("write note output", error.to_string()))
+    io::stdout().flush().map_err(|error| FlowError::git("write note output", error.to_string()))
 }
 
 fn write_raw(bytes: &[u8]) -> Result<(), FlowError> {
@@ -130,11 +113,7 @@ fn short_hash(hash: &str) -> &str {
 }
 
 fn note_title(markdown: &str) -> String {
-    let first = markdown
-        .lines()
-        .map(str::trim)
-        .find(|line| !line.is_empty())
-        .unwrap_or("");
+    let first = markdown.lines().map(str::trim).find(|line| !line.is_empty()).unwrap_or("");
     let heading = first.trim_start_matches('#').trim_end_matches('#').trim();
     let title = if heading.is_empty() { first } else { heading };
     if title.is_empty() {
