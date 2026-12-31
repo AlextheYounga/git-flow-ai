@@ -5,5 +5,6 @@ pub(crate) mod git;
 pub(crate) mod hooks;
 mod merge_state;
 mod navigate;
+mod recall;
 pub mod version;
 mod worktree;

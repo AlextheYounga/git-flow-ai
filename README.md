@@ -68,10 +68,32 @@ lifecycle: `start`, `publish`, `track`, `checkout`, `list`, `rename`, `delete`,
 | `git flow worktree add/remove/list/prune/path` | Linked worktrees for any branch |
 | `git flow update`, `git flow integrate` | Sync a branch from its parent; integrate a base branch upward |
 | `git flow overview` | Show workflow configuration and active topics |
+| `git flow recall` | Find relevant project reasoning in commit messages and Git notes |
 | `git flow shell-init` | Print a shell script that lets commands change your directory |
 | `git flow completion` | Emit completions for bash, zsh, fish, and PowerShell |
 
 Run `git flow <command> --help` for the full option set of any command.
+
+## Recall
+
+`git flow recall` collects relevant commit messages and `refs/notes/commits` context in one command. It is read-only: it does not change refs, notes, the index, or the working tree.
+
+With no selectors or filters, it reports the current branch's commits after its branch-note anchor, including the anchor's note. Without an anchor it searches up to the latest 20 first-parent commits and says so.
+
+```sh
+git flow recall
+git flow recall --path src/auth/session.rs --locality nearest --kind rejected
+git flow recall --scope auth --kind constraint
+git flow recall --changed
+git flow recall --search "refresh token" --format json
+git flow recall --commit 084f5fe --full
+```
+
+Paths are resolved relative to the caller and searched as repository-relative paths. File paths follow renames, including deleted files; directory paths search recursively but do not follow directory renames. `--locality` selects `exact` (default), `nearest`, or `directory`, and never adds the repository root as an implicit level.
+
+Selectors (`--path`, `--scope`, `--changed`) form a union; `--kind`, `--search`, and `--limit` narrow the result. Scope matching checks conventional-commit scopes, legacy scoped context labels, and paths containing the scope term. Each commit reports how it matched and its reachability (`current_branch`, `other_refs`, `both`, or `unreferenced`). Evidence is labelled `commit/context`, `body/<kind>`, `note/<kind>`, or `note/context`.
+
+The default output budget is 12,000 bytes. `--max-bytes 0` disables it. When output is truncated, the footer or JSON coverage reports omitted record and evidence counts; `--format json` also reports the branch window, searched paths, locality levels, and refs searched.
 
 ## Shell integration
 
