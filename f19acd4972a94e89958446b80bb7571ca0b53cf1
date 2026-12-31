@@ -1,0 +1,53 @@
+# Git-native agent coordination
+
+intent: Let parallel agents discover work in progress and exchange advisory coordination messages across linked worktrees, shared checkouts, and machines without harness integration, daemons, or third-party services. Use Git and git-flow as the complete mechanism.
+
+decision: Store messages on a dedicated message trunk: a separate Git branch named `git-flow/messages` with its own history, unrelated to `develop` and `main`. Each message is an empty commit whose body carries the message text and structured trailers for routing and threading, including `To:` and `In-Reply-To:`. Git Flow creates these commits directly with Git plumbing (`commit-tree` and the empty tree) without checking out the message branch or changing files, the index, or `HEAD`.
+
+decision: Replies are additional empty commits on the message trunk with `In-Reply-To:` referencing the original message commit. A conversation is a thread over the message history, even when unrelated messages are interleaved. Merge commits on the trunk are reserved for reconciling histories produced by concurrent senders; ordinary replies do not require a merge commit.
+
+decision: Cross-machine messages use an explicit git-flow sync operation that fetches and pushes only the message branch. A sender's commits wait in the trunk until a recipient's clone synchronizes. When two clones have diverged, merge both histories rather than overwriting either; retry rejected pushes without force, and keep messages locally for later synchronization if the remote is unavailable or synchronization fails. No Git hook waits for the network.
+
+decision: Messages address a Git user's stable routing identity rather than a live session, so an agent does not need to be running when a message is sent. Optional session attribution may use an identity already present in the caller's environment; do not query a harness backend or maintain a live session registry.
+
+decision: Registration and message checks are advisory invitations. Registration identifies a participant, not a worktree or branch: multiple participants may share a checkout, and one participant may work across several worktrees. Registration may carry reported task intent and locations as metadata; discovery shows observed Git facts (worktrees, branches, changes, recent activity) separately from reported intent. Discovery includes the main checkout, not only linked worktrees.
+
+constraint: Never block registration, commits, finish, or another normal Git operation, and never change the exit status of an existing integration because one caller looks like an agent, has not registered, or has messages. Preserve existing hooks, authorship recording, note behavior, structured output, and `finish --continue` and `finish --abort` availability. Advisory notices must be emitted through a path that actually reaches the caller.
+
+constraint: Do not classify callers as agents by behavior; humans, scripts, GUI clients, and CI are indistinguishable. Do not suppress hints for other participants merely because one participant registered in a worktree.
+
+constraint: Messages live in ordinary Git history and are readable by everyone with repository access; sender and recipient identities are self-claimed, not authenticated. Printing a message proves only that the command emitted it, not that a model read or understood it, and unregistered agents or agents that never invoke a coordination command may never see it.
+
+constraint: Keep the message trunk independent of `refs/notes/commits` and existing note synchronization (`publish`, `track`, `finish`). Do not alter or automatically transfer existing notes refs.
+
+constraint: Preserve Git Flow bootstrap behavior: automatic note-anchor commits during topic start must not produce confusing advisory recursion.
+
+learned: Git imposes no fixed character limit on commit bodies; the familiar 50/72 lengths are conventions, while operating systems, hosting services, and display tools can impose practical limits. Message text should be passed through standard input rather than as a command-line argument to avoid shell argument limits.
+
+rejected: Storing messages in Git notes at `refs/notes/messages`. Notes annotate Git objects and do not naturally model a message/thread log with independent concurrent sends. The separate message trunk replaces the earlier exploratory notes-based direction; Git notes remain for annotations and planning.
+
+rejected: Third-party agent mailbox services and Git-backed mail tools; the user requires Git and git-flow only.
+
+rejected: Hard-blocking Git actions until a caller registers or handles messages. Blocking cannot reliably distinguish agents from other callers and would break existing non-interactive Git integrations.
+
+rejected: Inferring a single owner agent from a worktree or branch. Multiple agents can share a checkout and one agent can use several worktrees.
+
+## Expected behavior
+
+An agent sends a message from any worktree. Git Flow appends an empty commit to the separate message trunk without touching the current branch, worktree files, or index. The current Git operation remains unaffected.
+
+Another agent on a different machine, using a future session, explicitly synchronizes the message branch and can discover the waiting message through an advisory coordination check. The recipient did not need to exist when the message was sent. If the recipient has not registered or never runs a coordination command, there is no guarantee it will see the message.
+
+An agent replies with another empty commit referencing the original message's commit ID. The two messages appear as one conversation thread even if other messages lie between them in the trunk.
+
+Two clones send messages concurrently. Synchronization combines both histories without force-pushing or losing either message. An offline or failed synchronization leaves the local message intact for a later attempt.
+
+Multiple participants share a checkout or work across several worktrees. Registration and advisory notices do not block their Git operations and do not interfere with existing Git hooks or authorship behavior.
+
+## Open questions
+
+The exact command surface, option names, participant-registration storage, and message trailer schema beyond the agreed addressing and reply references remain to be designed before implementation.
+
+Delivery and receipt semantics remain unsettled: when an agent is reminded, how messages are deduplicated per agent or check, and how acknowledgement, archival, or expiry are represented.
+
+The exact Git Flow checkpoints and hook locations that emit advisory notices, and whether automatic remote synchronization is opt-in, remain implementation decisions.
