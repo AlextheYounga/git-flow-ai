@@ -8,15 +8,7 @@ fn managed_topic_worktree(directory: &path::Path, path: &path::Path) {
     git(directory, &["branch", "feature/example", "develop"]);
     let added = git_flow(
         directory,
-        &[
-            "worktree",
-            "add",
-            "feature/example",
-            "--path",
-            path.to_str().expect("UTF-8 topic worktree path"),
-            "--quiet",
-            "--no-cd",
-        ],
+        &["worktree", "add", "feature/example", "--path", path.to_str().expect("UTF-8 topic worktree path")],
     );
     assert!(added.status.success(), "worktree add failed: {}", String::from_utf8_lossy(&added.stderr));
 }

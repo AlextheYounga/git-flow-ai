@@ -16,7 +16,7 @@ fn busy_parent_worktree_rejects_a_second_finish_without_losing_recovery() {
     let template = format!("{}/{{{{ branch }}}}", worktree_root.path().display());
     git(directory.path(), &["config", "gitflow.worktreePath", &template]);
     let parent_path = worktree_root.path().join("develop");
-    let parent_added = git_flow(directory.path(), &["worktree", "add", "develop", "--quiet", "--no-cd"]);
+    let parent_added = git_flow(directory.path(), &["worktree", "add", "develop"]);
     assert!(
         parent_added.status.success(),
         "parent worktree add failed: {}",
@@ -26,7 +26,7 @@ fn busy_parent_worktree_rejects_a_second_finish_without_losing_recovery() {
 
     for name in ["first", "second"] {
         git(directory.path(), &["branch", &format!("feature/{name}"), "develop"]);
-        let added = git_flow(directory.path(), &["worktree", "add", &format!("feature/{name}"), "--quiet", "--no-cd"]);
+        let added = git_flow(directory.path(), &["worktree", "add", &format!("feature/{name}")]);
         assert!(added.status.success(), "topic worktree add failed: {}", String::from_utf8_lossy(&added.stderr));
     }
     let first_path = worktree_root.path().join("feature/first");
@@ -83,7 +83,7 @@ fn abort_finds_finish_state_after_child_update_moves_the_redirect() {
     let template = format!("{}/{{{{ branch }}}}", worktree_root.path().display());
     git(directory.path(), &["config", "gitflow.worktreePath", &template]);
     let main_path = worktree_root.path().join("main");
-    let main_added = git_flow(directory.path(), &["worktree", "add", "main", "--quiet", "--no-cd"]);
+    let main_added = git_flow(directory.path(), &["worktree", "add", "main"]);
     assert!(main_added.status.success(), "main worktree add failed: {}", String::from_utf8_lossy(&main_added.stderr));
     assert!(main_path.is_dir());
 
@@ -96,7 +96,7 @@ fn abort_finds_finish_state_after_child_update_moves_the_redirect() {
 
     let topic_path = worktree_root.path().join("hotfix/example");
     git(directory.path(), &["branch", "hotfix/example", "main"]);
-    let topic_added = git_flow(directory.path(), &["worktree", "add", "hotfix/example", "--quiet", "--no-cd"]);
+    let topic_added = git_flow(directory.path(), &["worktree", "add", "hotfix/example"]);
     assert!(
         topic_added.status.success(),
         "hotfix worktree add failed: {}",

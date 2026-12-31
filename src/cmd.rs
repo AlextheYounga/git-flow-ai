@@ -1,4 +1,3 @@
-mod completion;
 mod config;
 mod delete;
 mod finish;
@@ -9,14 +8,13 @@ mod overview;
 mod publish;
 mod recall;
 mod rename;
-mod shell_init;
 mod topic;
 mod update;
 pub mod version;
 mod worktree;
 use std::process::ExitCode;
 
-use clap::{Arg, ArgAction, Command};
+use clap::Command;
 
 pub fn execute() -> ExitCode {
     let mut root = root_command();
@@ -25,7 +23,6 @@ pub fn execute() -> ExitCode {
     let result = match matches.subcommand() {
         Some(("init", arguments)) => init::run(arguments),
         Some(("config", arguments)) => config::run(arguments),
-        Some(("completion", arguments)) => completion::run(arguments, &mut root),
         Some(("delete", arguments)) => delete::run_shorthand(arguments),
         Some(("integrate", arguments)) => integrate::run(arguments),
         Some(("notes", arguments)) => notes::run(arguments),
@@ -33,7 +30,6 @@ pub fn execute() -> ExitCode {
         Some(("publish", arguments)) => publish::run_shorthand(arguments),
         Some(("recall", arguments)) => recall::run(arguments),
         Some(("rename", arguments)) => rename::run_shorthand(arguments),
-        Some(("shell-init", arguments)) => shell_init::run(arguments),
         Some(("finish", arguments)) => finish::run_shorthand(arguments),
         Some(("update", arguments)) => update::run(None, arguments, false),
         Some(("rebase", arguments)) => update::run(None, arguments, true),
@@ -61,23 +57,14 @@ pub fn execute() -> ExitCode {
 
 fn root_command() -> Command {
     let mut root = Command::new("git-flow")
-        .about("git-flow-next is a modern reimplementation of git-flow")
+        .about("An AI-first git-flow workflow CLI")
         .long_about(
-            "git-flow-next is a modern reimplementation of git-flow in Rust with an \
+            "git-flow-ai is an AI-first reimplementation of git-flow in Rust with an \
              opinionated default workflow.\n\n\
              It provides commands for working with Git branches according to the git-flow model.",
         )
-        .arg(
-            Arg::new("verbose")
-                .short('v')
-                .long("verbose")
-                .action(ArgAction::SetTrue)
-                .global(true)
-                .help("Enable verbose output"),
-        )
         .subcommand(init::command())
         .subcommand(config::command())
-        .subcommand(completion::command())
         .subcommand(delete::shorthand_command())
         .subcommand(integrate::command())
         .subcommand(notes::command())
@@ -86,7 +73,6 @@ fn root_command() -> Command {
         .subcommand(publish::shorthand_command())
         .subcommand(recall::command())
         .subcommand(rename::shorthand_command())
-        .subcommand(shell_init::command())
         .subcommand(update::command())
         .subcommand(update::rebase_command())
         .subcommand(version::command());

@@ -21,7 +21,6 @@ fn remove_all_deletes_a_merged_branch_with_its_worktree() {
             destination.to_str().expect("UTF-8 worktree path"),
             "--no-fetch",
             "--no-note",
-            "--quiet",
         ],
     );
     assert!(started.status.success(), "feature start failed: {}", String::from_utf8_lossy(&started.stderr));
@@ -52,15 +51,7 @@ fn remove_all_preserves_unmerged_branch_until_force() {
     let destination = worktree_root.path().join("feature/example");
     let added = git_flow(
         directory.path(),
-        &[
-            "worktree",
-            "add",
-            "feature/example",
-            "--path",
-            destination.to_str().expect("UTF-8 worktree path"),
-            "--quiet",
-            "--no-cd",
-        ],
+        &["worktree", "add", "feature/example", "--path", destination.to_str().expect("UTF-8 worktree path")],
     );
     assert!(added.status.success(), "worktree add failed: {}", String::from_utf8_lossy(&added.stderr));
     fs::write(destination.join("topic.txt"), "unmerged topic content").expect("write unmerged topic content");

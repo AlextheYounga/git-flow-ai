@@ -7,7 +7,7 @@ use crate::{
     config,
     errors::FlowError,
     git::{self, Repo},
-    navigate, worktree,
+    worktree,
 };
 
 pub(in crate::cmd) fn command(branch_type: &str) -> Command {
@@ -32,19 +32,6 @@ pub(in crate::cmd) fn command(branch_type: &str) -> Command {
                 .long("force")
                 .action(ArgAction::SetTrue)
                 .help("Remove a plain directory in the way of a new worktree"),
-        )
-        .arg(
-            Arg::new("no-cd")
-                .long("no-cd")
-                .action(ArgAction::SetTrue)
-                .help("Do not write a navigation destination for the calling shell"),
-        )
-        .arg(
-            Arg::new("quiet")
-                .short('q')
-                .long("quiet")
-                .action(ArgAction::SetTrue)
-                .help("Do not print the shell-init tip"),
         )
 }
 
@@ -95,7 +82,7 @@ pub(in crate::cmd) fn run(branch_type: &str, matches: &ArgMatches) -> Result<(),
             ));
         }
         if !git::same_path(&existing.path, repo.work_tree()) {
-            navigate_to_worktree(&branch, &existing.path, false, matches.get_flag("no-cd"), matches.get_flag("quiet"));
+            report_worktree(&branch, &existing.path, false);
             return Ok(());
         }
     } else if matches.get_flag("worktree") {
@@ -107,7 +94,7 @@ pub(in crate::cmd) fn run(branch_type: &str, matches: &ArgMatches) -> Result<(),
             return Err(FlowError::WorktreePathOccupied(path.display().to_string()));
         }
         let path = worktree::create_at(&directory, &config, &repo, &branch, "", matches.get_flag("force"))?;
-        navigate_to_worktree(&branch, &path, true, matches.get_flag("no-cd"), matches.get_flag("quiet"));
+        report_worktree(&branch, &path, true);
         return Ok(());
     }
 
@@ -119,13 +106,12 @@ pub(in crate::cmd) fn run(branch_type: &str, matches: &ArgMatches) -> Result<(),
     Ok(())
 }
 
-fn navigate_to_worktree(branch: &str, path: &Path, created: bool, no_cd: bool, quiet: bool) {
+fn report_worktree(branch: &str, path: &Path, created: bool) {
     if created {
         println!("Created worktree for branch '{branch}' at {}", path.display());
     } else {
         println!("Worktree for branch '{branch}' at {}", path.display());
     }
-    navigate::announce_destination(path, no_cd, quiet);
 }
 
 fn list_branches(repo: &Repo, branch_type: &str, prefix: &str) -> Result<(), FlowError> {

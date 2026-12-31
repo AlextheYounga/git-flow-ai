@@ -97,8 +97,6 @@ pub(in crate::cmd) fn run(matches: &ArgMatches) -> Result<(), FlowError> {
             note: Some(false),
             worktree: Some(false),
             worktree_path: String::new(),
-            no_cd: true,
-            quiet: true,
         },
     )
     .map_err(|error| {

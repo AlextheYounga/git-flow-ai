@@ -18,15 +18,7 @@ fn worktree_marker_stays_local_during_shared_config_sync() {
     let destination = worktree_root.path().join("feature/example");
     let added = git_flow(
         directory.path(),
-        &[
-            "worktree",
-            "add",
-            "feature/example",
-            "--path",
-            destination.to_str().expect("UTF-8 worktree path"),
-            "--quiet",
-            "--no-cd",
-        ],
+        &["worktree", "add", "feature/example", "--path", destination.to_str().expect("UTF-8 worktree path")],
     );
     assert!(added.status.success());
     assert_eq!(config_value(directory.path(), "gitflow.worktree.feature/example.managed").as_deref(), Some("true"));

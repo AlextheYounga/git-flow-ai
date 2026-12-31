@@ -150,10 +150,10 @@ fn notes_commands_work_without_git_flow_init_and_in_linked_worktrees() {
     assert_eq!(repository_state(directory.path()), before);
 }
 
-// The notes command must be discoverable through the existing help and
-// completion surfaces, and must steer agents toward recall before list.
+// The notes command must be discoverable through its help output, and must
+// steer agents toward recall before list.
 #[test]
-fn help_and_completion_expose_notes_commands_and_recall_guidance() {
+fn help_exposes_notes_commands_and_recall_guidance() {
     let directory = repository();
     let bare = git_flow(directory.path(), &["notes"]);
     assert!(bare.status.success(), "{}", combined(&bare));
@@ -174,11 +174,4 @@ fn help_and_completion_expose_notes_commands_and_recall_guidance() {
     let list_help_text = String::from_utf8_lossy(&list_help.stdout);
     assert!(list_help_text.contains("git flow recall"), "{list_help_text}");
     assert!(list_help_text.contains("--plain"), "{list_help_text}");
-
-    let completion = git_flow(directory.path(), &["completion", "bash"]);
-    assert!(completion.status.success(), "{}", combined(&completion));
-    let script = String::from_utf8_lossy(&completion.stdout);
-    assert!(script.contains("git__flow,notes)"), "{script}");
-    assert!(script.contains("git__flow__subcmd__notes,list)"), "notes list completion should be registered");
-    assert!(script.contains("git__flow__subcmd__notes,sync)"), "notes sync completion should be registered");
 }

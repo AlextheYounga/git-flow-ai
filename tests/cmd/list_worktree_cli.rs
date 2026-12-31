@@ -67,15 +67,7 @@ fn custom_topic_types_can_list_their_worktree_paths() {
     let destination = directory.path().join("worktrees/spike-example");
     let added = git_flow(
         directory.path(),
-        &[
-            "worktree",
-            "add",
-            "spike/example",
-            "--path",
-            destination.to_str().expect("UTF-8 worktree path"),
-            "--quiet",
-            "--no-cd",
-        ],
+        &["worktree", "add", "spike/example", "--path", destination.to_str().expect("UTF-8 worktree path")],
     );
     assert!(added.status.success());
 

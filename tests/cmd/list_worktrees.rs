@@ -38,7 +38,7 @@ fn marks_missing_worktrees_and_preserves_unmanaged_provenance() {
     git(directory.path(), &["branch", "feature/handmade-missing", "develop"]);
     let managed_path = worktree_root.path().join("feature/managed-missing");
     let handmade_path = worktree_root.path().join("feature/handmade-missing");
-    let managed = git_flow(directory.path(), &["worktree", "add", "feature/managed-missing", "--quiet", "--no-cd"]);
+    let managed = git_flow(directory.path(), &["worktree", "add", "feature/managed-missing"]);
     assert!(managed.status.success());
     git(
         directory.path(),
@@ -133,15 +133,7 @@ fn worktree_listings_agree_on_marker_values() {
     let path = worktree_root.path().join("marker");
     let added = git_flow(
         directory.path(),
-        &[
-            "worktree",
-            "add",
-            "feature/marker",
-            "--path",
-            path.to_str().expect("UTF-8 worktree path"),
-            "--quiet",
-            "--no-cd",
-        ],
+        &["worktree", "add", "feature/marker", "--path", path.to_str().expect("UTF-8 worktree path")],
     );
     assert!(added.status.success());
 

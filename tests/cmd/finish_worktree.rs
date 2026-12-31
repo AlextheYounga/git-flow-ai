@@ -69,7 +69,7 @@ fn finish_can_keep_a_managed_worktree_detached() {
 }
 
 // Finishing from inside the topic worktree must run integration elsewhere and
-// leave the calling shell a surviving parent-worktree destination.
+// remove the topic worktree that invoked the command.
 #[test]
 fn finish_redirects_away_from_its_own_worktree() {
     let directory = repository();
@@ -77,28 +77,21 @@ fn finish_redirects_away_from_its_own_worktree() {
     let worktree_root = tempfile::tempdir().expect("create worktree root");
     topic_worktree(directory.path(), worktree_root.path());
     let topic_path = worktree_root.path().join("feature/example");
-    let cd_file = worktree_root.path().join("destination");
-    fs::write(&cd_file, "").expect("create empty navigation file");
 
     let finished = Command::new(env!("CARGO_BIN_EXE_git-flow"))
         .args(["feature", "finish", "--no-fetch", "--no-push"])
         .current_dir(&topic_path)
-        .env("GIT_FLOW_CD_FILE", &cd_file)
         .output()
         .expect("run finish from topic worktree");
     assert!(finished.status.success(), "finish failed: {}", String::from_utf8_lossy(&finished.stderr));
     assert!(!topic_path.exists());
-    assert_eq!(
-        fs::read_to_string(cd_file).expect("read navigation destination"),
-        format!("{}\n", directory.path().display())
-    );
     assert!(!branch_exists(directory.path(), "feature/example"));
 }
 
-// When the topic's parent already has a linked checkout, finish redirects into
-// that checkout and returns the shell there rather than to the main worktree.
+// When the topic's parent already has a linked checkout, finish performs the
+// integration in that checkout rather than in the main worktree.
 #[test]
-fn finish_navigates_to_the_parent_worktree_when_one_exists() {
+fn finish_uses_the_parent_worktree_when_one_exists() {
     let directory = repository();
     initialize(directory.path());
     let worktree_root = tempfile::tempdir().expect("create worktree root");
@@ -108,15 +101,7 @@ fn finish_navigates_to_the_parent_worktree_when_one_exists() {
     let parent_path = worktree_root.path().join("develop");
     let parent_added = git_flow(
         directory.path(),
-        &[
-            "worktree",
-            "add",
-            "develop",
-            "--path",
-            parent_path.to_str().expect("UTF-8 parent worktree path"),
-            "--quiet",
-            "--no-cd",
-        ],
+        &["worktree", "add", "develop", "--path", parent_path.to_str().expect("UTF-8 parent worktree path")],
     );
     assert!(
         parent_added.status.success(),
@@ -125,22 +110,16 @@ fn finish_navigates_to_the_parent_worktree_when_one_exists() {
     );
     topic_worktree(directory.path(), worktree_root.path());
     let topic_path = worktree_root.path().join("feature/example");
-    let cd_file = worktree_root.path().join("destination");
-    fs::write(&cd_file, "").expect("create empty navigation file");
 
     let finished = Command::new(env!("CARGO_BIN_EXE_git-flow"))
         .args(["feature", "finish", "--no-fetch", "--no-push"])
         .current_dir(&topic_path)
-        .env("GIT_FLOW_CD_FILE", &cd_file)
         .output()
         .expect("finish from topic worktree");
     assert!(finished.status.success(), "finish failed: {}", String::from_utf8_lossy(&finished.stderr));
-    assert_eq!(
-        fs::read_to_string(cd_file).expect("read navigation destination"),
-        format!("{}\n", parent_path.display())
-    );
     assert!(!topic_path.exists());
     assert!(parent_path.is_dir());
+    assert_eq!(String::from_utf8_lossy(&git(&parent_path, &["branch", "--show-current"]).stdout).trim(), "develop");
     assert!(!branch_exists(directory.path(), "feature/example"));
 }
 
@@ -193,11 +172,10 @@ fn finish_detaches_a_dirty_unmanaged_worktree_without_losing_files() {
     );
 }
 
-// A hand-created checkout stays on disk after finish even when it is dirty;
-// invoking there must not emit a navigation destination because that directory
-// survives detached at the same location.
+// A hand-created checkout stays on disk after finish even when it is dirty and
+// the invocation came from inside that checkout.
 #[test]
-fn finish_detaches_a_dirty_unmanaged_worktree_without_navigating() {
+fn finish_from_a_dirty_unmanaged_worktree_preserves_it() {
     let directory = repository();
     initialize(directory.path());
     git(directory.path(), &["branch", "feature/example", "develop"]);
@@ -205,13 +183,10 @@ fn finish_detaches_a_dirty_unmanaged_worktree_without_navigating() {
     let topic_path = worktree_root.path().join("handmade");
     git(directory.path(), &["worktree", "add", topic_path.to_str().expect("UTF-8 worktree path"), "feature/example"]);
     fs::write(topic_path.join("scratch.txt"), "keep me").expect("write untracked file");
-    let cd_file = worktree_root.path().join("destination");
-    fs::write(&cd_file, "").expect("create empty navigation file");
 
     let finished = Command::new(env!("CARGO_BIN_EXE_git-flow"))
         .args(["feature", "finish", "example", "--no-fetch", "--no-push"])
         .current_dir(&topic_path)
-        .env("GIT_FLOW_CD_FILE", &cd_file)
         .output()
         .expect("finish from handmade worktree");
     assert!(finished.status.success(), "finish failed: {}", String::from_utf8_lossy(&finished.stderr));
@@ -221,7 +196,6 @@ fn finish_detaches_a_dirty_unmanaged_worktree_without_navigating() {
         String::from_utf8_lossy(&git(&topic_path, &["rev-parse", "--abbrev-ref", "HEAD"]).stdout).trim(),
         "HEAD"
     );
-    assert!(fs::read_to_string(cd_file).expect("read navigation file").is_empty());
 }
 
 // Worktree flags are a no-op for a topic branch checked out in the main

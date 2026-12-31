@@ -13,29 +13,13 @@ fn prune_removes_stale_entries_and_their_markers() {
     let destination = worktree_root.path().join("feature/example");
     let added = git_flow(
         directory.path(),
-        &[
-            "worktree",
-            "add",
-            "feature/example",
-            "--path",
-            destination.to_str().expect("UTF-8 worktree path"),
-            "--quiet",
-            "--no-cd",
-        ],
+        &["worktree", "add", "feature/example", "--path", destination.to_str().expect("UTF-8 worktree path")],
     );
     assert!(added.status.success());
     let live_destination = worktree_root.path().join("feature/keep");
     let live = git_flow(
         directory.path(),
-        &[
-            "worktree",
-            "add",
-            "feature/keep",
-            "--path",
-            live_destination.to_str().expect("UTF-8 live worktree path"),
-            "--quiet",
-            "--no-cd",
-        ],
+        &["worktree", "add", "feature/keep", "--path", live_destination.to_str().expect("UTF-8 live worktree path")],
     );
     assert!(live.status.success());
     fs::remove_dir_all(&destination).expect("remove worktree directory manually");
@@ -68,15 +52,7 @@ fn prune_clears_provenance_after_a_managed_worktree_is_detached() {
     let destination = worktree_root.path().join("feature/example");
     let added = git_flow(
         directory.path(),
-        &[
-            "worktree",
-            "add",
-            "feature/example",
-            "--path",
-            destination.to_str().expect("UTF-8 worktree path"),
-            "--quiet",
-            "--no-cd",
-        ],
+        &["worktree", "add", "feature/example", "--path", destination.to_str().expect("UTF-8 worktree path")],
     );
     assert!(added.status.success());
     git(&destination, &["checkout", "--detach"]);

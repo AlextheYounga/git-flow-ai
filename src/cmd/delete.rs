@@ -180,7 +180,7 @@ fn run_with_branch_type(branch_type: Option<&str>, matches: &ArgMatches) -> Resu
                 .map_err(|error| FlowError::git(format!("delete branch '{full_branch}'"), error))?;
         }
 
-        let repo = cleanup::free(&repo, &full_branch, worktree_options, None)?;
+        let repo = cleanup::free(&repo, &full_branch, worktree_options)?;
         repo.delete_branch(&full_branch, force)
             .map_err(|error| FlowError::git(format!("delete branch '{full_branch}'"), error))?;
         if delete_remote {

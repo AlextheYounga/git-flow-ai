@@ -15,15 +15,13 @@ fn start_worktree_flags_use_the_last_ordered_intent() {
 
     let opted_out = git_flow(
         directory.path(),
-        &["feature", "start", "without-worktree", "--worktree", "--no-worktree", "--no-fetch", "--quiet"],
+        &["feature", "start", "without-worktree", "--worktree", "--no-worktree", "--no-fetch"],
     );
     assert!(opted_out.status.success(), "start failed: {}", String::from_utf8_lossy(&opted_out.stderr));
     assert!(!worktree_root.path().join("feature/without-worktree").exists());
 
-    let opted_in = git_flow(
-        directory.path(),
-        &["feature", "start", "with-worktree", "--no-worktree", "--worktree", "--no-fetch", "--quiet"],
-    );
+    let opted_in =
+        git_flow(directory.path(), &["feature", "start", "with-worktree", "--no-worktree", "--worktree", "--no-fetch"]);
     assert!(opted_in.status.success(), "start failed: {}", String::from_utf8_lossy(&opted_in.stderr));
     assert!(worktree_root.path().join("feature/with-worktree").is_dir());
     assert_eq!(
@@ -43,8 +41,7 @@ fn no_worktree_flag_overrides_a_topic_type_default() {
     git(directory.path(), &["config", "gitflow.worktreePath", &template]);
     git(directory.path(), &["config", "gitflow.branch.feature.worktree", "true"]);
 
-    let started =
-        git_flow(directory.path(), &["feature", "start", "ordinary", "--no-worktree", "--no-fetch", "--quiet"]);
+    let started = git_flow(directory.path(), &["feature", "start", "ordinary", "--no-worktree", "--no-fetch"]);
     assert!(started.status.success(), "start failed: {}", String::from_utf8_lossy(&started.stderr));
     assert!(!worktree_root.path().join("feature/ordinary").exists());
     assert_eq!(
@@ -79,7 +76,6 @@ fn worktree_start_uses_its_explicit_base_without_moving_the_caller() {
             destination.to_str().expect("UTF-8 worktree path"),
             "--no-fetch",
             "--no-note",
-            "--quiet",
         ],
     );
     assert!(started.status.success(), "start failed: {}", String::from_utf8_lossy(&started.stderr));
@@ -109,7 +105,7 @@ fn worktree_start_from_a_linked_checkout_uses_the_main_repository_template() {
     git(directory.path(), &["worktree", "add", runner_path.to_str().expect("UTF-8 runner path"), "runner"]);
 
     let started = Command::new(env!("CARGO_BIN_EXE_git-flow"))
-        .args(["feature", "start", "from-linked", "--worktree", "--no-fetch", "--quiet"])
+        .args(["feature", "start", "from-linked", "--worktree", "--no-fetch"])
         .current_dir(&runner_path)
         .output()
         .expect("start a topic from a linked checkout");
@@ -138,7 +134,7 @@ fn worktree_type_default_creates_a_managed_checkout() {
     git(directory.path(), &["config", "gitflow.worktreePath", &template]);
     git(directory.path(), &["config", "gitflow.branch.feature.worktree", "true"]);
 
-    let started = git_flow(directory.path(), &["feature", "start", "defaulted", "--no-fetch", "--quiet"]);
+    let started = git_flow(directory.path(), &["feature", "start", "defaulted", "--no-fetch"]);
     assert!(started.status.success(), "start failed: {}", String::from_utf8_lossy(&started.stderr));
     let destination = worktree_root.path().join("feature/defaulted");
     assert!(destination.join(".git").exists());
@@ -165,7 +161,6 @@ fn worktree_start_preserves_fetch_flag_behavior() {
             "--worktree-path",
             no_fetch_path.to_str().expect("UTF-8 no-fetch path"),
             "--no-fetch",
-            "--quiet",
         ],
     );
     assert!(no_fetch.status.success(), "no-fetch start failed: {}", String::from_utf8_lossy(&no_fetch.stderr));
@@ -182,7 +177,6 @@ fn worktree_start_preserves_fetch_flag_behavior() {
             "--worktree-path",
             fetch_path.to_str().expect("UTF-8 fetch path"),
             "--fetch",
-            "--quiet",
         ],
     );
     assert!(fetch.status.success(), "fetch start failed: {}", String::from_utf8_lossy(&fetch.stderr));

@@ -10,7 +10,7 @@ use crate::{
     config,
     errors::FlowError,
     git::{self, Repo},
-    navigate, worktree as worktree_paths,
+    worktree as worktree_paths,
 };
 
 pub(super) fn command() -> Command {
@@ -27,19 +27,6 @@ pub(super) fn command() -> Command {
                         .long("path")
                         .value_name("PATH")
                         .help("Create the worktree at this path instead of the computed one"),
-                )
-                .arg(
-                    Arg::new("no-cd")
-                        .long("no-cd")
-                        .action(ArgAction::SetTrue)
-                        .help("Do not write a navigation destination for the calling shell"),
-                )
-                .arg(
-                    Arg::new("quiet")
-                        .short('q')
-                        .long("quiet")
-                        .action(ArgAction::SetTrue)
-                        .help("Do not print the shell-init tip"),
                 ),
         )
         .subcommand(
@@ -54,13 +41,7 @@ pub(super) fn command() -> Command {
                 )
                 .arg(Arg::new("force").long("force").action(ArgAction::SetTrue).help(
                     "Remove even with uncommitted or untracked changes, and with --all delete an unmerged branch too",
-                ))
-                .arg(
-                    Arg::new("no-cd")
-                        .long("no-cd")
-                        .action(ArgAction::SetTrue)
-                        .help("Do not write a navigation destination for the calling shell"),
-                ),
+                )),
         )
         .subcommand(Command::new("list").about("List linked worktrees"))
         .subcommand(Command::new("prune").about("Drop stale worktree entries"))
@@ -126,7 +107,6 @@ fn add(directory: &Path, repo: &Repo, matches: &ArgMatches) -> Result<(), FlowEr
     let target = worktree_paths::create_at(directory, &config, repo, branch, path, false)?;
 
     println!("Created worktree for branch '{branch}' at {}", target.display());
-    navigate::announce_destination(&target, matches.get_flag("no-cd"), matches.get_flag("quiet"));
     Ok(())
 }
 
@@ -178,17 +158,9 @@ fn remove(directory: &Path, repo: &Repo, matches: &ArgMatches) -> Result<(), Flo
             .map_err(|error| FlowError::git(format!("delete branch '{branch}'"), error))?;
     }
 
-    let stranded = env::current_dir().ok().is_some_and(|current| git::is_within(&current, &entry.path));
-    let destination_file = if stranded && !matches.get_flag("no-cd") { navigate::destination_file() } else { None };
-
     operation_repo.remove_worktree(&entry.path, force).map_err(|error| FlowError::git("remove worktree", error))?;
     if let Err(error) = worktree_paths::clear_marker(&operation_repo, branch) {
         eprintln!("Warning: failed to clear worktree provenance for '{branch}': {error}");
-    }
-    if let Some(destination_file) = destination_file
-        && let Err(error) = navigate::write_destination_to(&destination_file, &main)
-    {
-        eprintln!("Warning: {error}");
     }
     if all {
         operation_repo

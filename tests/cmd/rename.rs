@@ -121,7 +121,7 @@ fn migrates_worktree_provenance_when_renaming_a_branch() {
     let worktree_root = tempfile::tempdir().expect("create worktree root");
     let template = format!("{}/{{{{ branch }}}}", worktree_root.path().display());
     git(directory.path(), &["config", "gitflow.worktreePath", &template]);
-    let started = git_flow(directory.path(), &["feature", "start", "old", "--worktree", "--no-fetch", "--quiet"]);
+    let started = git_flow(directory.path(), &["feature", "start", "old", "--worktree", "--no-fetch"]);
     assert!(started.status.success(), "start failed: {}", String::from_utf8_lossy(&started.stderr));
     let destination = worktree_root.path().join("feature/old");
 
@@ -151,7 +151,7 @@ fn preserves_a_false_worktree_marker_when_renaming() {
     let worktree_root = tempfile::tempdir().expect("create worktree root");
     let template = format!("{}/{{{{ branch }}}}", worktree_root.path().display());
     git(directory.path(), &["config", "gitflow.worktreePath", &template]);
-    let started = git_flow(directory.path(), &["feature", "start", "old", "--worktree", "--no-fetch", "--quiet"]);
+    let started = git_flow(directory.path(), &["feature", "start", "old", "--worktree", "--no-fetch"]);
     assert!(started.status.success());
     git(directory.path(), &["config", "--local", "gitflow.worktree.feature/old.managed", "false"]);
 
@@ -172,7 +172,7 @@ fn rename_from_inside_a_worktree_preserves_dotted_mixed_case_keys() {
     let worktree_root = tempfile::tempdir().expect("create worktree root");
     let template = format!("{}/{{{{ branch }}}}", worktree_root.path().display());
     git(directory.path(), &["config", "gitflow.worktreePath", &template]);
-    let started = git_flow(directory.path(), &["feature", "start", "A.b/Cd", "--worktree", "--no-fetch", "--quiet"]);
+    let started = git_flow(directory.path(), &["feature", "start", "A.b/Cd", "--worktree", "--no-fetch"]);
     assert!(started.status.success(), "start failed: {}", String::from_utf8_lossy(&started.stderr));
     let linked_path = worktree_root.path().join("feature/A.b/Cd");
 

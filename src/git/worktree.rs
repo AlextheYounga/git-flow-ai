@@ -1,6 +1,5 @@
 use std::env;
 use std::ffi;
-use std::path;
 use std::path::{Component, Path, PathBuf};
 
 use super::{Repo, output_at, output_detail};
@@ -126,18 +125,6 @@ pub(crate) fn same_path(left: &Path, right: &Path) -> bool {
     let left = resolve_path(left);
     let right = resolve_path(right);
     if cfg!(windows) { left.to_string_lossy().eq_ignore_ascii_case(&right.to_string_lossy()) } else { left == right }
-}
-
-pub(crate) fn is_within(child: &Path, parent: &Path) -> bool {
-    let child = resolve_path(child);
-    let parent = resolve_path(parent);
-    if cfg!(windows) {
-        let child = child.to_string_lossy().to_ascii_uppercase();
-        let parent = parent.to_string_lossy().to_ascii_uppercase();
-        child == parent || child.strip_prefix(&parent).is_some_and(|rest| rest.starts_with(path::MAIN_SEPARATOR))
-    } else {
-        child == parent || child.starts_with(parent)
-    }
 }
 
 fn resolve_path(path: &Path) -> PathBuf {

@@ -3,7 +3,6 @@ pub(crate) mod config;
 pub(crate) mod errors;
 pub(crate) mod git;
 pub(crate) mod hooks;
-mod navigate;
 mod prompts;
 mod recall;
 pub use cmd::version;

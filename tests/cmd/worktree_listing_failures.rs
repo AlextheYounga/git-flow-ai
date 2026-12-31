@@ -72,15 +72,7 @@ fn worktree_listings_abort_when_provenance_cannot_be_read() {
     let destination = worktree_root.path().join("feature/example");
     let added = git_flow(
         directory.path(),
-        &[
-            "worktree",
-            "add",
-            "feature/example",
-            "--path",
-            destination.to_str().expect("UTF-8 worktree path"),
-            "--quiet",
-            "--no-cd",
-        ],
+        &["worktree", "add", "feature/example", "--path", destination.to_str().expect("UTF-8 worktree path")],
     );
     assert!(added.status.success());
 
@@ -110,15 +102,7 @@ fn worktree_list_uses_bulk_reads() {
         let destination = worktree_root.path().join(&branch);
         let added = git_flow(
             directory.path(),
-            &[
-                "worktree",
-                "add",
-                &branch,
-                "--path",
-                destination.to_str().expect("UTF-8 worktree path"),
-                "--quiet",
-                "--no-cd",
-            ],
+            &["worktree", "add", &branch, "--path", destination.to_str().expect("UTF-8 worktree path")],
         );
         assert!(added.status.success(), "worktree add failed: {}", String::from_utf8_lossy(&added.stderr));
     }
