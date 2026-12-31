@@ -21,3 +21,5 @@ learned: Verified on refactor/dependencies with `cargo test --locked --offline -
 learned: Follow-up functional coverage verifies identical note blobs, staged rename delete/add behavior and status labels, leading message newlines, and bare object-only recall. The final suite has 504 passing tests; Clippy and the locked release build pass.
 
 constraint: The Yarn collision retry branch has no dedicated collision-injection test; it was checked by code inspection and the existing release test suite.
+
+learned: Final compatibility checks match pinned git2 probes for Status(...) labels, repeated subject spaces, continuation lines, and whitespace-only paragraph separators. Bare object-only recall works while bare path-scope queries fail with the worktree requirement. The pinned git2 statuses_ignore_status_config test and direct probes both produce delete/add entries for staged renames, so --no-renames is retained deliberately.
