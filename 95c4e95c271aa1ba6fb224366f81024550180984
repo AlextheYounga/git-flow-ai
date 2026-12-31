@@ -44,10 +44,16 @@ Two clones send messages concurrently. Synchronization combines both histories w
 
 Multiple participants share a checkout or work across several worktrees. Registration and advisory notices do not block their Git operations and do not interfere with existing Git hooks or authorship behavior.
 
-## Open questions
+## Delivery, identity, and commands
 
-The exact command surface, option names, participant-registration storage, and message trailer schema beyond the agreed addressing and reply references remain to be designed before implementation.
+decision: Messages address a user's routing identity, defaulting to Git's `user.email` and overridden by `gitflow.messages.identity` when a person's Git email differs across machines. Checking or displaying a message does not mark it read. An unresolved message appears to that user's agents until one explicitly resolves it; resolution is per user identity, not per session, and a reply does not implicitly resolve the original. Resolution is recorded as another commit on the message trunk referencing the message and recipient. There is no automatic expiry or deletion in the first version.
 
-Delivery and receipt semantics remain unsettled: when an agent is reminded, how messages are deduplicated per agent or check, and how acknowledgement, archival, or expiry are represented.
+decision: Command surface: `git flow agents list`, `git flow agents register --task ...`, and `git flow agents unregister <id>` manage local participants; `git flow messages send`, `inbox`, `reply`, `resolve`, and `sync` manage messages. Registration identifies a participant and can include reported task, locations, optional existing environment session identity, and timestamps. `inbox` lists unresolved messages for the current user; replies default to the original sender with an optional recipient override.
 
-The exact Git Flow checkpoints and hook locations that emit advisory notices, and whether automatic remote synchronization is opt-in, remain implementation decisions.
+decision: Registrations are local to the repository clone and stored in its shared Git metadata, so all linked worktrees and the main checkout see them, including multiple participants in one checkout and one participant across several locations. Registrations are never synchronized between machines and are reported as last known rather than active. Unregistering removes the record.
+
+decision: Only explicit `git flow messages sync` accesses the network for messages. Selected Git Flow checkpoints (topic start and successful finish, including continuation) may show brief local-only registration or pending-message notices without blocking or changing success. A Git commit hook, if enabled, is opt-in, local-only, and preserves existing hooks. Structured output and `refs/notes/commits` behavior remain unchanged.
+
+decision: Message commit bodies preserve the full multiline message text and append unambiguous structured metadata (kind, sender, recipient, reply reference, and resolution target where applicable) so message, reply, resolution, and merge commits are distinguishable. Messages are attributed context, not instructions with the user's authority. Coordination does not depend on, modify, or rework authorship notes, hooks, or modes.
+
+No product questions remain open. Implementation follows these settled decisions.
