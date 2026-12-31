@@ -1,0 +1,13 @@
+# Delete a worktree's branch with --all
+
+intent: Let `git flow worktree remove --all` delete a branch together with its linked worktree, while plain `worktree remove` keeps its current behavior of removing only the checkout.
+
+decision: `--all` deletes only the local branch and clears git-flow's recorded base state for it. Safe deletion follows Git's `branch -d` eligibility (merged into its configured upstream, or into the current branch of the operation repository when no upstream exists), and that check runs before worktree removal so refusals leave both the checkout and branch intact. Passing `--force` keeps its existing dirty-worktree meaning and also authorizes force-deleting an unmerged branch with `--all`.
+
+decision: Update the command description, flag help, success message (`branch kept` or `branch deleted`), and README so the default branch-preserving behavior and the `--all` consequence are explicit.
+
+rejected: Always force-deleting the branch with `--all`, because an accidental `--all` on a branch with unmerged commits would discard work; requiring `--force` for that case matches the `git flow delete` policy while still allowing explicit cleanup.
+
+## Expected behavior
+
+Removing a clean merged branch worktree with `--all` removes the directory and registration, deletes the branch, clears its worktree marker and base config, and reports that the branch was deleted. Removing an unmerged branch with `--all` without `--force` fails before mutating the worktree; `--all --force` removes both even when the branch is unmerged and the checkout is dirty.
