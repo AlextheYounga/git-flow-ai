@@ -26,3 +26,9 @@ constraint: Functional tests must run the real `git-flow` binary in isolated rep
 - `git flow notes view [OBJECT] [--ref <REF>] [--raw]` renders Markdown on a human TTY and outputs exact note bytes when piped, with `--raw`, or under a harness marker; missing notes or unknown objects fail non-zero and leave repository state untouched.
 - `git flow notes push|pull|sync [--remote <REMOTE>]` transfer only `refs/notes/commits`, merge concurrent notes, refuse to overwrite remote notes on non-fast-forward or conflict, and give clear no-op messages.
 - Help, README, and shell completion include the `notes` commands and the `recall` guidance.
+
+## Delivery
+
+Implemented on `feature/inspect-notes` in commit 3485255 (`feat(notes): add notes inspection and refs/notes/commits sync commands`).
+
+Verified: `cargo fmt --check`; `cargo test` (469 passed, including 15 new notes tests); `cargo clippy --all-targets -- -A clippy::module_inception -A clippy::duplicate_mod -D warnings`. Plain `cargo clippy --all-targets -- -D warnings` fails on pre-existing lints unrelated to this change with the installed clippy 1.100.0: `module_inception` in `src/recall/mod.rs:6` and `duplicate_mod` in `tests/cmd/recall/*.rs`.
