@@ -12,23 +12,40 @@ use crate::{
 #[derive(Clone, Copy)]
 pub(crate) enum HookAction {
     Start,
+    Finish,
 }
 
 impl HookAction {
     fn name(self) -> &'static str {
         match self {
             Self::Start => "start",
+            Self::Finish => "finish",
         }
     }
 
     fn arguments(self, context: &HookContext) -> Vec<&str> {
-        vec![
+        let arguments = [
             context.branch_name.as_str(),
             context.origin.as_str(),
             context.full_branch.as_str(),
             context.base_branch.as_str(),
-        ]
+        ];
+        if matches!(self, Self::Start) {
+            arguments.to_vec()
+        } else {
+            arguments[..3].to_vec()
+        }
     }
+}
+
+pub(crate) struct FilterContext {
+    pub branch_type: String,
+    pub branch_name: String,
+    pub version: String,
+    pub tag_message: String,
+    pub base_branch: String,
+    pub full_branch: String,
+    pub origin: String,
 }
 
 pub(crate) struct HookContext {
@@ -38,6 +55,52 @@ pub(crate) struct HookContext {
     pub base_branch: String,
     pub origin: String,
     pub version: String,
+}
+
+pub(crate) fn run_tag_message_filter(
+    repo: &Repo,
+    context: &FilterContext,
+) -> Result<String, FlowError> {
+    let name = format!("filter-flow-{}-finish-tag-message", context.branch_type);
+    let Some(path) = hook_path(repo, &name)? else {
+        return Ok(context.tag_message.clone());
+    };
+    let environment = vec![
+        ("BRANCH_TYPE".to_owned(), context.branch_type.clone()),
+        ("BRANCH_NAME".to_owned(), context.branch_name.clone()),
+        ("BASE_BRANCH".to_owned(), context.base_branch.clone()),
+        ("ORIGIN".to_owned(), context.origin.clone()),
+        ("BRANCH".to_owned(), context.full_branch.clone()),
+        ("VERSION".to_owned(), context.version.clone()),
+    ];
+    let output = run_script(
+        repo,
+        &path,
+        &[&context.version, &context.tag_message],
+        &environment,
+    )
+    .map_err(|error| {
+        FlowError::git(
+            "run tag message filter",
+            format!("tag message filter '{name}' failed: {error}"),
+        )
+    })?;
+    if !output.status.success() {
+        return Err(FlowError::git(
+            "run tag message filter",
+            format!(
+                "tag message filter '{name}' failed: exit code {}: {}",
+                exit_code(&output),
+                String::from_utf8_lossy(&output.stderr).trim()
+            ),
+        ));
+    }
+    let filtered = String::from_utf8_lossy(&output.stdout).trim().to_owned();
+    Ok(if filtered.is_empty() {
+        context.tag_message.clone()
+    } else {
+        filtered
+    })
 }
 
 pub(crate) fn run_version_filter(
@@ -81,14 +144,18 @@ pub(crate) fn with_hooks(
 ) -> Result<(), FlowError> {
     run_pre_hook(repo, action, &context)?;
     let result = operation();
-    let exit_code = if result.is_ok() { "0" } else { "1" };
+    let exit_code = if result.is_ok() { 0 } else { 1 };
     if let Some(output) = run_post_hook(repo, action, &context, exit_code) {
         print!("{output}");
     }
     result
 }
 
-fn run_pre_hook(repo: &Repo, action: HookAction, context: &HookContext) -> Result<(), FlowError> {
+pub(crate) fn run_pre_hook(
+    repo: &Repo,
+    action: HookAction,
+    context: &HookContext,
+) -> Result<(), FlowError> {
     let name = format!("pre-flow-{}-{}", context.branch_type, action.name());
     let Some(path) = hook_path(repo, &name)? else {
         return Ok(());
@@ -118,11 +185,11 @@ fn run_pre_hook(repo: &Repo, action: HookAction, context: &HookContext) -> Resul
     ))
 }
 
-fn run_post_hook(
+pub(crate) fn run_post_hook(
     repo: &Repo,
     action: HookAction,
     context: &HookContext,
-    exit_code: &str,
+    exit_code: i32,
 ) -> Option<String> {
     let name = format!("post-flow-{}-{}", context.branch_type, action.name());
     let path = hook_path(repo, &name).ok().flatten()?;
@@ -202,7 +269,7 @@ fn run_script(
         .map_err(|error| format!("could not execute {}: {error}", path.display()))
 }
 
-fn hook_environment(context: &HookContext, exit_code: Option<&str>) -> Vec<(String, String)> {
+fn hook_environment(context: &HookContext, exit_code: Option<i32>) -> Vec<(String, String)> {
     let mut environment = vec![
         ("BRANCH".to_owned(), context.full_branch.clone()),
         ("BRANCH_NAME".to_owned(), context.branch_name.clone()),
@@ -214,7 +281,7 @@ fn hook_environment(context: &HookContext, exit_code: Option<&str>) -> Vec<(Stri
         environment.push(("VERSION".to_owned(), context.version.clone()));
     }
     if let Some(exit_code) = exit_code {
-        environment.push(("EXIT_CODE".to_owned(), exit_code.to_owned()));
+        environment.push(("EXIT_CODE".to_owned(), exit_code.to_string()));
     }
     environment
 }

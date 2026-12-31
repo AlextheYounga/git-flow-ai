@@ -1,4 +1,5 @@
 mod cli;
+mod hooks;
 mod nonstandard;
 mod options;
 mod push;
@@ -223,6 +224,7 @@ fn run_with_branch_type(branch_type: Option<&str>, matches: &ArgMatches) -> Resu
         push_tag: options.push_tag,
         ..MergeState::default()
     };
+    hooks::run_pre(&repo, &state, &config.remote, branch_config.tag)?;
     merge_state::save(&repo, &state).map_err(|error| FlowError::git("save merge state", error))?;
     let state = super::merge_workflow::execute(&repo, &config, state, "delete_branch")?;
     complete_finish(&repo, &directory, &config, &state)
@@ -369,5 +371,6 @@ fn complete_finish(
         state.updated_branches.len()
     );
     println!("You are now on branch '{landing_branch}'");
+    hooks::run_post(repo, state, &config.remote);
     Ok(())
 }

@@ -5,6 +5,7 @@ use crate::{
     config::Config,
     errors::FlowError,
     git::Repo,
+    hooks::{self, FilterContext},
     merge_state::{self, MergeState},
 };
 
@@ -30,7 +31,7 @@ pub(super) fn execute(
                 save_state(repo, &state)?;
             }
             "create_tag" => {
-                create_tag(repo, &state)?;
+                create_tag(repo, config, &state)?;
                 state.current_step = "update_children".to_owned();
                 save_state(repo, &state)?;
             }
@@ -166,15 +167,35 @@ fn commit_parent_merge(repo: &Repo, state: &MergeState) -> Result<(), FlowError>
         .map_err(|error| FlowError::git(format!("commit {operation} merge"), error))
 }
 
-fn create_tag(repo: &Repo, state: &MergeState) -> Result<(), FlowError> {
+fn create_tag(repo: &Repo, config: &Config, state: &MergeState) -> Result<(), FlowError> {
     if !state.should_tag {
         return Ok(());
     }
+    let tag_message = if state.action == "finish" {
+        let filtered = hooks::run_tag_message_filter(
+            repo,
+            &FilterContext {
+                branch_type: state.branch_type.clone(),
+                branch_name: state.branch_name.clone(),
+                version: state.tag_name.clone(),
+                tag_message: state.tag_message.clone(),
+                base_branch: state.parent_branch.clone(),
+                full_branch: state.full_branch_name.clone(),
+                origin: config.remote.clone(),
+            },
+        )?;
+        if filtered != state.tag_message {
+            println!("Tag message filter modified the message");
+        }
+        filtered
+    } else {
+        state.tag_message.clone()
+    };
     let message_file =
         (!state.tag_message_file.is_empty()).then(|| std::path::Path::new(&state.tag_message_file));
     repo.create_annotated_tag(
         &state.tag_name,
-        &state.tag_message,
+        &tag_message,
         message_file,
         state.should_sign,
         &state.signing_key,
