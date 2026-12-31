@@ -72,6 +72,8 @@ lifecycle: `start`, `publish`, `track`, `checkout`, `list`, `rename`, `delete`,
 | `git flow shell-init` | Print a shell script that lets commands change your directory |
 | `git flow completion` | Emit completions for bash, zsh, fish, and PowerShell |
 
+`git flow worktree remove <branch>` removes a branch's linked checkout while keeping the branch; add `--all` to delete the branch too.
+
 Run `git flow <command> --help` for the full option set of any command.
 
 ## Recall

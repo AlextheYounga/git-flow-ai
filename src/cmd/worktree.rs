@@ -40,13 +40,21 @@ pub(super) fn command() -> Command {
         )
         .subcommand(
             Command::new("remove")
-                .about("Remove a branch worktree while keeping the branch")
+                .about("Remove a worktree for a branch, optionally deleting the branch")
                 .arg(Arg::new("branch").required(true).value_name("BRANCH"))
+                .arg(
+                    Arg::new("all")
+                        .long("all")
+                        .action(ArgAction::SetTrue)
+                        .help("Delete the branch as well as its worktree"),
+                )
                 .arg(
                     Arg::new("force")
                         .long("force")
                         .action(ArgAction::SetTrue)
-                        .help("Remove even with uncommitted or untracked changes"),
+                        .help(
+                            "Remove even with uncommitted or untracked changes, and with --all delete an unmerged branch too",
+                        ),
                 )
                 .arg(
                     Arg::new("no-cd")
@@ -167,6 +175,7 @@ fn remove(directory: &Path, repo: &Repo, matches: &ArgMatches) -> Result<(), Flo
     }
 
     let force = matches.get_flag("force");
+    let all = matches.get_flag("all");
     let directory_exists = match std::fs::metadata(&entry.path) {
         Ok(_) => true,
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => false,
@@ -191,14 +200,6 @@ fn remove(directory: &Path, repo: &Repo, matches: &ArgMatches) -> Result<(), Flo
         }
     }
 
-    let stranded = std::env::current_dir()
-        .ok()
-        .is_some_and(|current| git::is_within(&current, &entry.path));
-    let destination_file = if stranded && !matches.get_flag("no-cd") {
-        navigate::destination_file()
-    } else {
-        None
-    };
     let main = repo
         .main_work_tree()
         .map_err(|error| FlowError::git("resolve the main worktree", error))?;
@@ -206,6 +207,20 @@ fn remove(directory: &Path, repo: &Repo, matches: &ArgMatches) -> Result<(), Flo
         repo.clone()
     } else {
         Repo::open(&main).map_err(|error| FlowError::git("open the main worktree", error))?
+    };
+    if all && !force {
+        operation_repo
+            .ensure_branch_merged(branch)
+            .map_err(|error| FlowError::git(format!("delete branch '{branch}'"), error))?;
+    }
+
+    let stranded = std::env::current_dir()
+        .ok()
+        .is_some_and(|current| git::is_within(&current, &entry.path));
+    let destination_file = if stranded && !matches.get_flag("no-cd") {
+        navigate::destination_file()
+    } else {
+        None
     };
 
     operation_repo
@@ -219,8 +234,18 @@ fn remove(directory: &Path, repo: &Repo, matches: &ArgMatches) -> Result<(), Flo
     {
         eprintln!("Warning: {error}");
     }
+    if all {
+        operation_repo
+            .delete_branch(branch, force)
+            .map_err(|error| FlowError::git(format!("delete branch '{branch}'"), error))?;
+        let base_key = git::base_branch_key(branch);
+        if let Err(error) = git::unset_config_if_present(operation_repo.work_tree(), &base_key) {
+            eprintln!("Warning: failed to clean up base config for '{branch}': {error}");
+        }
+    }
+    let outcome = if all { "branch deleted" } else { "branch kept" };
     println!(
-        "Removed worktree for branch '{branch}' at {}",
+        "Removed worktree for branch '{branch}' at {} ({outcome})",
         entry.path.display()
     );
     Ok(())

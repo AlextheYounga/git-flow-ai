@@ -130,6 +130,8 @@ mod worktree_listing_failures;
 mod worktree_navigation;
 #[path = "cmd/worktree_prune.rs"]
 mod worktree_prune;
+#[path = "cmd/worktree_remove_all.rs"]
+mod worktree_remove_all;
 #[path = "cmd/worktree_shared_config.rs"]
 mod worktree_shared_config;
 #[path = "cmd/worktree_validation.rs"]

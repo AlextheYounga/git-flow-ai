@@ -247,27 +247,8 @@ fn run_with_branch_type(branch_type: Option<&str>, matches: &ArgMatches) -> Resu
         )?;
 
         if !force {
-            let merge_target = match repo
-                .tracking_branch(&full_branch)
-                .map_err(|error| FlowError::git("find branch upstream", error))?
-            {
-                Some(tracking) => tracking,
-                None => repo
-                    .current_branch()
-                    .map_err(|error| FlowError::git("get current branch", error))?
-                    .ok_or_else(|| FlowError::git("get current branch", "no current branch"))?,
-            };
-            if !repo
-                .is_ancestor(&full_branch, &merge_target)
-                .map_err(|error| FlowError::git("check whether branch is merged", error))?
-            {
-                return Err(FlowError::git(
-                    format!("delete branch '{full_branch}'"),
-                    format!(
-                        "the branch is not fully merged into '{merge_target}'; use --force to delete it anyway"
-                    ),
-                ));
-            }
+            repo.ensure_branch_merged(&full_branch)
+                .map_err(|error| FlowError::git(format!("delete branch '{full_branch}'"), error))?;
         }
 
         let repo = worktree_cleanup::free(&repo, &full_branch, worktree_options, None)?;
