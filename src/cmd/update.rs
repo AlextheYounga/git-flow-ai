@@ -176,6 +176,7 @@ pub(super) fn run(
         parent_branch: branch_config.parent.clone(),
         merge_strategy: strategy.to_owned(),
         full_branch_name: target.branch_name.clone(),
+        ..MergeState::default()
     };
     let result = match strategy {
         "rebase" => repo.rebase_branch(&state.parent_branch),

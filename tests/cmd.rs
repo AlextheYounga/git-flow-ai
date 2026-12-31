@@ -8,6 +8,22 @@ mod config;
 mod delete;
 #[path = "cmd/init.rs"]
 mod init;
+#[path = "cmd/integrate.rs"]
+mod integrate;
+#[path = "cmd/integrate_autoupdate.rs"]
+mod integrate_autoupdate;
+#[path = "cmd/integrate_conflicts.rs"]
+mod integrate_conflicts;
+#[path = "cmd/integrate_errors.rs"]
+mod integrate_errors;
+#[path = "cmd/integrate_state.rs"]
+mod integrate_state;
+#[path = "cmd/integrate_strategy.rs"]
+mod integrate_strategy;
+#[path = "cmd/integrate_support.rs"]
+mod integrate_support;
+#[path = "cmd/integrate_tags.rs"]
+mod integrate_tags;
 #[path = "cmd/list.rs"]
 mod list;
 #[path = "cmd/notes_start.rs"]

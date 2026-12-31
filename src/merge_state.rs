@@ -1,4 +1,4 @@
-use std::{fs, io::ErrorKind, path::PathBuf};
+use std::{collections::BTreeMap, fs, io::ErrorKind, path::PathBuf};
 
 use serde::{Deserialize, Serialize};
 
@@ -7,7 +7,8 @@ use crate::git::Repo;
 const STATE_DIRECTORY: &str = "gitflow/state";
 const STATE_FILE: &str = "merge.json";
 
-#[derive(Clone, Debug, Deserialize, Serialize)]
+#[derive(Clone, Debug, Default, Deserialize, Serialize)]
+#[serde(default)]
 #[serde(rename_all = "camelCase")]
 pub struct MergeState {
     pub action: String,
@@ -17,6 +18,21 @@ pub struct MergeState {
     pub parent_branch: String,
     pub merge_strategy: String,
     pub full_branch_name: String,
+    pub no_fast_forward: bool,
+    pub preserve_merges: bool,
+    pub child_branches: Vec<String>,
+    pub updated_branches: Vec<String>,
+    pub current_child_branch: String,
+    pub child_strategies: BTreeMap<String, String>,
+    pub squash_message: String,
+    pub merge_message: String,
+    pub update_message: String,
+    pub should_tag: bool,
+    pub tag_name: String,
+    pub tag_message: String,
+    pub tag_message_file: String,
+    pub should_sign: bool,
+    pub signing_key: String,
 }
 
 pub(crate) fn load(repo: &Repo) -> Result<Option<MergeState>, String> {

@@ -3,6 +3,7 @@ mod completion;
 mod config;
 mod delete;
 mod init;
+mod integrate;
 mod list;
 mod overview;
 mod publish;
@@ -25,6 +26,7 @@ pub fn execute() -> ExitCode {
         Some(("init", arguments)) => init::run(arguments),
         Some(("config", arguments)) => config::run(arguments),
         Some(("completion", arguments)) => completion::run(arguments, &mut root),
+        Some(("integrate", arguments)) => integrate::run(arguments),
         Some(("overview", _)) => overview::run(),
         Some(("update", arguments)) => update::run(None, arguments, false),
         Some(("rebase", arguments)) => update::run(None, arguments, true),
@@ -68,6 +70,7 @@ fn root_command() -> Command {
         .subcommand(init::command())
         .subcommand(config::command())
         .subcommand(completion::command())
+        .subcommand(integrate::command())
         .subcommand(overview::command())
         .subcommand(update::command())
         .subcommand(update::rebase_command())

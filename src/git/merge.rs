@@ -1,4 +1,4 @@
-use std::process::Command;
+use std::{ffi::OsString, path::Path, process::Command};
 
 use super::{Repo, output_detail};
 
@@ -15,6 +15,90 @@ impl Repo {
         self.run_success("squash merge", ["merge", "--squash", parent])?;
         let message = format!("Squashed commit of branch '{parent}'");
         self.run_success("commit squash merge", ["commit", "-m", &message])
+    }
+
+    pub fn merge_ref(
+        &self,
+        branch: &str,
+        no_fast_forward: bool,
+        message: Option<&str>,
+    ) -> Result<(), String> {
+        let mut args = vec!["merge".to_owned(), "--no-edit".to_owned()];
+        if no_fast_forward {
+            args.push("--no-ff".to_owned());
+        }
+        if let Some(message) = message {
+            args.push("-m".to_owned());
+            args.push(message.to_owned());
+        }
+        args.push(branch.to_owned());
+        self.run_success("merge branch", args)
+    }
+
+    pub fn squash_merge_with_message(&self, branch: &str, message: &str) -> Result<(), String> {
+        self.run_success("squash merge", ["merge", "--squash", branch])?;
+        self.run_success("commit squash merge", ["commit", "-m", message])
+    }
+
+    pub fn rebase_with_options(&self, parent: &str, preserve_merges: bool) -> Result<(), String> {
+        if preserve_merges {
+            self.run_success("rebase", ["rebase", "--rebase-merges", parent])
+        } else {
+            self.rebase_branch(parent)
+        }
+    }
+
+    pub fn fetch_refspec(&self, remote: &str, refspec: &str) -> Result<(), String> {
+        let output = self.output(["fetch", "--", remote, refspec])?;
+        if output.status.success() {
+            Ok(())
+        } else {
+            Err(format!(
+                "fetch from remote '{remote}': {}",
+                output_detail(&output)
+            ))
+        }
+    }
+
+    pub fn create_annotated_tag(
+        &self,
+        name: &str,
+        message: &str,
+        message_file: Option<&Path>,
+        sign: bool,
+        signing_key: &str,
+    ) -> Result<(), String> {
+        let tag_ref = format!("refs/tags/{name}");
+        let existing = self.output(["show-ref", "--verify", "--quiet", &tag_ref])?;
+        match existing.status.code() {
+            Some(0) => return Ok(()),
+            Some(1) => {}
+            _ => return Err(output_detail(&existing)),
+        }
+
+        let mut args = vec![OsString::from("tag"), OsString::from("--annotate")];
+        if sign || !signing_key.is_empty() {
+            args.push(OsString::from("--sign"));
+        }
+        if !signing_key.is_empty() {
+            args.push(OsString::from("--local-user"));
+            args.push(OsString::from(signing_key));
+        }
+        args.push(OsString::from(name));
+        if let Some(path) = message_file {
+            args.push(OsString::from("--file"));
+            args.push(path.as_os_str().to_owned());
+        } else {
+            args.push(OsString::from("--message"));
+            args.push(OsString::from(message));
+        }
+
+        let output = self.output(args)?;
+        if output.status.success() {
+            Ok(())
+        } else {
+            Err(output_detail(&output))
+        }
     }
 
     pub fn has_unmerged_paths(&self) -> Result<bool, String> {
@@ -45,6 +129,10 @@ impl Repo {
 
     pub fn commit_merge(&self) -> Result<(), String> {
         self.run_success("commit merge", ["commit", "--no-edit"])
+    }
+
+    pub fn commit_with_message(&self, message: &str) -> Result<(), String> {
+        self.run_success("commit merge", ["commit", "-m", message])
     }
 
     pub fn continue_rebase(&self) -> Result<(), String> {

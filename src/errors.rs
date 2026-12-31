@@ -7,6 +7,11 @@ pub enum FlowError {
     NotInitialized,
     BranchExists(String),
     BranchNotFound(String),
+    NotBaseBranch(String),
+    NoParentBranch(String),
+    SelfParent(String),
+    NoUpstreamStrategy(String),
+    TagEnabledNoName,
     LocalBranchNotFound(String),
     RemoteBranchExists { remote: String, branch: String },
     RemoteBranchNotFound { remote: String, branch: String },
@@ -31,6 +36,11 @@ impl FlowError {
             Self::BranchExists(_) => 4,
             Self::RemoteBranchExists { .. } => 4,
             Self::BranchNotFound(_) => 5,
+            Self::NotBaseBranch(_)
+            | Self::NoParentBranch(_)
+            | Self::SelfParent(_)
+            | Self::NoUpstreamStrategy(_) => 6,
+            Self::TagEnabledNoName => 2,
             Self::LocalBranchNotFound(_) => 5,
             Self::RemoteBranchNotFound { .. } => 5,
             Self::RemoteNotConfigured { .. } => 3,
@@ -67,6 +77,21 @@ impl fmt::Display for FlowError {
             Self::BranchNotFound(name) => {
                 write!(formatter, "start point branch '{name}' does not exist")
             }
+            Self::NotBaseBranch(name) => write!(
+                formatter,
+                "branch '{name}' is not a base branch; 'git flow integrate' applies only to base branches (use 'git flow finish' for topic branches)"
+            ),
+            Self::NoParentBranch(name) => {
+                write!(formatter, "branch '{name}' has no configured parent branch to integrate into")
+            }
+            Self::SelfParent(name) => write!(formatter, "cannot integrate branch '{name}' into itself"),
+            Self::NoUpstreamStrategy(name) => write!(
+                formatter,
+                "branch '{name}' has no upstream merge strategy configured to integrate with"
+            ),
+            Self::TagEnabledNoName => formatter.write_str(
+                "tagging is enabled but no tag name was provided; supply a name with --tag <name> or configure integrate.tagname",
+            ),
             Self::LocalBranchNotFound(name) => {
                 write!(formatter, "local branch '{name}' does not exist")
             }
