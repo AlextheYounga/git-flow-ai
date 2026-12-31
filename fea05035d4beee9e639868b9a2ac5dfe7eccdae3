@@ -1,0 +1,1 @@
+decision: Provide `git flow notes add` as the agent-facing surface for structured reasoning and arbitrary Markdown so bundled skills no longer instruct manual Git note writes.
