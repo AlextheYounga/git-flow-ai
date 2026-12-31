@@ -126,13 +126,7 @@ fn add(directory: &Path, repo: &Repo, matches: &ArgMatches) -> Result<(), FlowEr
     let target = worktree_paths::create_at(directory, &config, repo, branch, path, false)?;
 
     println!("Created worktree for branch '{branch}' at {}", target.display());
-    println!("To switch to it: cd {}", target.display());
-    navigate::shell_init_tip(matches.get_flag("quiet"));
-    if !matches.get_flag("no-cd")
-        && let Err(error) = navigate::write_destination(&target)
-    {
-        eprintln!("Warning: {error}");
-    }
+    navigate::announce_destination(&target, matches.get_flag("no-cd"), matches.get_flag("quiet"));
     Ok(())
 }
 

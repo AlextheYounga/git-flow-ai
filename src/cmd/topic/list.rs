@@ -23,9 +23,7 @@ pub(in crate::cmd) fn run(branch_type: &str, matches: &ArgMatches) -> Result<(),
 
     let config = config::load_config(&directory).map_err(|error| FlowError::git("load configuration", error))?;
     let branch_config = config
-        .branches
-        .get(branch_type)
-        .filter(|branch| branch.branch_type == "topic")
+        .topic_branch(branch_type)
         .ok_or_else(|| FlowError::InvalidInput(format!("invalid branch type '{branch_type}'")))?;
     let branches = repo.local_branches().map_err(|error| FlowError::git("list branches", error))?;
     let topic_branches: Vec<_> =

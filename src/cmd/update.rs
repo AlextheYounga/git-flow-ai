@@ -133,7 +133,7 @@ pub(in crate::cmd) fn run(
         strategy = "rebase";
     }
     let hook_context = (branch_config.branch_type == "topic").then(|| {
-        let short_name = target.branch_name.strip_prefix(&branch_config.prefix).unwrap_or(&target.branch_name);
+        let short_name = branch_config.short_name(&target.branch_name);
         HookContext::for_topic_branch(
             &target.config_name,
             short_name,
@@ -232,12 +232,10 @@ fn resolve_target(
     let requested_name = matches.get_one::<String>("branch").map(String::as_str);
     if let Some(branch_type) = requested_type {
         let branch_config = config
-            .branches
-            .get(branch_type)
-            .filter(|branch| branch.branch_type == "topic")
+            .topic_branch(branch_type)
             .ok_or_else(|| FlowError::InvalidInput(format!("unknown branch type: {branch_type}")))?;
         let branch_name = if let Some(name) = requested_name {
-            format!("{}{name}", branch_config.prefix)
+            branch_config.full_name(name)
         } else {
             let current = current_branch(repo)?;
             if !current.starts_with(&branch_config.prefix) {

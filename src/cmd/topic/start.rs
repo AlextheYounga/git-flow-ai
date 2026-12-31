@@ -147,9 +147,7 @@ pub(in crate::cmd) fn run_with_request(branch_type: &str, request: StartRequest)
 
     let config = config::load_config(&directory).map_err(|error| FlowError::git("load configuration", error))?;
     let branch_config = config
-        .branches
-        .get(branch_type)
-        .filter(|branch| branch.branch_type == "topic")
+        .topic_branch(branch_type)
         .ok_or_else(|| FlowError::InvalidInput(format!("invalid branch type '{branch_type}'")))?;
     let mut create_note = config.notes_enabled();
     if let Some(note) = branch_config.note {
@@ -162,7 +160,7 @@ pub(in crate::cmd) fn run_with_request(branch_type: &str, request: StartRequest)
     }
     let note_template = if create_note { note_template(&repo)? } else { None };
 
-    let full_branch_name = format!("{}{name}", branch_config.prefix);
+    let full_branch_name = branch_config.full_name(&name);
     let create_worktree = request.worktree.unwrap_or(branch_config.worktree);
     let worktree_path = request.worktree_path;
     if create_worktree {
@@ -231,13 +229,7 @@ pub(in crate::cmd) fn run_with_request(branch_type: &str, request: StartRequest)
                     .map_err(|error| FlowError::git("create note anchor", error))?;
             }
             println!("Created worktree for branch '{full_branch_name}' at {}", target.display());
-            println!("To switch to it: cd {}", target.display());
-            navigate::shell_init_tip(request.quiet);
-            if !request.no_cd
-                && let Err(error) = navigate::write_destination(&target)
-            {
-                eprintln!("Warning: {error}");
-            }
+            navigate::announce_destination(&target, request.no_cd, request.quiet);
         } else if create_note {
             repo.create_note_anchor(&full_branch_name, note_template.as_deref())
                 .map_err(|error| FlowError::git("create note anchor", error))?;

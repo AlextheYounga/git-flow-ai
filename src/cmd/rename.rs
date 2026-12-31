@@ -55,9 +55,7 @@ fn run_with_branch_type(branch_type: Option<&str>, matches: &ArgMatches) -> Resu
         None => super::topic::detect_current_branch_type(&repo, &config)?,
     };
     let branch_config = config
-        .branches
-        .get(&branch_type)
-        .filter(|branch| branch.branch_type == "topic")
+        .topic_branch(&branch_type)
         .ok_or_else(|| FlowError::InvalidInput(format!("invalid branch type '{branch_type}'")))?;
     let current_branch = if is_shorthand {
         Some(

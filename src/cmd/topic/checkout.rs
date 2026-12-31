@@ -54,9 +54,7 @@ pub(in crate::cmd) fn run(branch_type: &str, matches: &ArgMatches) -> Result<(),
     let repo = Repo::open(&directory).map_err(|error| FlowError::git("open repository", error))?;
     let config = config::load_config(&directory).map_err(|error| FlowError::git("load configuration", error))?;
     let branch_config = config
-        .branches
-        .get(branch_type)
-        .filter(|branch| branch.branch_type == "topic")
+        .topic_branch(branch_type)
         .ok_or_else(|| FlowError::InvalidInput(format!("invalid branch type '{branch_type}'")))?;
 
     let name = matches.get_one::<String>("name").map_or("", String::as_str);
@@ -64,9 +62,9 @@ pub(in crate::cmd) fn run(branch_type: &str, matches: &ArgMatches) -> Result<(),
         return list_branches(&repo, branch_type, &branch_config.prefix);
     }
 
-    let mut branch = format!("{}{name}", branch_config.prefix);
+    let mut branch = branch_config.full_name(name);
     if !repo.branch_exists(&branch).map_err(|error| FlowError::git("check branch", error))? {
-        let prefix = format!("{}{name}", branch_config.prefix);
+        let prefix = branch_config.full_name(name);
         let branches = repo.local_branches().map_err(|error| FlowError::git("list branches", error))?;
         let matches: Vec<_> = branches.into_iter().filter(|candidate| candidate.starts_with(&prefix)).collect();
 
@@ -127,11 +125,7 @@ fn navigate_to_worktree(branch: &str, path: &Path, created: bool, no_cd: bool, q
     } else {
         println!("Worktree for branch '{branch}' at {}", path.display());
     }
-    println!("To switch to it: cd {}", path.display());
-    navigate::shell_init_tip(quiet);
-    if !no_cd && let Err(error) = navigate::write_destination(path) {
-        eprintln!("Warning: {error}");
-    }
+    navigate::announce_destination(path, no_cd, quiet);
 }
 
 fn list_branches(repo: &Repo, branch_type: &str, prefix: &str) -> Result<(), FlowError> {

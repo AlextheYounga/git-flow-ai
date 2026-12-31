@@ -57,9 +57,7 @@ fn run_with_branch_type(branch_type: Option<&str>, matches: &ArgMatches) -> Resu
     };
     let branch_type = branch_type.as_str();
     let branch_config = config
-        .branches
-        .get(branch_type)
-        .filter(|branch| branch.branch_type == "topic")
+        .topic_branch(branch_type)
         .ok_or_else(|| FlowError::InvalidInput(format!("invalid topic type '{branch_type}'")))?;
 
     let mut operation_state = load_operation_state(&repo)?;
@@ -211,10 +209,10 @@ fn resolve_branch_name_value(
         requested
     } else if !requested.starts_with(&branch_config.prefix)
         && repo
-            .branch_exists(&format!("{}{requested}", branch_config.prefix))
+            .branch_exists(&branch_config.full_name(&requested))
             .map_err(|error| FlowError::git("check branch", error))?
     {
-        format!("{}{requested}", branch_config.prefix)
+        branch_config.full_name(&requested)
     } else {
         return Err(FlowError::LocalBranchNotFound(requested));
     };

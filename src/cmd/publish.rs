@@ -65,9 +65,7 @@ fn run_with_branch_type(requested_type: Option<&str>, matches: &ArgMatches) -> R
         None => super::topic::detect_current_branch_type(&repo, &config)?,
     };
     let branch_config = config
-        .branches
-        .get(&branch_type)
-        .filter(|branch| branch.branch_type == "topic")
+        .topic_branch(&branch_type)
         .ok_or_else(|| FlowError::InvalidInput(format!("invalid branch type '{branch_type}'")))?;
 
     let requested_name = if is_shorthand {
@@ -77,9 +75,9 @@ fn run_with_branch_type(requested_type: Option<&str>, matches: &ArgMatches) -> R
     };
     let (full_branch_name, short_name) = match requested_name {
         Some(name) if !branch_config.prefix.is_empty() && name.starts_with(&branch_config.prefix) => {
-            (name.to_owned(), name.strip_prefix(&branch_config.prefix).unwrap_or(name).to_owned())
+            (name.to_owned(), branch_config.short_name(name).to_owned())
         }
-        Some(name) => (format!("{}{name}", branch_config.prefix), name.to_owned()),
+        Some(name) => (branch_config.full_name(name), name.to_owned()),
         None => {
             let current_branch = repo
                 .current_branch()
@@ -90,7 +88,7 @@ fn run_with_branch_type(requested_type: Option<&str>, matches: &ArgMatches) -> R
                     "current branch '{current_branch}' is not a {branch_type} branch"
                 )));
             }
-            let short_name = current_branch.strip_prefix(&branch_config.prefix).unwrap_or(&current_branch).to_owned();
+            let short_name = branch_config.short_name(&current_branch).to_owned();
             (current_branch, short_name)
         }
     };

@@ -35,3 +35,11 @@ pub(crate) fn shell_init_tip(quiet: bool) {
         println!("Tip: run 'git flow shell-init <shell>' for automatic directory switching");
     }
 }
+
+pub(crate) fn announce_destination(path: &Path, no_cd: bool, quiet: bool) {
+    println!("To switch to it: cd {}", path.display());
+    shell_init_tip(quiet);
+    if !no_cd && let Err(error) = write_destination(path) {
+        eprintln!("Warning: {error}");
+    }
+}

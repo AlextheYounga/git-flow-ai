@@ -43,9 +43,7 @@ pub(in crate::cmd) fn run(matches: &ArgMatches) -> Result<(), FlowError> {
     }
     let config = config::load_config(&directory).map_err(|error| FlowError::git("load configuration", error))?;
     let branch_config = config
-        .branches
-        .get("release")
-        .filter(|branch| branch.branch_type == "topic")
+        .topic_branch("release")
         .ok_or_else(|| FlowError::InvalidInput("release topic type is not configured".to_owned()))?;
 
     let start_point = if branch_config.start_point.is_empty() {

@@ -102,15 +102,13 @@ fn run_with_branch_type(branch_type: Option<&str>, matches: &ArgMatches) -> Resu
     };
     let branch_type = branch_type.as_str();
     let branch_config = config
-        .branches
-        .get(branch_type)
-        .filter(|branch| branch.branch_type == "topic")
+        .topic_branch(branch_type)
         .ok_or_else(|| FlowError::InvalidInput(format!("invalid branch type '{branch_type}'")))?;
     let (full_branch, name) = match requested_name {
         Some(name) if name.starts_with(&branch_config.prefix) => {
-            (name.clone(), name.strip_prefix(&branch_config.prefix).unwrap_or(name).to_owned())
+            (name.clone(), branch_config.short_name(name).to_owned())
         }
-        Some(name) => (format!("{}{name}", branch_config.prefix), name.clone()),
+        Some(name) => (branch_config.full_name(name), name.clone()),
         None => {
             let current = repo
                 .current_branch()
@@ -122,7 +120,7 @@ fn run_with_branch_type(branch_type: Option<&str>, matches: &ArgMatches) -> Resu
                     "current branch '{current}' is not a {branch_type} branch"
                 )));
             }
-            let name = current.strip_prefix(&branch_config.prefix).unwrap_or(&current).to_owned();
+            let name = branch_config.short_name(&current).to_owned();
             (current, name)
         }
     };

@@ -31,14 +31,12 @@ pub(in crate::cmd) fn run(branch_type: &str, matches: &ArgMatches) -> Result<(),
 
     let config = config::load_config(&directory).map_err(|error| FlowError::git("load configuration", error))?;
     let branch_config = config
-        .branches
-        .get(branch_type)
-        .filter(|branch| branch.branch_type == "topic")
+        .topic_branch(branch_type)
         .ok_or_else(|| FlowError::InvalidInput(format!("invalid branch type '{branch_type}'")))?;
     let full_branch_name = if branch_config.prefix.is_empty() || name.starts_with(&branch_config.prefix) {
         name.to_owned()
     } else {
-        format!("{}{name}", branch_config.prefix)
+        branch_config.full_name(name)
     };
 
     if repo.branch_exists(&full_branch_name).map_err(|error| FlowError::git("check local branch", error))? {
@@ -48,7 +46,7 @@ pub(in crate::cmd) fn run(branch_type: &str, matches: &ArgMatches) -> Result<(),
         return Err(FlowError::RemoteNotConfigured { remote: config.remote, operation: "track branch".to_owned() });
     }
 
-    let short_name = name.strip_prefix(&branch_config.prefix).unwrap_or(name).to_owned();
+    let short_name = branch_config.short_name(name).to_owned();
     let hook_context = HookContext::for_topic_branch(
         branch_type,
         &short_name,

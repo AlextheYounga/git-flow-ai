@@ -37,6 +37,16 @@ pub struct BranchConfig {
     pub note: Option<bool>,
 }
 
+impl BranchConfig {
+    pub fn full_name(&self, name: &str) -> String {
+        format!("{}{name}", self.prefix)
+    }
+
+    pub fn short_name<'a>(&self, full_name: &'a str) -> &'a str {
+        full_name.strip_prefix(&self.prefix).unwrap_or(full_name)
+    }
+}
+
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Config {
     pub version: String,
@@ -49,6 +59,10 @@ pub(crate) const NOTES_ENABLED_KEY: &str = "gitflow.notes.enabled";
 pub(crate) const ALLOW_UNSAFE_MERGE_KEY: &str = "gitflow.merge.allowUnsafe";
 
 impl Config {
+    pub fn topic_branch(&self, branch_type: &str) -> Option<&BranchConfig> {
+        self.branches.get(branch_type).filter(|branch| branch.branch_type == TOPIC)
+    }
+
     pub fn notes_enabled(&self) -> bool {
         self.command_config
             .iter()

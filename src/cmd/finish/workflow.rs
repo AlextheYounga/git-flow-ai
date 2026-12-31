@@ -36,9 +36,7 @@ pub(crate) fn run_with_request(request: FinishRequest<'_>) -> Result<(), FlowErr
     let config = config::load_config(&directory).map_err(|error| FlowError::git("load configuration", error))?;
     let branch_type = request.branch_type;
     let branch_config = config
-        .branches
-        .get(branch_type)
-        .filter(|branch| branch.branch_type == "topic")
+        .topic_branch(branch_type)
         .ok_or_else(|| FlowError::InvalidInput(format!("invalid topic type '{branch_type}'")))?;
 
     check_no_operation_in_progress(&repo)?;
