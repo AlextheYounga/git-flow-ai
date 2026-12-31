@@ -232,6 +232,17 @@ impl Repo {
         Ok(output.status.success())
     }
 
+    pub fn local_branches(&self) -> Result<Vec<String>, String> {
+        let output = self.output(["branch", "--format=%(refname:short)"])?;
+        if !output.status.success() {
+            return Err(output_detail(&output));
+        }
+        Ok(String::from_utf8_lossy(&output.stdout)
+            .lines()
+            .map(str::to_owned)
+            .collect())
+    }
+
     pub fn ref_exists(&self, reference: &str) -> Result<bool, String> {
         let revision = format!("{reference}^{{commit}}");
         let output = self.output([

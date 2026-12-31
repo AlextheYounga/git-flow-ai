@@ -1,3 +1,4 @@
+mod checkout;
 mod config;
 mod init;
 mod start;

@@ -1,69 +1,6 @@
-use std::{
-    ffi::OsStr,
-    path::Path,
-    process::{Command, Output},
-};
+use std::path::Path;
 
-fn command(program: &OsStr, directory: &Path, args: &[&str]) -> Command {
-    let mut command = Command::new(program);
-    command.args(args).current_dir(directory);
-    for (key, _) in std::env::vars_os() {
-        let key = key.to_string_lossy();
-        if key.starts_with("GIT_CONFIG") {
-            command.env_remove(key.as_ref());
-        }
-    }
-    command
-        .env("GIT_CONFIG_GLOBAL", null_device())
-        .env("GIT_CONFIG_SYSTEM", null_device());
-    command
-}
-
-fn null_device() -> &'static str {
-    if cfg!(windows) { "NUL" } else { "/dev/null" }
-}
-
-fn git(directory: &Path, args: &[&str]) -> Output {
-    let output = command(OsStr::new("git"), directory, args)
-        .output()
-        .expect("run Git command");
-    assert!(
-        output.status.success(),
-        "git {args:?} failed: {}",
-        String::from_utf8_lossy(&output.stderr)
-    );
-    output
-}
-
-fn git_flow(directory: &Path, args: &[&str]) -> Output {
-    command(OsStr::new(env!("CARGO_BIN_EXE_git-flow")), directory, args)
-        .output()
-        .expect("run git-flow command")
-}
-
-fn repository() -> tempfile::TempDir {
-    let directory = tempfile::tempdir().expect("create repository directory");
-    git(directory.path(), &["init", "--initial-branch=main"]);
-    git(directory.path(), &["config", "user.name", "Test User"]);
-    git(
-        directory.path(),
-        &["config", "user.email", "test@example.com"],
-    );
-    std::fs::write(directory.path().join("README.md"), "# Test repository")
-        .expect("write initial file");
-    git(directory.path(), &["add", "README.md"]);
-    git(directory.path(), &["commit", "-m", "Initial commit"]);
-    directory
-}
-
-fn initialize(directory: &Path) {
-    let output = git_flow(directory, &["init", "--defaults"]);
-    assert!(
-        output.status.success(),
-        "git-flow init failed: {}",
-        String::from_utf8_lossy(&output.stderr)
-    );
-}
+use super::support::{branch_exists, git, git_flow, initialize, repository};
 
 fn repository_with_remote(remote_name: &str) -> (tempfile::TempDir, tempfile::TempDir) {
     let directory = repository();
@@ -98,18 +35,6 @@ fn publish_topic_branch(
     git(directory, &["push", remote, branch]);
     git(directory, &["checkout", "develop"]);
     git(directory, &["branch", "-D", branch]);
-}
-
-fn branch_exists(directory: &Path, branch: &str) -> bool {
-    let reference = format!("refs/heads/{branch}");
-    command(
-        OsStr::new("git"),
-        directory,
-        &["show-ref", "--verify", "--quiet", &reference],
-    )
-    .status()
-    .expect("check branch ref")
-    .success()
 }
 
 // Tracking a remote topic branch must fetch it, create and check out a local
