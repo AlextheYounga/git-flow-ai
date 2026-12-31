@@ -1,5 +1,5 @@
 use std::{
-    io::{self, ErrorKind, IsTerminal, Write},
+    io::{self, ErrorKind, IsTerminal, Read, Write},
     path::Path,
     process::{Command, Stdio},
 };
@@ -63,22 +63,28 @@ fn copy_to_clipboard(text: &str) -> Result<(), String> {
             }
         };
         let write_error = child.stdin.take().and_then(|mut stdin| stdin.write_all(text.as_bytes()).err());
-        let output = match child.wait_with_output() {
-            Ok(output) => output,
+        // wl-copy and xclip fork a background selection owner that inherits stderr and
+        // outlives the direct child. Wait for the child process only and never drain
+        // stderr on success, so we do not block until that background owner exits.
+        let status = match child.wait() {
+            Ok(status) => status,
             Err(error) => {
                 failures.push(format!("{}: {error}", candidate.program));
                 continue;
             }
         };
-        if write_error.is_none() && output.status.success() {
+        if write_error.is_none() && status.success() {
             return Ok(());
         }
-        let stderr = String::from_utf8_lossy(&output.stderr);
+        let mut stderr = String::new();
+        if let Some(mut pipe) = child.stderr.take() {
+            let _ = pipe.read_to_string(&mut stderr);
+        }
         let stderr = stderr.trim();
         let detail = if let Some(error) = write_error {
             format!("failed to send text: {error}")
         } else if stderr.is_empty() {
-            output.status.to_string()
+            status.to_string()
         } else {
             stderr.to_owned()
         };

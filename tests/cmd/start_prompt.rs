@@ -1,4 +1,9 @@
-use std::{env, fs, path::Path, process::Output};
+use std::{
+    env, fs,
+    path::Path,
+    process::{Command, Output, Stdio},
+    thread,
+};
 
 use super::{
     notes_support::{git_flow_in_pty, script_available},
@@ -177,6 +182,67 @@ fn starter_prompt_copies_by_default_in_a_human_terminal_and_no_clipboard_opts_ou
     );
     assert!(!opt_out_capture.exists(), "--no-clipboard invoked the clipboard shim");
     assert!(!opted_out_text.contains("Warning: could not copy"), "{opted_out_text}");
+}
+
+// Wayland and X11 clipboard tools (wl-copy, xclip) fork a background selection
+// owner that inherits stderr and keeps running after the foreground command
+// exits. Start must finish as soon as the foreground clipboard tool succeeds,
+// rather than blocking on stderr EOF until an unrelated clipboard change kills
+// that background owner. The shim reproduces that process shape and keeps the
+// background process holding stderr open until the test releases it; exiting
+// within the deadline, copying the exact prompt, and printing the confirmation
+// establish that start does not wait on it. The release file is always written
+// so a failing run neither leaks background processes nor hangs cleanup.
+#[test]
+fn clipboard_copy_does_not_wait_for_background_selection_owner() {
+    use std::time::{Duration, Instant};
+
+    let directory = repository();
+    initialize(directory.path());
+    let shims = tempfile::tempdir().expect("create clipboard shim directory");
+    install_clipboard_shim(
+        shims.path(),
+        "wl-copy",
+        "cat > \"$CLIPBOARD_CAPTURE\"\ncd /\n( while [ ! -f \"$CLIPBOARD_RELEASE\" ]; do sleep 0.05; done ) &\n",
+    );
+    let path = path_with_prepended(shims.path());
+    let capture = shims.path().join("copied.txt");
+    let release = shims.path().join("release");
+    let capture_arg = capture.to_str().expect("UTF-8 capture path");
+    let release_arg = release.to_str().expect("UTF-8 release path");
+
+    let mut child = Command::new(env!("CARGO_BIN_EXE_git-flow"))
+        .args(["feature", "start", "daemon-stderr", "--no-fetch", "--no-note", "--clipboard"])
+        .current_dir(directory.path())
+        .env("PATH", &path)
+        .env("CLIPBOARD_CAPTURE", capture_arg)
+        .env("CLIPBOARD_RELEASE", release_arg)
+        .env("GIT_CONFIG_GLOBAL", "/dev/null")
+        .env("GIT_CONFIG_SYSTEM", "/dev/null")
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .expect("start git-flow with backgrounding clipboard shim");
+
+    let deadline = Instant::now() + Duration::from_secs(5);
+    let exited_before_release = loop {
+        if child.try_wait().expect("poll git-flow exit").is_some() {
+            break true;
+        }
+        if Instant::now() >= deadline {
+            break false;
+        }
+        thread::sleep(Duration::from_millis(25));
+    };
+    fs::write(&release, b"").expect("release background clipboard shim process");
+
+    assert!(exited_before_release, "git-flow start hung waiting on the clipboard tool's background process");
+    let started = child.wait_with_output().expect("collect git-flow output");
+    let text = combined(&started);
+    assert!(started.status.success(), "start failed: {text}");
+    assert!(branch_exists(directory.path(), "feature/daemon-stderr"));
+    assert!(String::from_utf8_lossy(&started.stdout).contains("Copied starter prompt to clipboard"), "{text}");
+    assert_eq!(fs::read_to_string(&capture).expect("read captured clipboard text"), "Branch: feature/daemon-stderr");
 }
 
 // Clipboard failures are best-effort: the branch starts successfully, the
