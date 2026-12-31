@@ -38,7 +38,7 @@ where
         .map_err(|error| format!("could not run git: {error}"))
 }
 
-fn output_detail(output: &Output) -> String {
+pub(crate) fn output_detail(output: &Output) -> String {
     let stderr = String::from_utf8_lossy(&output.stderr);
     if !stderr.trim().is_empty() {
         return stderr.trim().to_owned();

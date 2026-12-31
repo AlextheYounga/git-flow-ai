@@ -1,9 +1,11 @@
+mod agents;
 mod authorship;
 mod config;
 mod delete;
 mod finish;
 mod init;
 mod integrate;
+mod messages;
 mod notes;
 mod overview;
 mod publish;
@@ -24,6 +26,8 @@ pub fn execute() -> ExitCode {
 
     let result = match matches.subcommand() {
         Some(("init", arguments)) => init::run(arguments),
+        Some(("agents", arguments)) => agents::run(arguments),
+        Some(("messages", arguments)) => messages::run(arguments),
         Some(("authorship", arguments)) => authorship::run(arguments),
         Some(("config", arguments)) => config::run(arguments),
         Some(("delete", arguments)) => delete::run_shorthand(arguments),
@@ -68,6 +72,8 @@ fn root_command() -> Command {
              It provides commands for working with Git branches according to the git-flow model.",
         )
         .subcommand(init::command())
+        .subcommand(agents::command())
+        .subcommand(messages::command())
         .subcommand(authorship::command())
         .subcommand(config::command())
         .subcommand(delete::shorthand_command())

@@ -1,0 +1,196 @@
+use std::fs;
+use std::process::Output;
+
+use super::integrate_support::{commit_on, merge_state_path, output_text};
+use super::support::{allow_unsafe_merge, git, git_flow, initialize, repository, repository_with_remote};
+
+fn text(output: &Output) -> String {
+    format!("{}{}", String::from_utf8_lossy(&output.stdout), String::from_utf8_lossy(&output.stderr))
+}
+
+fn ok(output: &Output) -> String {
+    assert!(output.status.success(), "command failed: {}", text(output));
+    text(output)
+}
+
+fn participant_id(output: &str) -> String {
+    let start = output.find('\'').expect("participant id quote");
+    let rest = &output[start + 1..];
+    let end = rest.find('\'').expect("closing participant id quote");
+    rest[..end].to_owned()
+}
+
+fn json(text: &str) -> serde_json::Value {
+    serde_json::from_str(text).expect("valid JSON output")
+}
+
+// Registrations are local clone metadata shared by every linked worktree and
+// the main checkout. They identify participants independently of worktrees,
+// support several reported locations for one participant, and keep reported
+// intent separate from observed Git worktree facts.
+#[test]
+fn registrations_are_local_to_clone_and_list_observed_worktrees() {
+    let directory = repository();
+    initialize(directory.path());
+    let main_id = participant_id(&ok(&git_flow(directory.path(), &["agents", "register", "--task", "Main work"])));
+    let started =
+        ok(&git_flow(directory.path(), &["feature", "start", "topic", "--worktree", "--no-fetch", "--no-note"]));
+    assert!(started.contains("Created worktree"), "start output: {started}");
+    let worktree = directory.path().join(".worktrees/feature/topic");
+    let worktree_id = participant_id(&ok(&git_flow(&worktree, &["agents", "register", "--task", "Topic work"])));
+    assert_ne!(main_id, worktree_id);
+
+    let from_worktree = ok(&git_flow(&worktree, &["agents", "list"]));
+    assert!(from_worktree.contains("Main work"), "linked worktrees must see clone-local registrations");
+    assert!(from_worktree.contains("Topic work"));
+
+    ok(&git_flow(
+        directory.path(),
+        &[
+            "agents",
+            "register",
+            "--id",
+            &worktree_id,
+            "--task",
+            "Topic work updated",
+            "--location",
+            directory.path().to_str().expect("main path"),
+            "--location",
+            worktree.to_str().expect("worktree path"),
+            "--session",
+            "ses-123",
+        ],
+    ));
+    fs::write(worktree.join("changed.txt"), "changed\n").expect("write worktree change");
+    let listed = ok(&git_flow(directory.path(), &["agents", "list", "--json"]));
+    let value = json(&listed);
+    assert_eq!(value["participants"].as_array().map(Vec::len), Some(2));
+    let participants = value["participants"].as_array().expect("participants array");
+    let updated =
+        participants.iter().find(|participant| participant["id"] == worktree_id.as_str()).expect("updated participant");
+    assert_eq!(updated["task"], "Topic work updated");
+    assert_eq!(updated["session_id"], "ses-123");
+    assert_eq!(updated["locations"].as_array().map(Vec::len), Some(2));
+    let main_participant =
+        participants.iter().find(|participant| participant["id"] == main_id.as_str()).expect("main participant");
+    assert_eq!(main_participant["locations"].as_array().map(Vec::len), Some(1));
+    assert_eq!(main_participant["locations"][0]["branch"], "develop");
+
+    let worktrees = value["worktrees"].as_array().expect("worktrees array");
+    assert_eq!(worktrees.len(), 2);
+    let main_worktree = worktrees.iter().find(|entry| entry["main"] == true).expect("main worktree");
+    assert_eq!(main_worktree["branch"], "develop");
+    let linked = worktrees.iter().find(|entry| entry["branch"] == "feature/topic").expect("linked worktree");
+    assert_eq!(linked["changed_files"], 1);
+    assert_eq!(linked["path"], worktree.to_str().expect("worktree path"));
+    assert!(linked["last_commit"].as_str().is_some());
+
+    ok(&git_flow(directory.path(), &["agents", "unregister", &main_id]));
+    ok(&git_flow(directory.path(), &["agents", "unregister", &worktree_id]));
+    let empty = ok(&git_flow(directory.path(), &["agents", "list"]));
+    assert!(empty.contains("No local participants registered."));
+    assert!(empty.contains("Observed worktrees (Git facts)"));
+    assert!(empty.contains("main"));
+}
+
+// Registrations never leave the clone: a fresh clone of the shared remote has
+// no participants, and registration storage stays untracked even when messages
+// are synchronized.
+#[test]
+fn registrations_are_not_synchronized_to_other_clones() {
+    let (directory, remote) = repository_with_remote("origin");
+    let identity = "alice@example.org";
+    let target = "bob@example.org";
+    git(directory.path(), &["config", "user.email", identity]);
+    ok(&git_flow(directory.path(), &["agents", "register", "--task", "Private local task"]));
+    ok(&git_flow(directory.path(), &["messages", "send", "--to", target, "remote note"]));
+    ok(&git_flow(directory.path(), &["messages", "sync"]));
+    assert!(
+        String::from_utf8_lossy(&git(directory.path(), &["status", "--porcelain"]).stdout).trim().is_empty(),
+        "local registration metadata must not appear in the worktree"
+    );
+
+    let parent = tempfile::tempdir().expect("create clone parent");
+    let clone = parent.path().join("clone");
+    git(
+        directory.path(),
+        &["clone", remote.path().to_str().expect("remote path"), clone.to_str().expect("clone path")],
+    );
+    ok(&git_flow(&clone, &["init", "--defaults"]));
+    let listed = ok(&git_flow(&clone, &["agents", "list"]));
+    assert!(listed.contains("No local participants registered."));
+    let worktree = ok(&git_flow(&clone, &["agents", "list", "--json"]));
+    assert_eq!(json(&worktree)["participants"].as_array().map(Vec::len), Some(0));
+}
+
+// Advisory notices are invitations, not gates: start emits the registration
+// hint without failing, and finish (including continuation after a conflict)
+// reports pending local messages while completing normally.
+#[test]
+fn start_and_finish_emit_non_blocking_advisory_notices() {
+    let directory = repository();
+    initialize(directory.path());
+    let started = ok(&git_flow(directory.path(), &["feature", "start", "notice", "--no-fetch", "--no-note"]));
+    assert!(started.contains("Coordination: if you are an agent"), "start notice: {started}");
+    commit_on(directory.path(), "feature/notice", "notice.txt", "notice\n", "notice change");
+    ok(&git_flow(directory.path(), &["messages", "send", "--to", "test@example.com", "Review before finish"]));
+    let finished = ok(&git_flow(directory.path(), &["feature", "finish", "notice", "--no-fetch"]));
+    assert!(finished.contains("1 unresolved message for test@example.com"), "finish notice: {finished}");
+}
+
+// The Git commit hook is opt-in and local-only. Installing it preserves and
+// chains any existing pre-commit hook, reports pending messages without
+// blocking the commit, and uninstalling restores the original hook.
+#[test]
+fn opt_in_commit_hook_chains_existing_hook_and_reports_pending_mail() {
+    let directory = repository();
+    initialize(directory.path());
+    git(directory.path(), &["config", "user.email", "test@example.com"]);
+    ok(&git_flow(directory.path(), &["messages", "send", "--to", "test@example.com", "Pending commit notice"]));
+    let existing = "#!/bin/sh\necho ran > \"$(git rev-parse --show-toplevel)/existing-hook-ran\"\n";
+    super::hooks_support::install_hook(directory.path(), "pre-commit", existing);
+    ok(&git_flow(directory.path(), &["agents", "hook", "install"]));
+    assert!(directory.path().join(".git/hooks/pre-commit.pre-git-flow-coordination").is_file());
+
+    fs::write(directory.path().join("hook.txt"), "changed\n").expect("write commit file");
+    let added = git(directory.path(), &["add", "hook.txt"]);
+    assert!(added.status.success());
+    let committed = git(directory.path(), &["commit", "-m", "hook test"]);
+    let commit_output = text(&committed);
+    assert!(commit_output.contains("1 unresolved message for test@example.com"), "commit hook notice: {commit_output}");
+    assert!(directory.path().join("existing-hook-ran").is_file(), "existing pre-commit hook must be chained and run");
+
+    ok(&git_flow(directory.path(), &["agents", "hook", "uninstall"]));
+    let restored = fs::read_to_string(directory.path().join(".git/hooks/pre-commit")).expect("restored hook");
+    assert!(!restored.contains("git-flow coordination hook"));
+    assert!(!directory.path().join(".git/hooks/pre-commit.pre-git-flow-coordination").exists());
+
+    fs::write(directory.path().join("second.txt"), "again\n").expect("write second file");
+    let added = git(directory.path(), &["add", "second.txt"]);
+    assert!(added.status.success());
+    let second = git(directory.path(), &["commit", "-m", "second commit"]);
+    assert!(!text(&second).contains("unresolved message for test@example.com"));
+}
+
+// The continuation path completes through the same finish completion path as a
+// normal finish, so pending messages are still advisory and the operation
+// remains successful after conflict resolution.
+#[test]
+fn finish_continue_emits_advisory_notice_after_conflict() {
+    let directory = repository();
+    initialize(directory.path());
+    allow_unsafe_merge(directory.path());
+    ok(&git_flow(directory.path(), &["feature", "start", "conflict", "--no-fetch", "--no-note"]));
+    commit_on(directory.path(), "develop", "conflict.txt", "parent\n", "parent change");
+    commit_on(directory.path(), "feature/conflict", "conflict.txt", "topic\n", "topic change");
+    ok(&git_flow(directory.path(), &["messages", "send", "--to", "test@example.com", "Resolve before continuing"]));
+    let conflicted = git_flow(directory.path(), &["feature", "finish", "conflict", "--no-fetch"]);
+    assert_eq!(conflicted.status.code(), Some(3), "expected conflict: {}", output_text(&conflicted));
+    assert!(merge_state_path(directory.path()).exists());
+    fs::write(directory.path().join("conflict.txt"), "resolved\n").expect("write resolution");
+    let staged = git(directory.path(), &["add", "conflict.txt"]);
+    assert!(staged.status.success());
+    let continued = ok(&git_flow(directory.path(), &["feature", "finish", "--continue"]));
+    assert!(continued.contains("1 unresolved message for test@example.com"), "continue notice: {continued}");
+    assert!(!merge_state_path(directory.path()).exists());
+}
