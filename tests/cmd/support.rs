@@ -1,7 +1,8 @@
 use std::{
     ffi::OsStr,
+    io::Write,
     path::Path,
-    process::{Command, Output},
+    process::{Command, Output, Stdio},
 };
 
 fn command(program: &OsStr, directory: &Path, args: &[&str]) -> Command {
@@ -39,6 +40,22 @@ pub(super) fn git_flow(directory: &Path, args: &[&str]) -> Output {
     command(OsStr::new(env!("CARGO_BIN_EXE_git-flow")), directory, args)
         .output()
         .expect("run git-flow command")
+}
+
+pub(super) fn git_flow_with_input(directory: &Path, args: &[&str], input: &str) -> Output {
+    let mut child = command(OsStr::new(env!("CARGO_BIN_EXE_git-flow")), directory, args)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .expect("start git-flow command");
+    child
+        .stdin
+        .take()
+        .expect("open git-flow stdin")
+        .write_all(input.as_bytes())
+        .expect("write git-flow input");
+    child.wait_with_output().expect("wait for git-flow command")
 }
 
 pub(super) fn config_value(directory: &Path, key: &str) -> Option<String> {

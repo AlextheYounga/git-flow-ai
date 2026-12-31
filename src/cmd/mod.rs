@@ -31,6 +31,7 @@ pub fn execute() -> ExitCode {
         Some(("completion", arguments)) => completion::run(arguments, &mut root),
         Some(("integrate", arguments)) => integrate::run(arguments),
         Some(("overview", _)) => overview::run(),
+        Some(("finish", arguments)) => finish::run_shorthand(arguments),
         Some(("update", arguments)) => update::run(None, arguments, false),
         Some(("rebase", arguments)) => update::run(None, arguments, true),
         Some(("version", _)) => {
@@ -74,6 +75,7 @@ fn root_command() -> Command {
         .subcommand(config::command())
         .subcommand(completion::command())
         .subcommand(integrate::command())
+        .subcommand(finish::shorthand_command())
         .subcommand(overview::command())
         .subcommand(update::command())
         .subcommand(update::rebase_command())

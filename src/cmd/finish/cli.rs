@@ -1,14 +1,27 @@
 use clap::{Arg, ArgAction, Command};
 
 pub(super) fn command(branch_type: &str) -> Command {
-    Command::new("finish")
-        .about(format!("Finish a {branch_type} branch"))
-        .arg(
+    build_command(format!("Finish a {branch_type} branch"), true)
+}
+
+pub(super) fn shorthand_command() -> Command {
+    build_command("Finish the current topic branch".to_owned(), false)
+}
+
+fn build_command(about: String, include_name: bool) -> Command {
+    let command = Command::new("finish").about(about);
+    let command = if include_name {
+        command.arg(
             Arg::new("name")
                 .index(1)
                 .value_name("NAME")
                 .help("Branch name (defaults to the current branch)"),
         )
+    } else {
+        command
+    };
+
+    command
         .arg(
             Arg::new("continue")
                 .short('c')

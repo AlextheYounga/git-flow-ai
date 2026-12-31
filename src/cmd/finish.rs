@@ -1,8 +1,8 @@
 mod cli;
+mod nonstandard;
 mod options;
 mod push;
-
-use std::io::{self, Write};
+pub(super) mod shorthand;
 
 use clap::{ArgMatches, Command};
 
@@ -19,7 +19,19 @@ pub(super) fn command(branch_type: &str) -> Command {
     cli::command(branch_type)
 }
 
+pub(super) fn shorthand_command() -> Command {
+    cli::shorthand_command()
+}
+
 pub(super) fn run(branch_type: &str, matches: &ArgMatches) -> Result<(), FlowError> {
+    run_with_branch_type(Some(branch_type), matches)
+}
+
+pub(super) fn run_shorthand(matches: &ArgMatches) -> Result<(), FlowError> {
+    run_with_branch_type(None, matches)
+}
+
+fn run_with_branch_type(branch_type: Option<&str>, matches: &ArgMatches) -> Result<(), FlowError> {
     let directory = std::env::current_dir()
         .map_err(|error| FlowError::git("determine current directory", error.to_string()))?;
     let repo = Repo::open(&directory).map_err(|error| FlowError::git("open repository", error))?;
@@ -30,6 +42,11 @@ pub(super) fn run(branch_type: &str, matches: &ArgMatches) -> Result<(), FlowErr
     }
     let config = config::load_config(&directory)
         .map_err(|error| FlowError::git("load configuration", error))?;
+    let branch_type = match branch_type {
+        Some(branch_type) => branch_type.to_owned(),
+        None => shorthand::detect_current_branch_type(&repo, &config)?,
+    };
+    let branch_type = branch_type.as_str();
     let branch_config = config
         .branches
         .get(branch_type)
@@ -138,7 +155,7 @@ pub(super) fn run(branch_type: &str, matches: &ArgMatches) -> Result<(), FlowErr
         &directory,
     )?;
     if !full_name.starts_with(&branch_config.prefix) && !matches.get_flag("force") {
-        confirm_nonstandard_branch(&full_name, branch_type, branch_config, &options)?;
+        nonstandard::confirm(&full_name, branch_type, branch_config, &options)?;
     }
     super::sync_preflight::run(
         &repo,
@@ -237,7 +254,7 @@ fn resolve_branch_name(
     branch_config: &BranchConfig,
     matches: &ArgMatches,
 ) -> Result<(String, String), FlowError> {
-    let requested = if let Some(name) = matches.get_one::<String>("name") {
+    let requested = if let Some(name) = matches.try_get_one::<String>("name").ok().flatten() {
         name.clone()
     } else {
         let current = repo
@@ -273,44 +290,6 @@ fn resolve_branch_name(
         .unwrap_or_else(|| full_name.rsplit('/').next().unwrap_or(&full_name))
         .to_owned();
     Ok((full_name, short_name))
-}
-
-fn confirm_nonstandard_branch(
-    branch: &str,
-    branch_type: &str,
-    branch_config: &BranchConfig,
-    options: &FinishOptions,
-) -> Result<(), FlowError> {
-    println!(
-        "Warning: Branch '{branch}' is not a standard {branch_type} branch (missing prefix '{}').",
-        branch_config.prefix
-    );
-    println!("Finishing this branch will:");
-    println!(
-        "1. Merge it into '{}' using the {} strategy",
-        branch_config.parent, options.strategy
-    );
-    let mut step = 2;
-    if options.should_tag {
-        println!("{step}. Create a tag '{}'", options.tag_name);
-        step += 1;
-    }
-    println!("{step}. Delete the branch after successful merge\n");
-    print!("Do you want to continue? [y/N]: ");
-    io::stdout()
-        .flush()
-        .map_err(|error| FlowError::git("write confirmation prompt", error.to_string()))?;
-    let mut response = String::new();
-    io::stdin()
-        .read_line(&mut response)
-        .map_err(|error| FlowError::git("read confirmation", error.to_string()))?;
-    if response.trim().eq_ignore_ascii_case("y") {
-        Ok(())
-    } else {
-        Err(FlowError::External(
-            "operation cancelled by user".to_owned(),
-        ))
-    }
 }
 
 fn auto_update_children(

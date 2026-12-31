@@ -22,6 +22,8 @@ mod finish_push_config;
 mod finish_push_recovery;
 #[path = "cmd/finish_push_support.rs"]
 mod finish_push_support;
+#[path = "cmd/finish_shorthand.rs"]
+mod finish_shorthand;
 #[path = "cmd/finish_sync.rs"]
 mod finish_sync;
 #[path = "cmd/init.rs"]
