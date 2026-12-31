@@ -1,0 +1,344 @@
+use clap::{Arg, ArgAction, ArgMatches, Command};
+
+use crate::{
+    config::{self, BranchConfig, Config},
+    errors::FlowError,
+    git::Repo,
+    merge_state::{self, MergeState},
+};
+
+pub(super) fn command() -> Command {
+    update_command("update", None, false)
+}
+
+pub(super) fn rebase_command() -> Command {
+    update_command("rebase", None, true)
+}
+
+pub(super) fn topic_command(branch_type: &str) -> Command {
+    update_command("update", Some(branch_type), false)
+}
+
+fn update_command(name: &str, branch_type: Option<&str>, force_rebase: bool) -> Command {
+    let mut command = Command::new(name.to_owned())
+        .about(if force_rebase {
+            "Rebase the current branch onto its parent"
+        } else {
+            "Update a branch from its configured parent"
+        })
+        .arg(
+            Arg::new("branch")
+                .index(1)
+                .value_name(if branch_type.is_some() {
+                    "NAME"
+                } else {
+                    "BRANCH"
+                })
+                .help(if branch_type.is_some() {
+                    "Topic branch name (defaults to the current branch)"
+                } else {
+                    "Configured topic or base branch (defaults to the current branch)"
+                }),
+        )
+        .arg(
+            Arg::new("continue")
+                .short('c')
+                .long("continue")
+                .action(ArgAction::SetTrue)
+                .help("Continue after resolving update conflicts"),
+        )
+        .arg(
+            Arg::new("abort")
+                .short('a')
+                .long("abort")
+                .action(ArgAction::SetTrue)
+                .help("Abort the in-progress update"),
+        );
+    if !force_rebase {
+        command = command.arg(
+            Arg::new("rebase")
+                .long("rebase")
+                .action(ArgAction::SetTrue)
+                .help("Use rebase instead of the configured update strategy"),
+        );
+    }
+    command
+}
+
+pub(super) fn run(
+    branch_type: Option<&str>,
+    matches: &ArgMatches,
+    force_rebase: bool,
+) -> Result<(), FlowError> {
+    let directory = std::env::current_dir()
+        .map_err(|error| FlowError::git("determine current directory", error.to_string()))?;
+    let repo = Repo::open(&directory).map_err(|error| FlowError::git("open repository", error))?;
+    if !config::is_initialized(&directory)
+        .map_err(|error| FlowError::git("check if git-flow is initialized", error))?
+    {
+        return Err(FlowError::NotInitialized);
+    }
+    let config = config::load_config(&directory)
+        .map_err(|error| FlowError::git("load configuration", error))?;
+
+    let abort = matches.get_flag("abort");
+    let should_continue = matches.get_flag("continue");
+    if let Some(state) =
+        merge_state::load(&repo).map_err(|error| FlowError::git("load merge state", error))?
+    {
+        if repo.has_git_operation_in_progress() {
+            if state.action != "update" {
+                return Err(FlowError::git(
+                    "run update",
+                    format!(
+                        "a '{}' operation is already in progress for '{}'",
+                        state.action, state.full_branch_name
+                    ),
+                ));
+            }
+            if abort {
+                return abort_update(&repo);
+            }
+            if should_continue {
+                return continue_update(&repo, state);
+            }
+            return Err(FlowError::UpdateInProgress(state.full_branch_name));
+        }
+        merge_state::clear(&repo)
+            .map_err(|error| FlowError::git("clear stale merge state", error))?;
+    } else if repo.has_git_operation_in_progress() {
+        let branch = repo
+            .current_branch()
+            .map_err(|error| FlowError::git("get current branch", error))?
+            .unwrap_or_else(|| "detached HEAD".to_owned());
+        return Err(FlowError::git(
+            "run update",
+            format!("a Git operation is already in progress for '{branch}'"),
+        ));
+    }
+
+    if abort {
+        return Ok(());
+    }
+    if should_continue {
+        return Err(FlowError::NoMergeInProgress);
+    }
+
+    let target = resolve_target(&repo, &config, branch_type, matches)?;
+    if !repo
+        .branch_exists(&target.branch_name)
+        .map_err(|error| FlowError::git("check branch", error))?
+    {
+        return Err(FlowError::LocalBranchNotFound(target.branch_name));
+    }
+    let branch_config = config.branches.get(&target.config_name).ok_or_else(|| {
+        FlowError::InvalidInput(format!("unknown branch type: {}", target.config_name))
+    })?;
+    if branch_config.parent.is_empty() {
+        return Err(FlowError::InvalidInput(format!(
+            "no parent branch configured for '{}'",
+            target.branch_name
+        )));
+    }
+    if !repo
+        .branch_exists(&branch_config.parent)
+        .map_err(|error| FlowError::git("check parent branch", error))?
+    {
+        return Err(FlowError::BranchNotFound(branch_config.parent.clone()));
+    }
+
+    let mut strategy = update_strategy(branch_config);
+    let use_rebase = matches
+        .try_get_one::<bool>("rebase")
+        .ok()
+        .flatten()
+        .copied()
+        .unwrap_or(false);
+    if force_rebase || use_rebase {
+        strategy = "rebase";
+    }
+    if repo
+        .current_branch()
+        .map_err(|error| FlowError::git("get current branch", error))?
+        .as_deref()
+        != Some(&target.branch_name)
+    {
+        repo.checkout(&target.branch_name).map_err(|error| {
+            FlowError::git(format!("checkout branch '{}'", target.branch_name), error)
+        })?;
+    }
+
+    let state = MergeState {
+        action: "update".to_owned(),
+        branch_type: target.config_name,
+        branch_name: target.branch_name.clone(),
+        current_step: "merge".to_owned(),
+        parent_branch: branch_config.parent.clone(),
+        merge_strategy: strategy.to_owned(),
+        full_branch_name: target.branch_name.clone(),
+    };
+    let result = match strategy {
+        "rebase" => repo.rebase_branch(&state.parent_branch),
+        "squash" => repo.squash_merge_branch(&state.parent_branch),
+        _ => repo.merge_branch(&state.parent_branch),
+    };
+    if let Err(error) = result {
+        if repo.has_git_operation_in_progress()
+            && repo.has_unmerged_paths().map_err(|conflict_error| {
+                FlowError::git("inspect merge conflicts", conflict_error)
+            })?
+        {
+            merge_state::save(&repo, &state)
+                .map_err(|state_error| FlowError::git("save merge state", state_error))?;
+            return Err(FlowError::UnresolvedConflicts);
+        }
+        return Err(FlowError::git(
+            format!(
+                "update branch '{}' from '{}'",
+                state.full_branch_name, state.parent_branch
+            ),
+            error,
+        ));
+    }
+
+    println!(
+        "Successfully updated branch '{}' from '{}'",
+        state.full_branch_name, state.parent_branch
+    );
+    Ok(())
+}
+
+struct Target {
+    branch_name: String,
+    config_name: String,
+}
+
+fn resolve_target(
+    repo: &Repo,
+    config: &Config,
+    requested_type: Option<&str>,
+    matches: &ArgMatches,
+) -> Result<Target, FlowError> {
+    let requested_name = matches.get_one::<String>("branch").map(String::as_str);
+    if let Some(branch_type) = requested_type {
+        let branch_config = config
+            .branches
+            .get(branch_type)
+            .filter(|branch| branch.branch_type == "topic")
+            .ok_or_else(|| {
+                FlowError::InvalidInput(format!("unknown branch type: {branch_type}"))
+            })?;
+        let branch_name = if let Some(name) = requested_name {
+            format!("{}{name}", branch_config.prefix)
+        } else {
+            let current = current_branch(repo)?;
+            if !current.starts_with(&branch_config.prefix) {
+                return Err(FlowError::InvalidInput(format!(
+                    "current branch is not a {branch_type} branch"
+                )));
+            }
+            current
+        };
+        return Ok(Target {
+            branch_name,
+            config_name: branch_type.to_owned(),
+        });
+    }
+
+    let branch_name = match requested_name {
+        Some(name) => name.to_owned(),
+        None => current_branch(repo)?,
+    };
+    if let Some((name, _branch)) = config
+        .branches
+        .iter()
+        .find(|(name, branch)| branch.branch_type == "base" && **name == branch_name)
+    {
+        return Ok(Target {
+            branch_name,
+            config_name: name.clone(),
+        });
+    }
+    if let Some((name, _)) = config.branches.iter().find(|(_, branch)| {
+        branch.branch_type == "topic"
+            && !branch.prefix.is_empty()
+            && branch_name.starts_with(&branch.prefix)
+    }) {
+        return Ok(Target {
+            branch_name,
+            config_name: name.clone(),
+        });
+    }
+    Ok(Target {
+        config_name: branch_name.clone(),
+        branch_name,
+    })
+}
+
+fn current_branch(repo: &Repo) -> Result<String, FlowError> {
+    repo.current_branch()
+        .map_err(|error| FlowError::git("get current branch", error))?
+        .filter(|branch| !branch.is_empty())
+        .ok_or_else(|| FlowError::git("get current branch", "no current branch"))
+}
+
+fn update_strategy(branch: &BranchConfig) -> &'static str {
+    match branch.downstream_strategy.as_str() {
+        "rebase" => "rebase",
+        "squash" => "squash",
+        _ => "merge",
+    }
+}
+
+fn abort_update(repo: &Repo) -> Result<(), FlowError> {
+    let abort = if repo.is_rebase_in_progress() {
+        repo.abort_rebase()
+    } else if repo.is_merge_in_progress() {
+        repo.abort_merge()
+    } else if repo.is_squash_merge_in_progress() {
+        repo.abort_squash_merge()
+    } else {
+        Ok(())
+    };
+    abort.map_err(|error| FlowError::git("abort update", error))?;
+    merge_state::clear(repo).map_err(|error| FlowError::git("clear merge state", error))?;
+    Ok(())
+}
+
+fn continue_update(repo: &Repo, state: MergeState) -> Result<(), FlowError> {
+    if repo
+        .has_unmerged_paths()
+        .map_err(|error| FlowError::git("inspect merge conflicts", error))?
+    {
+        return Err(FlowError::UnresolvedConflicts);
+    }
+    if state.merge_strategy == "squash" {
+        return Err(FlowError::git(
+            "continue squash-strategy update",
+            "resuming a squash-strategy update is not supported; complete the commit manually or run 'git reset --merge' and re-run the update",
+        ));
+    }
+
+    let result = if state.merge_strategy == "rebase" {
+        repo.continue_rebase()
+    } else {
+        repo.commit_merge()
+    };
+    if let Err(error) = result {
+        if repo.has_git_operation_in_progress()
+            && repo.has_unmerged_paths().map_err(|conflict_error| {
+                FlowError::git("inspect merge conflicts", conflict_error)
+            })?
+        {
+            return Err(FlowError::UnresolvedConflicts);
+        }
+        return Err(FlowError::git("continue update", error));
+    }
+
+    merge_state::clear(repo).map_err(|error| FlowError::git("clear merge state", error))?;
+    println!(
+        "Successfully updated branch '{}' from '{}'",
+        state.full_branch_name, state.parent_branch
+    );
+    Ok(())
+}

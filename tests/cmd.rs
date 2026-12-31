@@ -26,5 +26,13 @@ mod start;
 mod support;
 #[path = "cmd/track.rs"]
 mod track;
+#[path = "cmd/update.rs"]
+mod update;
+#[path = "cmd/update_conflicts.rs"]
+mod update_conflicts;
+#[path = "cmd/update_state.rs"]
+mod update_state;
+#[path = "cmd/update_support.rs"]
+mod update_support;
 #[path = "cmd/version.rs"]
 mod version;

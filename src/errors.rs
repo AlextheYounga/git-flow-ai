@@ -14,6 +14,9 @@ pub enum FlowError {
     CircularDependency(String),
     BranchHasDependents { branch: String, dependent: String },
     SharedConfigDrift,
+    UnresolvedConflicts,
+    NoMergeInProgress,
+    UpdateInProgress(String),
     MissingUserIdentity,
     NotRepository,
     RepositoryCreationDeclined,
@@ -35,6 +38,7 @@ impl FlowError {
             Self::CircularDependency(_) => 6,
             Self::BranchHasDependents { .. } => 6,
             Self::SharedConfigDrift => 6,
+            Self::UnresolvedConflicts | Self::NoMergeInProgress | Self::UpdateInProgress(_) => 3,
             Self::AlreadyInitialized | Self::MissingUserIdentity => 6,
             Self::NotRepository | Self::RepositoryCreationDeclined | Self::External(_) => 3,
             Self::Git { .. } => 3,
@@ -86,6 +90,16 @@ impl fmt::Display for FlowError {
                 "cannot delete branch '{branch}': branch '{dependent}' depends on it"
             ),
             Self::SharedConfigDrift => formatter.write_str("shared configuration has drifted"),
+            Self::UnresolvedConflicts => {
+                formatter.write_str("there are still unresolved conflicts. Resolve them and try again")
+            }
+            Self::NoMergeInProgress => {
+                formatter.write_str("no merge in progress. Nothing to continue or abort")
+            }
+            Self::UpdateInProgress(branch) => write!(
+                formatter,
+                "an update operation is already in progress for '{branch}'. Resolve it with 'git flow update --continue' or 'git flow update --abort'"
+            ),
             Self::MissingUserIdentity => formatter.write_str(
                 "git user identity is not configured. Set it before running git flow init:\n\
                  \x20 git config --global user.name \"Your Name\"\n\

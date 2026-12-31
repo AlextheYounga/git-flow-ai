@@ -10,6 +10,7 @@ mod rename;
 mod start;
 mod topic;
 mod track;
+mod update;
 mod version;
 
 use std::process::ExitCode;
@@ -25,6 +26,8 @@ pub fn execute() -> ExitCode {
         Some(("config", arguments)) => config::run(arguments),
         Some(("completion", arguments)) => completion::run(arguments, &mut root),
         Some(("overview", _)) => overview::run(),
+        Some(("update", arguments)) => update::run(None, arguments, false),
+        Some(("rebase", arguments)) => update::run(None, arguments, true),
         Some(("version", _)) => {
             version::run();
             Ok(())
@@ -66,6 +69,8 @@ fn root_command() -> Command {
         .subcommand(config::command())
         .subcommand(completion::command())
         .subcommand(overview::command())
+        .subcommand(update::command())
+        .subcommand(update::rebase_command())
         .subcommand(version::command());
     for branch_command in topic::commands() {
         root = root.subcommand(branch_command);

@@ -4,6 +4,8 @@ use std::{
     process::{Command, Output},
 };
 
+mod merge;
+
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum ConfigScope {
     Default,
@@ -220,6 +222,7 @@ pub fn read_config_entries(
 #[derive(Clone, Debug)]
 pub struct Repo {
     work_tree: PathBuf,
+    git_dir: PathBuf,
 }
 
 impl Repo {
@@ -239,14 +242,22 @@ impl Repo {
         let work_tree = values
             .first()
             .ok_or_else(|| "git did not report a work-tree path".to_owned())?;
+        let git_dir = values
+            .get(1)
+            .ok_or_else(|| "git did not report an absolute Git directory".to_owned())?;
 
         Ok(Self {
             work_tree: PathBuf::from(work_tree),
+            git_dir: PathBuf::from(git_dir),
         })
     }
 
     pub fn work_tree(&self) -> &Path {
         &self.work_tree
+    }
+
+    pub fn git_dir(&self) -> &Path {
+        &self.git_dir
     }
 
     pub fn common_git_dir(&self) -> Result<PathBuf, String> {
