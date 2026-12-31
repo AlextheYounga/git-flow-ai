@@ -1,0 +1,9 @@
+# Prompt starters for branch starts
+
+intent: After starting a topic branch, the user wants an automatically copied starter prompt that can be inserted at the beginning, middle, or end of a session prompt to identify the branch and any worktree.
+
+decision: `git flow <type> start` prints a one-line starter prompt after branch and worktree creation: `Branch: <branch>`, extended with ` · Worktree: <absolute path>` when a worktree was created. The copied text is the exact line with no trailing newline.
+
+decision: Interactive human terminals attempt the copy by default; `--clipboard` forces it and `--no-clipboard` skips it. Piped or agent-harness runs never touch the clipboard, and automatic `release ship` does not emit or copy a starter prompt. Copy failures warn but never fail branch creation.
+
+rejected: Imperative directions such as "Work on branch ...", because the copied text must stay meaningful when pasted anywhere in a prompt rather than only as its opening sentence.
