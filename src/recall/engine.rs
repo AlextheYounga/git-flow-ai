@@ -6,7 +6,6 @@ use crate::prompts::{CommitInfo, display_text, prompts_for_commits};
 
 use anyhow::{Context, Result, bail};
 use git2::Oid;
-use ripgrep_api::SearchBuilder;
 
 use crate::recall::git::GitRepository;
 use crate::recall::model::{
@@ -244,17 +243,15 @@ fn make_record(
         }
     }
 
-    if let Some(search) = options.search.as_deref() {
+    if let Some(search) = options.search.as_deref().map(LiteralSearch::new).transpose()? {
         let mut matching = Vec::new();
         for item in evidence {
-            if literal_match(search, &item.text)? {
+            if search.is_match(&item.text) {
                 matching.push(item);
             }
         }
         evidence = matching;
-        let subject_matches = literal_match(search, &data.subject)
-            .with_context(|| format!("could not search commit {}", data.short_id))?;
-        if evidence.is_empty() && !subject_matches {
+        if evidence.is_empty() && !search.is_match(&data.subject) {
             return Ok(None);
         }
     }
@@ -309,8 +306,22 @@ fn attach_prompts(git: &GitRepository, records: &mut [CommitRecord], full: bool)
     }
 }
 
-fn literal_match(pattern: &str, text: &str) -> Result<bool> {
-    Ok(!SearchBuilder::new(pattern).fixed_strings().ignore_case().search_slice(text.as_bytes())?.is_empty())
+struct LiteralSearch {
+    regex: regex::Regex,
+}
+
+impl LiteralSearch {
+    fn new(pattern: &str) -> Result<Self> {
+        let regex = regex::RegexBuilder::new(&regex::escape(pattern))
+            .case_insensitive(true)
+            .build()
+            .with_context(|| format!("could not build literal search for {pattern:?}"))?;
+        Ok(Self { regex })
+    }
+
+    fn is_match(&self, text: &str) -> bool {
+        self.regex.is_match(text)
+    }
 }
 
 fn add_candidate(candidates: &mut Candidates, oid: Oid, reason: String) {
