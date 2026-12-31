@@ -134,8 +134,8 @@ dependencies = [
 ]
 
 [[package]]
-name = "git-flow"
-version = "2.1.0"
+name = "git-flow-ai"
+version = "0.1.0"
 dependencies = [
  "clap",
  "clap_complete",
