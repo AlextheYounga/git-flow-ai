@@ -184,6 +184,7 @@ pub(super) fn read_worktrees(repo: &Repo, participants: &[ParticipantEntry]) -> 
             })
             .map(|participant| participant.id.clone())
             .collect();
+        let message_identity = if present == Some(true) { messages::configured_identity_at(&entry.path) } else { None };
         entries.push(WorktreeEntry {
             path: entry.path.display().to_string(),
             branch: branch.clone(),
@@ -193,6 +194,7 @@ pub(super) fn read_worktrees(repo: &Repo, participants: &[ParticipantEntry]) -> 
             present,
             changed_files,
             last_commit_subject,
+            message_identity,
             reported_participant_ids,
             detail,
         });

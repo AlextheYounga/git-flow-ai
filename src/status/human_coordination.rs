@@ -126,6 +126,9 @@ pub(super) fn render_worktrees(text: &mut String, worktrees: &WorktreesSection, 
             .as_deref()
             .map_or_else(String::new, |subject| format!(" · last commit: {subject}"));
         let _ = writeln!(text, "  {} [{branch}]{marker} {changes}{commit}", entry.path);
+        if let Some(identity) = entry.message_identity.as_deref() {
+            let _ = writeln!(text, "      message identity: {identity}");
+        }
         if !entry.reported_participant_ids.is_empty() {
             let labels = entry
                 .reported_participant_ids

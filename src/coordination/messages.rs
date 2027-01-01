@@ -1,4 +1,7 @@
-use std::collections::{BTreeMap, BTreeSet};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    path::Path,
+};
 
 use serde::{Deserialize, Serialize};
 
@@ -48,6 +51,14 @@ pub(crate) fn identity(repo: &Repo) -> Result<String, String> {
 
 pub(crate) fn configured_identity(repo: &Repo) -> Result<Option<String>, String> {
     Ok(configured_identity_with_source(repo)?.map(|(identity, _)| identity))
+}
+
+/// Best-effort identity lookup for an observed worktree. Missing or unreadable
+/// worktrees simply have no reported identity, like other observed worktree
+/// facts.
+pub(crate) fn configured_identity_at(directory: &Path) -> Option<String> {
+    let repo = Repo::open(directory).ok()?;
+    configured_identity(&repo).ok().flatten()
 }
 
 pub(crate) fn configured_identity_with_source(repo: &Repo) -> Result<Option<(String, &'static str)>, String> {
@@ -109,6 +120,14 @@ pub(crate) fn resolve(repo: &Repo, target_reference: &str) -> Result<ResolveOutc
 
 pub(crate) fn inbox(repo: &Repo, include_threads: bool) -> Result<Inbox, String> {
     let current = identity(repo)?;
+    inbox_for(repo, &current, include_threads)
+}
+
+/// Read the unresolved inbox for an explicit identity without changing the
+/// caller's configured identity or resolving anything on that identity's
+/// behalf.
+pub(crate) fn inbox_for(repo: &Repo, identity: &str, include_threads: bool) -> Result<Inbox, String> {
+    let current = validate_identity(identity)?;
     let messages = load_messages(repo)?;
     let resolved = messages
         .iter()

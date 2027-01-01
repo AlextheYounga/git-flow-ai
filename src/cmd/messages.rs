@@ -26,7 +26,13 @@ pub(super) fn command() -> Command {
         )
         .subcommand(
             Command::new("inbox")
-                .about("Show unresolved messages for the current user identity")
+                .about("Show unresolved messages for a user identity")
+                .arg(
+                    Arg::new("identity")
+                        .long("identity")
+                        .value_name("IDENTITY")
+                        .help("Inspect another identity's unresolved messages without changing configuration"),
+                )
                 .arg(Arg::new("thread").long("thread").action(ArgAction::SetTrue).help("Show thread context"))
                 .arg(Arg::new("json").long("json").action(ArgAction::SetTrue).help("Emit JSON")),
         )
@@ -107,7 +113,11 @@ fn resolve(repo: &Repo, arguments: &ArgMatches) -> Result<(), FlowError> {
 
 fn inbox(repo: &Repo, arguments: &ArgMatches) -> Result<(), FlowError> {
     let include_threads = arguments.get_flag("thread");
-    let inbox = messages::inbox(repo, include_threads).map_err(FlowError::External)?;
+    let inbox = match arguments.get_one::<String>("identity").map(String::as_str) {
+        Some(identity) => messages::inbox_for(repo, identity, include_threads),
+        None => messages::inbox(repo, include_threads),
+    }
+    .map_err(FlowError::External)?;
     if arguments.get_flag("json") {
         let threads = include_threads.then_some(inbox.threads.as_slice());
         let payload = InboxJson { identity: &inbox.identity, messages: &inbox.messages, threads };
