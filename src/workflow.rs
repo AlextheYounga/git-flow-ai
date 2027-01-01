@@ -42,12 +42,8 @@ pub(crate) fn execute(
                 save_state(repo, &state)?;
             }
             "preserve_note" => {
-                let copy_result = if state.merge_strategy == "rebase" {
-                    repo.copy_note_anchor(&state.note_anchor, &state.note_destination)
-                } else {
-                    repo.copy_note(&state.note_anchor, &state.note_destination)
-                };
-                copy_result.map_err(|error| FlowError::git("preserve branch note", error))?;
+                repo.copy_note(&state.note_anchor, &state.note_destination)
+                    .map_err(|error| FlowError::git("preserve branch note", error))?;
                 state.current_step = "create_tag".to_owned();
                 save_state(repo, &state)?;
             }

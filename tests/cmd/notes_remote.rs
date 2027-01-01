@@ -93,7 +93,7 @@ fn push_pull_and_sync_transfer_commits_notes_between_clones() {
 }
 
 // The commands are scoped to `refs/notes/commits`: they must never push or
-// fetch `refs/notes/gitflow-branches` or the local-only
+// fetch a pre-existing `refs/notes/gitflow-branches` ref or the local-only
 // `refs/notes/gitflow-prompts` ref, and they must not accept `--ref`.
 #[test]
 fn push_pull_and_sync_only_touch_refs_notes_commits() {

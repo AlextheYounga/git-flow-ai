@@ -8,7 +8,7 @@ use crate::{
     errors::FlowError,
     git::{self, ConfigScope, Repo},
     hooks::{self, HookAction, HookContext},
-    note_reminders, worktree,
+    note_anchors, note_reminders, worktree,
 };
 use clap::{Arg, ArgAction, ArgMatches, Command};
 
@@ -238,6 +238,9 @@ pub(in crate::cmd) fn run_with_request(branch_type: &str, request: StartRequest)
                 let anchor = worktree_repo
                     .create_note_anchor(&full_branch_name, note_template.as_deref())
                     .map_err(|error| FlowError::git("create note anchor", error))?;
+                if let Err(error) = note_anchors::record(&worktree_repo, &full_branch_name, &anchor) {
+                    eprintln!("Warning: Failed to record note anchor for '{full_branch_name}': {error}");
+                }
                 reminder = Some(note_reminders::start_reminder(&full_branch_name, &anchor));
             }
             println!("Created worktree for branch '{full_branch_name}' at {}", target.display());
@@ -246,6 +249,9 @@ pub(in crate::cmd) fn run_with_request(branch_type: &str, request: StartRequest)
             let anchor = repo
                 .create_note_anchor(&full_branch_name, note_template.as_deref())
                 .map_err(|error| FlowError::git("create note anchor", error))?;
+            if let Err(error) = note_anchors::record(&repo, &full_branch_name, &anchor) {
+                eprintln!("Warning: Failed to record note anchor for '{full_branch_name}': {error}");
+            }
             reminder = Some(note_reminders::start_reminder(&full_branch_name, &anchor));
         }
         if let Some(reminder) = reminder {

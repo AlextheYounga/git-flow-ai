@@ -6,6 +6,7 @@ use crate::{
     errors::FlowError,
     git::{self, ConfigScope},
     hooks::{self, HookAction, HookContext},
+    note_anchors,
     workflow::sync_preflight,
     workspace::Workspace,
     worktree::cleanup::{self, WorktreeCleanupOptions},
@@ -183,6 +184,9 @@ fn run_with_branch_type(branch_type: Option<&str>, matches: &ArgMatches) -> Resu
         let repo = cleanup::free(&repo, &full_branch, worktree_options)?;
         repo.delete_branch(&full_branch, force)
             .map_err(|error| FlowError::git(format!("delete branch '{full_branch}'"), error))?;
+        if let Err(error) = note_anchors::remove(&repo, &full_branch) {
+            eprintln!("Warning: Failed to remove note anchor state: {error}");
+        }
         if delete_remote {
             if repo
                 .remote_branch_exists(&config.remote, &full_branch)

@@ -6,9 +6,10 @@ use std::{
     time::{SystemTime, UNIX_EPOCH},
 };
 
+use crate::note_anchors;
+
 use super::{COMMIT_NOTES_REF, Repo, output_detail};
 
-const BRANCH_NOTES_REF: &str = "refs/notes/gitflow-branches";
 const ANCHOR_SUBJECT_PREFIX: &str = "docs(git): note anchor for branch ";
 
 static NEXT_TEMP_REF: AtomicU64 = AtomicU64::new(0);
@@ -64,7 +65,29 @@ impl Repo {
         }
     }
 
+    fn recorded_note_anchor(&self, branch: &str, parent: Option<&str>) -> Result<Option<String>, String> {
+        let Some(anchor) = note_anchors::lookup(self, branch)? else {
+            return Ok(None);
+        };
+        if self.commit_id(&anchor).is_err() || !self.branch_exists(branch)? {
+            return Ok(None);
+        }
+        if !self.is_ancestor(&anchor, &format!("refs/heads/{branch}"))? {
+            return Ok(None);
+        }
+        if let Some(parent) = parent.filter(|parent| !parent.is_empty())
+            && self.branch_exists(parent)?
+            && self.is_ancestor(&anchor, &format!("refs/heads/{parent}"))?
+        {
+            return Ok(None);
+        }
+        Ok(Some(anchor))
+    }
+
     pub(crate) fn branch_note_anchor(&self, branch: &str) -> Result<Option<String>, String> {
+        if let Some(anchor) = self.recorded_note_anchor(branch, None)? {
+            return Ok(Some(anchor));
+        }
         let output =
             self.output(["log", "--first-parent", "--format=%H%x00%s", &format!("refs/heads/{branch}"), "--"])?;
         if !output.status.success() {
@@ -82,25 +105,16 @@ impl Repo {
     }
 
     pub(crate) fn has_note_anchor_candidate(&self, branch: &str, parent: &str) -> Result<bool, String> {
-        Ok(!self.note_anchor_candidates(branch, parent)?.is_empty())
+        Ok(self.recorded_note_anchor(branch, Some(parent))?.is_some()
+            || !self.note_anchor_candidates(branch, parent)?.is_empty())
     }
 
     pub(crate) fn note_anchor(&self, branch: &str, parent: &str) -> Result<String, String> {
-        let candidates = self.note_anchor_candidates(branch, parent)?;
-        if candidates.is_empty() {
-            return Ok(String::new());
+        if let Some(anchor) = self.recorded_note_anchor(branch, Some(parent))? {
+            return Ok(anchor);
         }
-
-        let branch_notes = self.note_objects(BRANCH_NOTES_REF)?;
-        for (commit, subject) in candidates {
-            let mut name = subject.strip_prefix(ANCHOR_SUBJECT_PREFIX).unwrap_or_default().to_owned();
-            if let Some(note_object) = branch_notes.get(&commit) {
-                let output = self.output(["cat-file", "blob", note_object])?;
-                if !output.status.success() {
-                    return Err(format!("read branch note identity: {}", output_detail(&output)));
-                }
-                name = String::from_utf8_lossy(&output.stdout).trim().to_owned();
-            }
+        for (commit, subject) in self.note_anchor_candidates(branch, parent)? {
+            let name = subject.strip_prefix(ANCHOR_SUBJECT_PREFIX).unwrap_or_default();
             if name == branch {
                 return Ok(commit);
             }
@@ -116,6 +130,7 @@ impl Repo {
         let subject = String::from_utf8_lossy(&output.stdout).trim().to_owned();
         for (commit, candidate_subject) in self.note_anchor_candidates(branch, parent)? {
             if candidate_subject == subject {
+                note_anchors::record(self, branch, &commit)?;
                 return Ok(commit);
             }
         }
@@ -128,20 +143,8 @@ impl Repo {
         }
         let anchor =
             self.create_note_anchor(branch, None).map_err(|error| format!("recreate dropped note anchor: {error}"))?;
+        note_anchors::record(self, branch, &anchor)?;
         Ok(anchor)
-    }
-
-    pub(crate) fn rename_note_anchor(&self, anchor: &str, new_branch: &str) -> Result<(), String> {
-        if anchor.is_empty() {
-            return Ok(());
-        }
-        let output =
-            self.output(["notes", &format!("--ref={BRANCH_NOTES_REF}"), "add", "-f", "-m", new_branch, anchor])?;
-        if output.status.success() {
-            Ok(())
-        } else {
-            Err(format!("record renamed note anchor: {}", output_detail(&output)))
-        }
     }
 
     pub(crate) fn commit_id(&self, reference: &str) -> Result<String, String> {
@@ -157,15 +160,8 @@ impl Repo {
         self.copy_note_ref(COMMIT_NOTES_REF, source, destination)
     }
 
-    pub(crate) fn copy_note_anchor(&self, source: &str, destination: &str) -> Result<(), String> {
-        self.copy_note(source, destination)?;
-        self.copy_note_ref(BRANCH_NOTES_REF, source, destination)
-    }
-
     pub(crate) fn fetch_notes(&self, remote: &str) -> Result<(), String> {
-        for notes_ref in [COMMIT_NOTES_REF, BRANCH_NOTES_REF] {
-            self.fetch_notes_ref(remote, notes_ref)?;
-        }
+        self.fetch_notes_ref(remote, COMMIT_NOTES_REF)?;
         Ok(())
     }
 
@@ -288,24 +284,16 @@ impl Repo {
     pub(crate) fn push_notes(&self, remote: &str) -> Result<(), String> {
         self.fetch_notes(remote)?;
 
-        let mut refspecs = Vec::new();
-        for notes_ref in [COMMIT_NOTES_REF, BRANCH_NOTES_REF] {
-            let output = self.output(["show-ref", "--verify", "--quiet", notes_ref])?;
-            match output.status.code() {
-                Some(0) => refspecs.push(format!("{notes_ref}:{notes_ref}")),
-                Some(1) => {}
-                _ => {
-                    return Err(format!("inspect local notes: {}", output_detail(&output)));
-                }
+        let output = self.output(["show-ref", "--verify", "--quiet", COMMIT_NOTES_REF])?;
+        match output.status.code() {
+            Some(0) => {}
+            Some(1) => return Ok(()),
+            _ => {
+                return Err(format!("inspect local notes: {}", output_detail(&output)));
             }
         }
-        if refspecs.is_empty() {
-            return Ok(());
-        }
-
-        let mut args = vec!["push".to_owned(), "--".to_owned(), remote.to_owned()];
-        args.extend(refspecs);
-        let output = self.output(args)?;
+        let refspec = format!("{COMMIT_NOTES_REF}:{COMMIT_NOTES_REF}");
+        let output = self.output(["push", "--", remote, &refspec])?;
         if output.status.success() { Ok(()) } else { Err(format!("push notes: {}", output_detail(&output))) }
     }
 
