@@ -81,6 +81,25 @@ Hand the branch to another agent: it catches up with `git flow status` and
 git flow feature finish login-flow
 ```
 
+## Work in parallel
+
+Agents on different branches can see each other's work and trade messages,
+with no server to run:
+
+```sh
+# Another agent, elsewhere in the repo, sees who is working and sends a heads-up.
+git flow agents list
+git flow messages send --branch feature/login-flow "I'm changing the session API."
+
+# On feature/login-flow, the next agent sees the message in its briefing and replies.
+git flow status
+git flow messages reply <message-id> "Thanks, I'll adapt the login flow."
+```
+
+Coordination is advisory: overlap warnings and messages never block a Git
+operation, and messages stay in this clone unless you publish them
+deliberately.
+
 ## Documentation
 
 - [Why git-flow-ai?](docs/why.md)
