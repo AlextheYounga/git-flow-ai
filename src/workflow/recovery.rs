@@ -1,12 +1,13 @@
-use crate::{config::Config, errors::FlowError, git::Repo, worktree::cleanup};
+use crate::{config::Config, coordination::messages, errors::FlowError, git::Repo, worktree::cleanup};
 
 use super::state::{self, MergeState};
 
 use super::message::expand_message;
 use super::{
     commit_parent_merge, execute, mark_child_updated, merge_rebased_source, operation_name,
-    record_authorship_after_rebase, record_authorship_after_squash, record_prompts_after_rebase,
-    record_prompts_after_squash, save_state, squash_commit_message,
+    record_authorship_after_rebase, record_authorship_after_squash, record_messages_after_rebase,
+    record_messages_after_squash, record_prompts_after_rebase, record_prompts_after_squash, save_state,
+    squash_commit_message,
 };
 
 pub(crate) fn continue_operation(
@@ -31,6 +32,7 @@ pub(crate) fn continue_operation(
                 })?;
                 record_prompts_after_rebase(repo, &state);
                 record_authorship_after_rebase(repo, &state);
+                record_messages_after_rebase(repo, &state)?;
                 if !state.note_anchor.is_empty() {
                     state.note_destination = repo
                         .rebased_note_anchor(&state.full_branch_name, &state.parent_branch, &state.note_anchor)
@@ -60,6 +62,7 @@ pub(crate) fn continue_operation(
                 commit.map_err(|error| FlowError::git("commit squash integration", error))?;
                 record_prompts_after_squash(repo, &state);
                 record_authorship_after_squash(repo, &state);
+                record_messages_after_squash(repo, &state)?;
                 if !state.note_anchor.is_empty() {
                     state.note_destination = repo
                         .commit_id("HEAD")
@@ -67,6 +70,10 @@ pub(crate) fn continue_operation(
                 }
             } else {
                 return Err(FlowError::NoMergeInProgress);
+            }
+            if state.action == "finish" {
+                messages::retarget_branch(repo, &state.full_branch_name, &state.parent_branch)
+                    .map_err(|error| FlowError::git("retarget finished branch messages", error))?;
             }
             state.current_step =
                 if state.note_destination.is_empty() { "create_tag" } else { "preserve_note" }.to_owned();

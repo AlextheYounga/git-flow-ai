@@ -12,15 +12,29 @@ use super::{
 pub(super) fn render_messages(text: &mut String, messages: &MessagesSection) {
     match messages.state.as_str() {
         "available" => {
-            let identity = messages.identity.as_deref().unwrap_or("unknown");
-            let source = messages.identity_source.as_deref().unwrap_or("unknown");
-            let _ = writeln!(text, "\nMessages  identity {identity} ({source})");
-            if messages.unresolved.total == 0 {
-                let _ = writeln!(text, "          no unresolved messages");
+            let branch = messages.branch.as_deref().unwrap_or("detached");
+            match (messages.identity.as_deref(), messages.identity_source.as_deref()) {
+                (Some(identity), Some(source)) => {
+                    let _ = writeln!(text, "\nMessages  identity {identity} ({source}) · branch {branch}");
+                }
+                _ => {
+                    let _ = writeln!(text, "\nMessages  branch {branch} (identity not configured)");
+                }
+            }
+            if messages.pending.total == 0 {
+                let _ = writeln!(text, "          no pending messages");
             } else {
-                let _ = writeln!(text, "          {} unresolved", messages.unresolved.total);
-                for message in &messages.unresolved.entries {
-                    let _ = writeln!(text, "            * {} from {}", short_id(&message.id), message.from);
+                let _ = writeln!(text, "          {} pending", messages.pending.total);
+                for message in &messages.pending.entries {
+                    let scope = if message.external { "external" } else { "local" };
+                    let _ = writeln!(
+                        text,
+                        "            * {} from {} [{}] on commit {}",
+                        short_message_id(&message.id),
+                        message.from,
+                        scope,
+                        short_id(&message.commit)
+                    );
                     for line in message.body.lines() {
                         let _ = writeln!(text, "              {line}");
                     }
@@ -28,9 +42,9 @@ pub(super) fn render_messages(text: &mut String, messages: &MessagesSection) {
                         let _ = writeln!(text, "              … message truncated");
                     }
                 }
-                if messages.unresolved.truncated {
-                    let omitted = messages.unresolved.total.saturating_sub(messages.unresolved.returned);
-                    let _ = writeln!(text, "            … {omitted} more unresolved messages");
+                if messages.pending.truncated {
+                    let omitted = messages.pending.total.saturating_sub(messages.pending.returned);
+                    let _ = writeln!(text, "            … {omitted} more pending messages");
                 }
             }
         }
@@ -39,25 +53,10 @@ pub(super) fn render_messages(text: &mut String, messages: &MessagesSection) {
                 writeln!(text, "\nMessages  unavailable: {}", messages.detail.as_deref().unwrap_or("unknown error"));
         }
     }
-    match messages.trunk.state.as_str() {
-        "none" => {
-            let _ = writeln!(text, "          message trunk: none");
-        }
-        "present" => {
-            let _ = writeln!(
-                text,
-                "          message trunk: {} records (local; remote {} not checked)",
-                messages.trunk.total, messages.remote
-            );
-        }
-        _ => {
-            let _ = writeln!(
-                text,
-                "          message trunk unavailable: {}",
-                messages.trunk.detail.as_deref().unwrap_or("unknown error")
-            );
-        }
-    }
+}
+
+fn short_message_id(id: &str) -> &str {
+    &id[..id.len().min(16)]
 }
 
 pub(super) fn render_participants(text: &mut String, participants: &ParticipantsSection) {

@@ -1,5 +1,6 @@
+use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::Output;
+use std::process::{Command, Output};
 
 use super::support::{git, git_flow, initialize, repository, repository_with_remote};
 
@@ -12,115 +13,251 @@ fn ok(output: &Output) -> String {
     text(output)
 }
 
-fn rev(directory: &Path, reference: &str) -> String {
-    String::from_utf8_lossy(&git(directory, &["rev-parse", reference]).stdout).trim().to_owned()
-}
-
 fn refs(directory: &Path, prefix: &str) -> String {
     String::from_utf8_lossy(&git(directory, &["for-each-ref", "--format=%(refname)", prefix]).stdout).trim().to_owned()
 }
 
-fn clone_from(source: &Path, remote: &Path) -> (tempfile::TempDir, PathBuf) {
+fn git_attempt(directory: &Path, args: &[&str]) -> Output {
+    Command::new("git").args(args).current_dir(directory).output().expect("run git command")
+}
+
+fn commit(directory: &Path, file: &str, contents: &str, message: &str) {
+    fs::write(directory.join(file), contents).expect("write committed file");
+    git(directory, &["add", file]);
+    git(directory, &["commit", "-m", message]);
+}
+
+fn clone_from(remote: &Path, email: &str) -> (tempfile::TempDir, PathBuf) {
     let parent = tempfile::tempdir().expect("create clone parent");
     let clone = parent.path().join("clone");
-    git(source, &["clone", remote.to_str().expect("remote path"), clone.to_str().expect("clone path")]);
+    git(parent.path(), &["clone", remote.to_str().expect("UTF-8 remote"), clone.to_str().expect("UTF-8 clone")]);
+    git(&clone, &["config", "user.name", "Clone User"]);
+    git(&clone, &["config", "user.email", email]);
     let initialized = git_flow(&clone, &["init", "--defaults", "--no-skills"]);
     assert!(initialized.status.success(), "clone init failed: {}", text(&initialized));
-    git(&clone, &["config", "user.name", "Clone User"]);
     (parent, clone)
 }
 
-// Synchronization is explicit and transfers only the message trunk. A future
-// clone can receive a waiting message, reply, and synchronize back without
-// live sessions or notes refs being involved.
-#[test]
-fn explicit_sync_carries_message_trunk_between_clones() {
+fn message_id(directory: &Path, branch: &str, body: &str) -> String {
+    let listed = ok(&git_flow(directory, &["messages", "list", "--branch", branch, "--all", "--json"]));
+    let value: serde_json::Value = serde_json::from_str(&listed).expect("message list JSON");
+    value["messages"]
+        .as_array()
+        .expect("messages array")
+        .iter()
+        .find(|message| message["body"] == body)
+        .and_then(|message| message["id"].as_str())
+        .expect("message with body")
+        .to_owned()
+}
+
+fn shared_branch_remote() -> (tempfile::TempDir, tempfile::TempDir) {
     let (alice, remote) = repository_with_remote("origin");
     git(alice.path(), &["config", "user.email", "alice@example.org"]);
-    let (bob_parent, bob) = clone_from(alice.path(), remote.path());
-    git(&bob, &["config", "user.email", "bob@example.org"]);
-    let _bob_parent = bob_parent;
+    ok(&git_flow(alice.path(), &["feature", "start", "checkout", "--no-fetch", "--no-note"]));
+    commit(alice.path(), "checkout.txt", "checkout\n", "feat(checkout): work");
+    git(alice.path(), &["push", "origin", "feature/checkout"]);
+    git(alice.path(), &["checkout", "-q", "develop"]);
+    ok(&git_flow(alice.path(), &["feature", "start", "alice", "--no-fetch", "--no-note"]));
+    commit(alice.path(), "alice.txt", "alice\n", "feat(alice): work");
+    git(alice.path(), &["push", "origin", "feature/alice"]);
+    (alice, remote)
+}
 
-    ok(&git_flow(alice.path(), &["messages", "send", "--to", "bob@example.org", "Hello from Alice"]));
-    let message_id = rev(alice.path(), "git-flow/messages");
+// Internal messages stay in a local notes ref and never ride along with external
+// publication. External messages are selected into their own notes ref, pushed
+// only by an explicit command, and require an explicit pull before another clone
+// can see them. External replies and acknowledgements share that explicit step.
+#[test]
+fn external_messages_publish_and_pull_only_the_external_notes_ref() {
+    let (alice, remote) = shared_branch_remote();
+    let (bob_parent, bob) = clone_from(remote.path(), "bob@example.org");
+    let checkout = git(&bob, &["checkout", "-q", "-b", "feature/checkout", "--track", "origin/feature/checkout"]);
+    assert!(checkout.status.success(), "checkout failed: {}", text(&checkout));
+
+    ok(&git_flow(alice.path(), &["messages", "send", "--branch", "feature/checkout", "Internal only"]));
+    let sent = ok(&git_flow(
+        alice.path(),
+        &["messages", "send", "--external", "--branch", "feature/checkout", "External contract ready"],
+    ));
+    assert!(sent.contains("refs/notes/messages/external"), "external send output: {sent}");
+    assert!(!refs(alice.path(), "refs/notes/messages/local").is_empty());
+    assert!(!refs(alice.path(), "refs/notes/messages/external").is_empty());
+    assert!(refs(remote.path(), "refs/notes").is_empty(), "sending must not publish anything");
+
+    assert!(ok(&git_flow(&bob, &["messages", "list"])).contains("No pending messages for branch 'feature/checkout'"));
+    let fetched = git(&bob, &["fetch", "origin"]);
+    assert!(fetched.status.success(), "ordinary fetch failed: {}", text(&fetched));
+    assert!(refs(&bob, "refs/notes/messages").is_empty(), "ordinary branch fetch must not fetch message notes");
+
+    ok(&git_flow(alice.path(), &["messages", "push"]));
+    assert!(!refs(remote.path(), "refs/notes/messages/external").is_empty());
+    assert!(refs(remote.path(), "refs/notes/messages/local").is_empty(), "local notes must never be pushed");
     assert!(refs(remote.path(), "refs/heads/git-flow/messages").is_empty());
+
+    let pulled = ok(&git_flow(&bob, &["messages", "pull"]));
+    assert!(pulled.contains("Pulled external message notes"), "pull output: {pulled}");
+    assert!(!refs(&bob, "refs/notes/messages/external").is_empty());
+    assert!(refs(&bob, "refs/notes/messages/local").is_empty(), "local notes stay local to Alice's clone");
+    let bob_list = ok(&git_flow(&bob, &["messages", "list"]));
+    assert!(bob_list.contains("External contract ready"), "external message visible after pull: {bob_list}");
+    assert!(!bob_list.contains("Internal only"), "internal message must not be visible after pull: {bob_list}");
+    let bob_recall = ok(&git_flow(&bob, &["recall", "--format", "json", "--max-bytes", "0"]));
+    let bob_recall_value: serde_json::Value = serde_json::from_str(&bob_recall).expect("recall JSON");
+    assert_eq!(bob_recall_value["messages"].as_array().map(Vec::len), Some(1));
+    assert_eq!(bob_recall_value["messages"][0]["external"], true);
+    assert_eq!(bob_recall_value["messages"][0]["body"], "External contract ready");
+
+    let external_id = message_id(&bob, "feature/checkout", "External contract ready");
+    ok(&git_flow(&bob, &["messages", "reply", &external_id, "Will integrate the contract"]));
+    let reply_note = String::from_utf8_lossy(
+        &git(&bob, &["notes", "--ref=refs/notes/messages/external", "show", "origin/feature/alice"]).stdout,
+    )
+    .into_owned();
+    assert!(reply_note.contains("Will integrate the contract"), "reply attaches to sender branch commit: {reply_note}");
+    assert!(reply_note.contains("feature/alice"), "reply targets sender branch: {reply_note}");
+    let bob_after_reply = ok(&git_flow(&bob, &["messages", "list"]));
+    assert!(bob_after_reply.contains("No pending messages"), "reply acknowledges original: {bob_after_reply}");
+    ok(&git_flow(&bob, &["messages", "push"]));
+    ok(&git_flow(alice.path(), &["messages", "pull"]));
+    let alice_list = ok(&git_flow(alice.path(), &["messages", "list"]));
+    assert!(alice_list.contains("Will integrate the contract"), "reply visible to sender: {alice_list}");
+    let alice_original =
+        ok(&git_flow(alice.path(), &["messages", "list", "--branch", "feature/checkout", "--all", "--json"]));
+    let alice_original_value: serde_json::Value = serde_json::from_str(&alice_original).expect("all list JSON");
+    let external_entry = alice_original_value["messages"]
+        .as_array()
+        .expect("messages")
+        .iter()
+        .find(|message| message["body"] == "External contract ready")
+        .expect("external message");
+    assert_eq!(external_entry["handled"]["action"], "replied");
+    assert_eq!(external_entry["handled"]["by"], "bob@example.org");
+    let alice_checkout_pending = ok(&git_flow(alice.path(), &["messages", "list", "--branch", "feature/checkout"]));
+    assert!(alice_checkout_pending.contains("Internal only"), "local message remains local: {alice_checkout_pending}");
+    assert!(!alice_checkout_pending.contains("External contract ready"), "replied external message is handled");
+    let _ = bob_parent;
+}
+
+// Independent external updates in separate clones may diverge. Synchronization
+// merges note records without force-pushing, keeps every message and handling
+// record, and never resurrects a deleted message after concurrent updates.
+#[test]
+fn concurrent_external_updates_merge_without_losing_or_resurrecting_messages() {
+    let (alice, remote) = shared_branch_remote();
+    let (bob_parent, bob) = clone_from(remote.path(), "bob@example.org");
+    let checkout = git(&bob, &["checkout", "-q", "-b", "feature/checkout", "--track", "origin/feature/checkout"]);
+    assert!(checkout.status.success(), "checkout failed: {}", text(&checkout));
+    let alice_checkout = git(alice.path(), &["checkout", "-q", "feature/checkout"]);
+    assert!(alice_checkout.status.success(), "alice checkout failed: {}", text(&alice_checkout));
+    git(alice.path(), &["config", "user.email", "alice@example.org"]);
+
+    ok(&git_flow(alice.path(), &["messages", "send", "--external", "--branch", "feature/checkout", "From Alice"]));
+    ok(&git_flow(&bob, &["messages", "send", "--external", "--branch", "feature/checkout", "From Bob"]));
+    ok(&git_flow(alice.path(), &["messages", "push"]));
+    let rejected = git_flow(&bob, &["messages", "push"]);
+    assert!(!rejected.status.success(), "diverged push must be rejected: {}", text(&rejected));
+    let synced = ok(&git_flow(&bob, &["messages", "sync"]));
+    assert!(synced.contains("Synced external message notes"), "sync output: {synced}");
+    ok(&git_flow(alice.path(), &["messages", "pull"]));
+    let alice_list = ok(&git_flow(alice.path(), &["messages", "list"]));
+    assert!(alice_list.contains("From Alice") && alice_list.contains("From Bob"), "alice list: {alice_list}");
+
+    let alice_id = message_id(alice.path(), "feature/checkout", "From Alice");
+    ok(&git_flow(alice.path(), &["messages", "delete", &alice_id]));
+    ok(&git_flow(&bob, &["messages", "send", "--external", "--branch", "feature/checkout", "From Bob again"]));
+    ok(&git_flow(alice.path(), &["messages", "push"]));
+    let rejected_again = git_flow(&bob, &["messages", "push"]);
+    assert!(!rejected_again.status.success(), "concurrent update push must be rejected: {}", text(&rejected_again));
+    ok(&git_flow(&bob, &["messages", "sync"]));
+    ok(&git_flow(alice.path(), &["messages", "pull"]));
+
+    for directory in [alice.path(), bob.as_path()] {
+        let pending = ok(&git_flow(directory, &["messages", "list", "--branch", "feature/checkout"]));
+        assert!(!pending.contains("From Alice\n"), "deleted message must not be resurrected: {pending}");
+        assert!(pending.contains("From Bob"), "Bob's message must survive merge: {pending}");
+        assert!(pending.contains("From Bob again"), "concurrent message must survive merge: {pending}");
+        let all = ok(&git_flow(directory, &["messages", "list", "--branch", "feature/checkout", "--all", "--json"]));
+        let value: serde_json::Value = serde_json::from_str(&all).expect("all list JSON");
+        let deleted = value["messages"]
+            .as_array()
+            .expect("messages")
+            .iter()
+            .find(|message| message["body"] == "From Alice")
+            .expect("deleted message record");
+        assert_eq!(deleted["handled"]["action"], "deleted", "handling record must survive merge");
+    }
+    let _ = bob_parent;
+}
+
+// The init-installed pre-push hook refuses accidental publication of the local
+// messages ref, including mirror pushes, while external publication remains
+// deliberate and local messages stay available.
+#[test]
+fn local_messages_stay_local_and_pre_push_guard_blocks_local_ref_and_mirror() {
+    let (directory, remote) = repository_with_remote("origin");
+    git(directory.path(), &["config", "user.email", "alice@example.org"]);
+    ok(&git_flow(directory.path(), &["feature", "start", "checkout", "--no-fetch", "--no-note"]));
+    commit(directory.path(), "checkout.txt", "checkout\n", "feat(checkout): work");
+    ok(&git_flow(directory.path(), &["messages", "send", "--branch", "feature/checkout", "Keep local"]));
+    let pushed = ok(&git_flow(directory.path(), &["messages", "push"]));
+    assert!(pushed.contains("No local external message notes"), "push output: {pushed}");
     assert!(refs(remote.path(), "refs/notes").is_empty());
 
-    let pushed = ok(&git_flow(alice.path(), &["messages", "sync"]));
-    assert!(pushed.contains("Pushed message trunk"), "push output: {pushed}");
-    assert_eq!(rev(remote.path(), "refs/heads/git-flow/messages"), message_id);
-    assert!(refs(remote.path(), "refs/notes").is_empty(), "message sync must not create or transfer notes refs");
-
-    let pulled = ok(&git_flow(&bob, &["messages", "sync"]));
-    assert!(pulled.contains("Pulled message trunk"), "pull output: {pulled}");
-    assert_eq!(rev(&bob, "git-flow/messages"), message_id);
-    let inbox = ok(&git_flow(&bob, &["messages", "inbox"]));
-    assert!(inbox.contains("Hello from Alice"), "recipient inbox: {inbox}");
-
-    ok(&git_flow(&bob, &["messages", "reply", &message_id[..7], "Reply from Bob"]));
-    let reply_id = rev(&bob, "git-flow/messages");
-    ok(&git_flow(&bob, &["messages", "sync"]));
-    ok(&git_flow(alice.path(), &["messages", "sync"]));
-    assert_eq!(rev(alice.path(), "git-flow/messages"), reply_id);
-    let alice_inbox = ok(&git_flow(alice.path(), &["messages", "inbox"]));
-    assert!(alice_inbox.contains("Reply from Bob"), "sender inbox after sync: {alice_inbox}");
-}
-
-// Independent sends in two clones produce divergent message histories.
-// Synchronization merges both histories without force-pushing, preserves both
-// message commits, and leaves every participant able to read the combined trunk.
-#[test]
-fn concurrent_sends_merge_both_message_histories() {
-    let (alice, remote) = repository_with_remote("origin");
-    git(alice.path(), &["config", "user.email", "alice@example.org"]);
-    let (bob_parent, bob) = clone_from(alice.path(), remote.path());
-    git(&bob, &["config", "user.email", "bob@example.org"]);
-    let _bob_parent = bob_parent;
-
-    ok(&git_flow(alice.path(), &["messages", "send", "--to", "bob@example.org", "From Alice"]));
-    ok(&git_flow(&bob, &["messages", "send", "--to", "alice@example.org", "From Bob"]));
-    let alice_message = rev(alice.path(), "git-flow/messages");
-    let bob_message = rev(&bob, "git-flow/messages");
-    assert_ne!(alice_message, bob_message);
-
-    ok(&git_flow(alice.path(), &["messages", "sync"]));
-    let merged = ok(&git_flow(&bob, &["messages", "sync"]));
-    assert!(merged.contains("Merged concurrent message histories"), "merge output: {merged}");
-    let merge_tip = rev(&bob, "git-flow/messages");
-    let ancestry = String::from_utf8_lossy(&git(&bob, &["rev-list", "git-flow/messages"]).stdout).into_owned();
-    assert!(ancestry.lines().any(|line| line == alice_message), "Alice's message must survive merge");
-    assert!(ancestry.lines().any(|line| line == bob_message), "Bob's message must survive merge");
-    assert_eq!(
-        String::from_utf8_lossy(&git(&bob, &["rev-list", "--parents", "-n", "1", &merge_tip]).stdout)
-            .split_whitespace()
-            .count(),
-        3,
-        "divergent histories must be joined by a two-parent merge commit"
+    let direct = git_attempt(directory.path(), &["push", "origin", "refs/notes/messages/local"]);
+    assert!(!direct.status.success(), "direct push of local messages ref must be refused: {}", text(&direct));
+    assert!(
+        text(&direct).contains("refusing to push local coordination messages ref"),
+        "guard message: {}",
+        text(&direct)
     );
-    assert_eq!(rev(remote.path(), "refs/heads/git-flow/messages"), merge_tip);
+    assert!(refs(remote.path(), "refs/notes/messages/local").is_empty());
+    let mirror = git_attempt(directory.path(), &["push", "--mirror", "origin"]);
+    assert!(!mirror.status.success(), "mirror push must be refused by the guard: {}", text(&mirror));
+    assert!(refs(remote.path(), "refs/notes/messages/local").is_empty());
+    assert!(refs(remote.path(), "refs/heads/git-flow/messages").is_empty());
+    let local_list = ok(&git_flow(directory.path(), &["messages", "list"]));
+    assert!(local_list.contains("Keep local"), "local message must remain readable: {local_list}");
 
-    ok(&git_flow(alice.path(), &["messages", "sync"]));
-    assert_eq!(rev(alice.path(), "git-flow/messages"), merge_tip);
-    let alice_inbox = ok(&git_flow(alice.path(), &["messages", "inbox"]));
-    assert!(alice_inbox.contains("From Bob"));
-    let bob_inbox = ok(&git_flow(&bob, &["messages", "inbox"]));
-    assert!(bob_inbox.contains("From Alice"));
+    git(directory.path(), &["notes", "--ref=refs/notes/commits", "add", "-m", "project context", "develop"]);
+    ok(&git_flow(directory.path(), &["notes", "push"]));
+    let remote_notes = refs(remote.path(), "refs/notes");
+    assert!(remote_notes.contains("refs/notes/commits"), "project notes push should work: {remote_notes}");
+    assert!(
+        !remote_notes.contains("refs/notes/messages"),
+        "notes synchronization must not transfer message refs: {remote_notes}"
+    );
 }
 
-// A failed or unavailable remote must not lose or rewrite local messages.
+// An existing repository pre-push hook is preserved as a backup and chained
+// ahead of git-flow's local message guard when init installs its hooks.
+#[cfg(unix)]
 #[test]
-fn failed_sync_keeps_local_messages() {
-    let directory = repository();
-    initialize(directory.path());
-    git(directory.path(), &["config", "user.email", "alice@example.org"]);
-    git(directory.path(), &["remote", "add", "origin", "missing-message-remote"]);
-    ok(&git_flow(directory.path(), &["messages", "send", "--to", "bob@example.org", "Keep me locally"]));
-    let message_id = rev(directory.path(), "git-flow/messages");
+fn init_chains_existing_pre_push_hook() {
+    use std::os::unix::fs::PermissionsExt;
 
-    let failed = git_flow(directory.path(), &["messages", "sync"]);
-    assert!(!failed.status.success(), "sync against a missing remote should fail");
-    assert_eq!(rev(directory.path(), "git-flow/messages"), message_id);
-    git(directory.path(), &["config", "user.email", "bob@example.org"]);
-    let inbox = ok(&git_flow(directory.path(), &["messages", "inbox"]));
-    assert!(inbox.contains("Keep me locally"));
+    let directory = repository();
+    let hooks = directory.path().join(".git/hooks");
+    fs::create_dir_all(&hooks).expect("create hooks directory");
+    let existing = hooks.join("pre-push");
+    fs::write(&existing, "#!/bin/sh\necho original-pre-push > \"$(git rev-parse --show-toplevel)/pre-push-ran\"\n")
+        .expect("write existing pre-push hook");
+    let mut permissions = fs::metadata(&existing).expect("inspect existing hook").permissions();
+    permissions.set_mode(0o755);
+    fs::set_permissions(&existing, permissions).expect("make existing hook executable");
+    initialize(directory.path());
+    assert!(hooks.join("pre-push.pre-git-flow").is_file(), "existing hook was not preserved");
+    let script = fs::read_to_string(&existing).expect("read installed pre-push hook");
+    assert!(script.contains("messages pre-push"), "guard call missing: {script}");
+    git(directory.path(), &["config", "user.email", "alice@example.org"]);
+    ok(&git_flow(directory.path(), &["feature", "start", "checkout", "--no-fetch", "--no-note"]));
+    ok(&git_flow(directory.path(), &["messages", "send", "--branch", "feature/checkout", "Keep local"]));
+    let remote = tempfile::tempdir().expect("create remote parent");
+    let bare = remote.path().join("origin.git");
+    git(remote.path(), &["init", "--bare", "--initial-branch=main", bare.to_str().expect("UTF-8 remote")]);
+    git(directory.path(), &["remote", "add", "origin", bare.to_str().expect("UTF-8 remote")]);
+    git(directory.path(), &["config", "user.email", "alice@example.org"]);
+    let push = git_attempt(directory.path(), &["push", "--mirror", "origin"]);
+    assert!(!push.status.success(), "guard must still run after chained hook: {}", text(&push));
+    assert!(directory.path().join("pre-push-ran").is_file(), "original pre-push hook should run first");
 }

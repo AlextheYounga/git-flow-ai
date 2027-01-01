@@ -113,7 +113,7 @@ pub(crate) fn collect(
     let base = read_base(repo, &branch, flow_role.as_deref(), parent, start_point, classification_detail);
     let upstream = read_upstream(repo, &branch, &config.remote);
     let context = git_info::read_context(repo, branch.as_deref());
-    let messages = social::read_messages(repo, &config.remote);
+    let messages = social::read_messages(repo, branch.as_deref());
     let (participants, all_participants) = social::read_participants(repo);
     let worktrees = social::read_worktrees(repo, &all_participants);
     let skills = social::read_skills(repo);

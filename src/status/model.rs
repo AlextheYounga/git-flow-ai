@@ -174,17 +174,8 @@ pub(crate) struct MessagesSection {
     pub state: String,
     pub identity: Option<String>,
     pub identity_source: Option<String>,
-    pub remote: String,
-    pub trunk: MessageTrunkSection,
-    pub unresolved: MessageList,
-    pub sync_state: String,
-    pub detail: Option<String>,
-}
-
-#[derive(Clone, Debug, Default, Serialize)]
-pub(crate) struct MessageTrunkSection {
-    pub state: String,
-    pub total: usize,
+    pub branch: Option<String>,
+    pub pending: MessageList,
     pub detail: Option<String>,
 }
 
@@ -199,11 +190,12 @@ pub(crate) struct MessageList {
 #[derive(Clone, Debug, Serialize)]
 pub(crate) struct MessageEntry {
     pub id: String,
-    pub kind: String,
+    pub branch: String,
     pub from: String,
-    pub to: String,
+    pub sender_branch: Option<String>,
+    pub commit: String,
+    pub external: bool,
     pub in_reply_to: Option<String>,
-    pub resolves: Option<String>,
     pub body: String,
     pub body_truncated: bool,
 }

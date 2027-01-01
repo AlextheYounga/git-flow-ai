@@ -173,6 +173,15 @@ impl Repo {
         self.fetch_notes_ref(remote, notes_ref)
     }
 
+    pub(crate) fn fetch_note_ref_with_strategy(
+        &self,
+        remote: &str,
+        notes_ref: &str,
+        strategy: &str,
+    ) -> Result<bool, String> {
+        self.fetch_notes_ref_with_strategy(remote, notes_ref, strategy)
+    }
+
     pub(crate) fn push_note_ref(&self, remote: &str, notes_ref: &str) -> Result<bool, String> {
         if !self.ref_exists(notes_ref)? {
             return Ok(false);
@@ -329,6 +338,10 @@ impl Repo {
     }
 
     fn fetch_notes_ref(&self, remote: &str, notes_ref: &str) -> Result<bool, String> {
+        self.fetch_notes_ref_with_strategy(remote, notes_ref, "manual")
+    }
+
+    fn fetch_notes_ref_with_strategy(&self, remote: &str, notes_ref: &str, strategy: &str) -> Result<bool, String> {
         let output = self.output(["ls-remote", "--exit-code", "--", remote, notes_ref])?;
         match output.status.code() {
             Some(0) => {}
@@ -354,13 +367,13 @@ impl Repo {
             cleanup_ref(&temporary_ref);
             return Err(format!("fetch notes: {}", output_detail(&output)));
         }
-        let output = self.output(["notes", &format!("--ref={notes_ref}"), "merge", "-s", "manual", &temporary_ref])?;
+        let output = self.output(["notes", &format!("--ref={notes_ref}"), "merge", "-s", strategy, &temporary_ref])?;
         cleanup_ref(&temporary_ref);
         if output.status.success() {
             Ok(true)
         } else {
             Err(format!(
-                "merge remote notes (resolve conflicts in .git/NOTES_MERGE_WORKTREE, then run \
+                "merge remote notes ({strategy}) (resolve conflicts in .git/NOTES_MERGE_WORKTREE, then run \
                  git notes --ref={notes_ref} merge --commit, or git notes --ref={notes_ref} merge --abort): {}",
                 output_detail(&output)
             ))

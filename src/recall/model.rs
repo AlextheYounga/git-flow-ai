@@ -3,7 +3,10 @@ use std::path::PathBuf;
 use clap::ValueEnum;
 use serde::Serialize;
 
-use crate::recall::path::{Locality, PathSearch};
+use crate::{
+    coordination::messages::Message,
+    recall::path::{Locality, PathSearch},
+};
 
 #[derive(Clone, Debug)]
 pub(crate) struct RecallOptions {
@@ -121,6 +124,8 @@ pub(crate) struct Coverage {
     pub omitted_prompts: usize,
     #[serde(skip_serializing_if = "is_zero")]
     pub omitted_models: usize,
+    #[serde(skip_serializing_if = "is_zero")]
+    pub omitted_messages: usize,
     pub budget_bytes: Option<usize>,
 }
 
@@ -133,6 +138,7 @@ pub(crate) struct RecallOutput {
     pub branch: Option<String>,
     pub head: Option<String>,
     pub changed_paths: Vec<ChangedPath>,
+    pub messages: Vec<Message>,
     pub commits: Vec<CommitRecord>,
     pub coverage: Coverage,
 }

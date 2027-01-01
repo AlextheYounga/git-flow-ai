@@ -78,8 +78,8 @@ fn status_reports_current_branch_relationships_context_and_changes() {
     assert_eq!(value["context"]["commits"]["entries"][0]["subject"], "feat(brief): add work");
     assert_eq!(value["messages"]["identity"], "test@example.com");
     assert_eq!(value["messages"]["identity_source"], "user.email");
-    assert_eq!(value["messages"]["unresolved"]["total"], 0);
-    assert_eq!(value["messages"]["trunk"]["state"], "none");
+    assert_eq!(value["messages"]["branch"], "feature/brief");
+    assert_eq!(value["messages"]["pending"]["total"], 0);
     assert_eq!(value["participants"]["total"], 0);
     assert_eq!(value["worktrees"]["entries"][0]["branch"], "feature/brief");
     assert_eq!(value["attention"].as_array().map(Vec::len), Some(0));
@@ -95,10 +95,10 @@ fn status_reports_current_branch_relationships_context_and_changes() {
 
 // Registrations and messages are actionable coordination context. Status shows
 // the named participant, contact identity, worktree cross-reference, and full
-// unresolved message body, while remaining read-only: it neither marks the
-// message read nor changes the message trunk.
+// pending branch message body, while remaining read-only: it neither handles
+// the message nor changes message notes.
 #[test]
-fn status_reports_named_participants_and_unresolved_messages_without_mutation() {
+fn status_reports_named_participants_and_pending_messages_without_mutation() {
     let directory = repository();
     initialize(directory.path());
     git(directory.path(), &["config", "user.email", "bob@example.org"]);
@@ -108,21 +108,22 @@ fn status_reports_named_participants_and_unresolved_messages_without_mutation() 
     ));
     ok(&git_flow(
         directory.path(),
-        &["messages", "send", "--to", "test@example.com", "Please check the branch relationship."],
+        &["messages", "send", "--branch", "develop", "Please check the branch relationship."],
     ));
     git(directory.path(), &["config", "user.email", "test@example.com"]);
-    let trunk_before =
-        String::from_utf8_lossy(&git(directory.path(), &["rev-parse", "refs/heads/git-flow/messages"]).stdout)
+    let notes_before =
+        String::from_utf8_lossy(&git(directory.path(), &["rev-parse", "refs/notes/messages/local"]).stdout)
             .trim()
             .to_owned();
 
     let output = ok(&git_flow(directory.path(), &["status", "--json"]));
     let value = json(&output);
     assert_eq!(value["messages"]["state"], "available");
-    assert_eq!(value["messages"]["trunk"]["state"], "present");
-    assert_eq!(value["messages"]["trunk"]["total"], 1);
-    assert_eq!(value["messages"]["unresolved"]["total"], 1);
-    assert_eq!(value["messages"]["unresolved"]["entries"][0]["body"], "Please check the branch relationship.");
+    assert_eq!(value["messages"]["branch"], "develop");
+    assert_eq!(value["messages"]["pending"]["total"], 1);
+    assert_eq!(value["messages"]["pending"]["entries"][0]["body"], "Please check the branch relationship.");
+    assert_eq!(value["messages"]["pending"]["entries"][0]["from"], "bob@example.org");
+    assert_eq!(value["messages"]["pending"]["entries"][0]["external"], false);
     assert_eq!(value["participants"]["total"], 1);
     let participant = &value["participants"]["entries"][0];
     assert_eq!(participant["name"], "Review agent");
@@ -137,12 +138,13 @@ fn status_reports_named_participants_and_unresolved_messages_without_mutation() 
     assert!(human.contains("contact: bob@example.org"), "participant contact should be shown: {human}");
     assert!(human.contains("Please check the branch relationship."), "message body should be readable: {human}");
     assert!(human.contains("reported there: Review agent"), "worktree report cross-reference: {human}");
+    assert!(human.contains("1 pending"), "human status should report pending messages: {human}");
 
-    let trunk_after =
-        String::from_utf8_lossy(&git(directory.path(), &["rev-parse", "refs/heads/git-flow/messages"]).stdout)
+    let notes_after =
+        String::from_utf8_lossy(&git(directory.path(), &["rev-parse", "refs/notes/messages/local"]).stdout)
             .trim()
             .to_owned();
-    assert_eq!(trunk_before, trunk_after, "status must not mutate the message trunk");
+    assert_eq!(notes_before, notes_after, "status must not mutate message notes");
     let listed = ok(&git_flow(directory.path(), &["agents", "list", "--json"]));
     assert_eq!(json(&listed)["participants"].as_array().map(Vec::len), Some(1));
 }

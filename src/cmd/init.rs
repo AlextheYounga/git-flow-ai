@@ -115,7 +115,7 @@ pub fn run(matches: &ArgMatches) -> Result<(), FlowError> {
 
     save_configuration(&directory, &config, &options, &scope, &shared_path)?;
     if let Err(error) = authorship::install_hook(&repo) {
-        eprintln!("Warning: commit-msg hook was not installed: {error}");
+        eprintln!("Warning: Git hooks were not installed: {error}");
     }
     worktree::ensure_default_directory_excluded(&repo)
         .map_err(|error| FlowError::git("update .git/info/exclude", error))?;

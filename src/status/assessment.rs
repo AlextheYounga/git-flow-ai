@@ -27,25 +27,10 @@ fn add_section_attention(output: &mut StatusOutput, has_branch: bool) {
             ),
         );
     }
-    if output.messages.state == "identity_missing" {
-        output.attention(
-            "message_identity_missing",
-            "Messages could not be checked because no routing identity is configured".to_owned(),
-        );
-    }
     if output.messages.state == "unavailable" {
         output.attention(
             "messages_unavailable",
             format!("Messages could not be checked: {}", output.messages.detail.as_deref().unwrap_or("unknown error")),
-        );
-    }
-    if output.messages.trunk.state == "unavailable" {
-        output.attention(
-            "message_trunk_unavailable",
-            format!(
-                "Message trunk could not be read: {}",
-                output.messages.trunk.detail.as_deref().unwrap_or("unknown error")
-            ),
         );
     }
     if output.participants.state == "unavailable" {
@@ -100,7 +85,6 @@ fn compute_complete(output: &StatusOutput, has_branch: bool) -> bool {
         && output.upstream.state != "unavailable"
         && (!has_branch || output.context.state != "unavailable")
         && output.messages.state == "available"
-        && output.messages.trunk.state != "unavailable"
         && output.participants.state == "available"
         && output.worktrees.state == "available"
         && output.skills.state == "available"

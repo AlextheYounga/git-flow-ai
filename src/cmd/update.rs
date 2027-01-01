@@ -3,6 +3,7 @@ use clap::{Arg, ArgAction, ArgMatches, Command};
 use crate::{
     authorship,
     config::{BranchConfig, Config},
+    coordination::messages,
     errors::FlowError,
     git::Repo,
     hooks::{self, HookAction, HookContext},
@@ -154,6 +155,11 @@ pub(in crate::cmd) fn run(
     } else {
         Vec::new()
     };
+    let message_commits = if strategy == "rebase" {
+        messages::capture_branch(&repo, &branch_config.parent, &target.branch_name)
+    } else {
+        Vec::new()
+    };
     let mut state = MergeState {
         action: "update".to_owned(),
         branch_type: target.config_name,
@@ -165,6 +171,7 @@ pub(in crate::cmd) fn run(
         note_anchor,
         prompt_commits,
         authorship_commits,
+        message_commits,
         ..MergeState::default()
     };
     let mut operation = || {
@@ -205,6 +212,7 @@ pub(in crate::cmd) fn run(
         if strategy == "rebase" {
             record_prompts_after_rebase(&repo, &state);
             record_authorship_after_rebase(&repo, &state);
+            record_messages_after_rebase(&repo, &state)?;
         }
         if strategy == "rebase" && !state.note_anchor.is_empty() {
             preserve_rebased_note(&repo, &mut state)?;
@@ -329,6 +337,7 @@ fn continue_update(repo: &Repo, state: MergeState) -> Result<(), FlowError> {
     if state.merge_strategy == "rebase" {
         record_prompts_after_rebase(repo, &state);
         record_authorship_after_rebase(repo, &state);
+        record_messages_after_rebase(repo, &state)?;
     }
     if state.merge_strategy == "rebase" && !state.note_anchor.is_empty() {
         preserve_rebased_note(repo, &mut state)?;
@@ -352,6 +361,15 @@ fn record_authorship_after_rebase(repo: &Repo, state: &MergeState) {
         return;
     }
     let _ = authorship::map_rebased(repo, &state.authorship_commits, &state.parent_branch, &state.full_branch_name);
+}
+
+fn record_messages_after_rebase(repo: &Repo, state: &MergeState) -> Result<(), FlowError> {
+    if state.message_commits.is_empty() {
+        return Ok(());
+    }
+    messages::map_rebased(repo, &state.message_commits, &state.parent_branch, &state.full_branch_name)
+        .map_err(|error| FlowError::git("preserve branch messages", error))?;
+    Ok(())
 }
 
 fn preserve_rebased_note(repo: &Repo, state: &mut MergeState) -> Result<(), FlowError> {

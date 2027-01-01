@@ -304,9 +304,12 @@ fn registrations_expose_message_identity_for_discovery_and_messaging() {
 
     git(directory.path(), &["config", "--unset", "gitflow.messages.identity"]);
     git(directory.path(), &["config", "user.email", "bob@other.example"]);
-    ok(&git_flow(directory.path(), &["messages", "send", "--to", "bob@other.example", "From discovered contact"]));
-    let inbox = ok(&git_flow(directory.path(), &["messages", "inbox"]));
-    assert!(inbox.contains("From discovered contact"), "contact must be usable as messages recipient: {inbox}");
+    ok(&git_flow(directory.path(), &["messages", "send", "--branch", "develop", "From discovered contact"]));
+    let listed_messages = ok(&git_flow(directory.path(), &["messages", "list", "--branch", "develop"]));
+    assert!(
+        listed_messages.contains("From discovered contact") && listed_messages.contains("bob@other.example"),
+        "configured contact must identify the message sender: {listed_messages}"
+    );
 
     git(directory.path(), &["config", "--unset", "user.email"]);
     let anonymous = ok(&git_flow(
@@ -317,17 +320,15 @@ fn registrations_expose_message_identity_for_discovery_and_messaging() {
 }
 
 // Registrations never leave the clone: a fresh clone of the shared remote has
-// no participants, and registration storage stays untracked even when messages
-// are synchronized.
+// no participants, and registration storage stays untracked alongside local
+// message notes.
 #[test]
 fn registrations_are_not_synchronized_to_other_clones() {
     let (directory, remote) = repository_with_remote("origin");
     let identity = "alice@example.org";
-    let target = "bob@example.org";
     git(directory.path(), &["config", "user.email", identity]);
     ok(&git_flow(directory.path(), &["agents", "register", "--name", "Private agent", "--task", "Private local task"]));
-    ok(&git_flow(directory.path(), &["messages", "send", "--to", target, "remote note"]));
-    ok(&git_flow(directory.path(), &["messages", "sync"]));
+    ok(&git_flow(directory.path(), &["messages", "send", "--branch", "develop", "local note"]));
     assert!(
         String::from_utf8_lossy(&git(directory.path(), &["status", "--porcelain"]).stdout).trim().is_empty(),
         "local registration metadata must not appear in the worktree"
@@ -356,20 +357,20 @@ fn start_and_finish_emit_non_blocking_advisory_notices() {
     let started = ok(&git_flow(directory.path(), &["feature", "start", "notice", "--no-fetch", "--no-note"]));
     assert!(started.contains("Coordination: if you are an agent"), "start notice: {started}");
     commit_on(directory.path(), "feature/notice", "notice.txt", "notice\n", "notice change");
-    ok(&git_flow(directory.path(), &["messages", "send", "--to", "test@example.com", "Review before finish"]));
+    ok(&git_flow(directory.path(), &["messages", "send", "--branch", "feature/notice", "Review before finish"]));
     let finished = ok(&git_flow(directory.path(), &["feature", "finish", "notice", "--no-fetch"]));
-    assert!(finished.contains("1 unresolved message for test@example.com"), "finish notice: {finished}");
+    assert!(finished.contains("1 pending message for branch 'develop'"), "finish notice: {finished}");
     assert!(finished.contains("Review before finish"), "finish notice should include message body: {finished}");
     assert!(
-        finished.contains("Reply: git flow messages reply"),
-        "finish notice should include reply command: {finished}"
+        finished.contains("Delete: git flow messages delete"),
+        "finish notice should include delete command: {finished}"
     );
 }
 
-// A normal commit surfaces pending message bodies and warns when another active
-// topic branch touches the same files. The commit still succeeds, the message
-// stays unresolved, and a later commit with no pending mail or overlap stays
-// quiet.
+// A normal commit surfaces pending branch message bodies and warns when another
+// active topic branch touches the same files. The commit still succeeds, the
+// message stays pending until handled, and a later commit with no pending
+// messages or overlap stays quiet.
 #[test]
 fn commit_hook_shows_pending_message_bodies_and_overlapping_branch_files() {
     let directory = repository();
@@ -386,23 +387,27 @@ fn commit_hook_shows_pending_message_bodies_and_overlapping_branch_files() {
     let current = directory.path().join(".worktrees/feature/current");
     ok(&git_flow(
         &peer,
-        &["messages", "send", "--to", "test@example.com", "Agree on the shared contract before merging."],
+        &["messages", "send", "--branch", "feature/current", "Agree on the shared contract before merging."],
     ));
     fs::write(current.join("shared.txt"), "current\n").expect("write current file");
     git(&current, &["add", "shared.txt"]);
     let committed = git(&current, &["commit", "-m", "feat(current): edit shared"]);
     let output = text(&committed);
-    assert!(output.contains("1 unresolved message for test@example.com"), "commit notice: {output}");
+    assert!(output.contains("1 pending message for branch 'feature/current'"), "commit notice: {output}");
     assert!(output.contains("Agree on the shared contract before merging."), "message body: {output}");
-    assert!(output.contains("Resolve: git flow messages resolve"), "resolve command: {output}");
+    assert!(output.contains("Delete: git flow messages delete"), "delete command: {output}");
     assert!(output.contains("Coordination overlap on feature/peer: shared.txt"), "overlap notice: {output}");
     assert!(output.contains("last commit: feat(peer): edit shared"), "overlap context: {output}");
 
-    let inbox = ok(&git_flow(directory.path(), &["messages", "inbox"]));
-    assert!(inbox.contains("Agree on the shared contract before merging."), "commit must not resolve mail: {inbox}");
-    let message_id =
-        String::from_utf8_lossy(&git(directory.path(), &["rev-parse", "git-flow/messages"]).stdout).trim().to_owned();
-    ok(&git_flow(directory.path(), &["messages", "resolve", &message_id[..7]]));
+    let pending = ok(&git_flow(&current, &["messages", "list"]));
+    assert!(
+        pending.contains("Agree on the shared contract before merging."),
+        "commit must not delete message: {pending}"
+    );
+    let listed = ok(&git_flow(&current, &["messages", "list", "--json"]));
+    let value = json(&listed);
+    let message_id = value["messages"][0]["id"].as_str().expect("message id");
+    ok(&git_flow(&current, &["messages", "delete", message_id]));
     fs::write(current.join("other.txt"), "current\n").expect("write unrelated file");
     git(&current, &["add", "other.txt"]);
     let quiet = git(&current, &["commit", "-m", "feat(current): unrelated change"]);
@@ -419,7 +424,7 @@ fn opt_in_commit_hook_chains_existing_hook_and_reports_pending_mail() {
     let directory = repository();
     initialize(directory.path());
     git(directory.path(), &["config", "user.email", "test@example.com"]);
-    ok(&git_flow(directory.path(), &["messages", "send", "--to", "test@example.com", "Pending commit notice"]));
+    ok(&git_flow(directory.path(), &["messages", "send", "--branch", "develop", "Pending commit notice"]));
     let existing = "#!/bin/sh\necho ran > \"$(git rev-parse --show-toplevel)/existing-hook-ran\"\n";
     super::hooks_support::install_hook(directory.path(), "pre-commit", existing);
     ok(&git_flow(directory.path(), &["agents", "hook", "install"]));
@@ -430,7 +435,7 @@ fn opt_in_commit_hook_chains_existing_hook_and_reports_pending_mail() {
     assert!(added.status.success());
     let committed = git(directory.path(), &["commit", "-m", "hook test"]);
     let commit_output = text(&committed);
-    assert!(commit_output.contains("1 unresolved message for test@example.com"), "commit hook notice: {commit_output}");
+    assert!(commit_output.contains("1 pending message for branch 'develop'"), "commit hook notice: {commit_output}");
     assert!(
         commit_output.contains("Pending commit notice"),
         "commit hook should include message body: {commit_output}"
@@ -447,8 +452,8 @@ fn opt_in_commit_hook_chains_existing_hook_and_reports_pending_mail() {
     assert!(added.status.success());
     let second = git(directory.path(), &["commit", "-m", "second commit"]);
     assert!(
-        second.status.success() && text(&second).contains("1 unresolved message for test@example.com"),
-        "default commit-msg hook should still deliver pending mail: {}",
+        second.status.success() && text(&second).contains("1 pending message for branch 'develop'"),
+        "default commit-msg hook should still deliver pending messages: {}",
         text(&second)
     );
 }
@@ -464,7 +469,7 @@ fn finish_continue_emits_advisory_notice_after_conflict() {
     ok(&git_flow(directory.path(), &["feature", "start", "conflict", "--no-fetch", "--no-note"]));
     commit_on(directory.path(), "develop", "conflict.txt", "parent\n", "parent change");
     commit_on(directory.path(), "feature/conflict", "conflict.txt", "topic\n", "topic change");
-    ok(&git_flow(directory.path(), &["messages", "send", "--to", "test@example.com", "Resolve before continuing"]));
+    ok(&git_flow(directory.path(), &["messages", "send", "--branch", "feature/conflict", "Resolve before continuing"]));
     let conflicted = git_flow(directory.path(), &["feature", "finish", "conflict", "--no-fetch"]);
     assert_eq!(conflicted.status.code(), Some(3), "expected conflict: {}", output_text(&conflicted));
     assert!(merge_state_path(directory.path()).exists());
@@ -472,6 +477,6 @@ fn finish_continue_emits_advisory_notice_after_conflict() {
     let staged = git(directory.path(), &["add", "conflict.txt"]);
     assert!(staged.status.success());
     let continued = ok(&git_flow(directory.path(), &["feature", "finish", "--continue"]));
-    assert!(continued.contains("1 unresolved message for test@example.com"), "continue notice: {continued}");
+    assert!(continued.contains("1 pending message for branch 'develop'"), "continue notice: {continued}");
     assert!(!merge_state_path(directory.path()).exists());
 }

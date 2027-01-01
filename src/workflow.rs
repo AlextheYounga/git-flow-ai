@@ -8,6 +8,7 @@ pub(crate) mod sync_preflight;
 use crate::{
     authorship::{self, AuthorshipMode},
     config::Config,
+    coordination::messages,
     errors::FlowError,
     git::Repo,
     hooks::{self, FilterContext},
@@ -88,6 +89,7 @@ fn run_parent_integration(repo: &Repo, state: &mut MergeState) -> Result<(), Flo
         }
         record_prompts_after_rebase(repo, state);
         record_authorship_after_rebase(repo, state);
+        record_messages_after_rebase(repo, state)?;
         if !state.note_anchor.is_empty() {
             state.note_destination = repo
                 .rebased_note_anchor(&state.full_branch_name, &state.parent_branch, &state.note_anchor)
@@ -116,6 +118,7 @@ fn run_parent_integration(repo: &Repo, state: &mut MergeState) -> Result<(), Flo
             if result.is_ok() {
                 record_prompts_after_squash(repo, state);
                 record_authorship_after_squash(repo, state);
+                record_messages_after_squash(repo, state)?;
             }
             if result.is_ok() && !state.note_anchor.is_empty() {
                 state.note_destination =
@@ -163,6 +166,10 @@ fn run_parent_integration(repo: &Repo, state: &mut MergeState) -> Result<(), Flo
             }
             return conflict_or_git_error(repo, &format!("merge source branch during {operation}"), error);
         }
+    }
+    if state.action == "finish" {
+        messages::retarget_branch(repo, &state.full_branch_name, &state.parent_branch)
+            .map_err(|error| FlowError::git("retarget finished branch messages", error))?;
     }
     Ok(())
 }
@@ -281,6 +288,11 @@ fn update_child(repo: &Repo, config: &Config, state: &mut MergeState, child: &st
     save_state(repo, state)?;
     let strategy_name = strategy.to_ascii_lowercase();
     repo.checkout(child).map_err(|error| FlowError::git(format!("checkout child branch '{child}'"), error))?;
+    let message_commits = if strategy_name == "rebase" {
+        messages::capture_branch(repo, &state.parent_branch, child)
+    } else {
+        Vec::new()
+    };
     let result = match strategy_name.as_str() {
         "rebase" => repo.rebase_branch(&state.parent_branch),
         "squash" => {
@@ -299,6 +311,10 @@ fn update_child(repo: &Repo, config: &Config, state: &mut MergeState, child: &st
     };
     if let Err(error) = result {
         return conflict_or_git_error(repo, "update child base branch", error);
+    }
+    if strategy_name == "rebase" && !message_commits.is_empty() {
+        messages::map_rebased(repo, &message_commits, &state.parent_branch, child)
+            .map_err(|error| FlowError::git("preserve child branch messages", error))?;
     }
     mark_child_updated(state, child);
     save_state(repo, state)
@@ -347,6 +363,26 @@ pub(super) fn record_authorship_after_squash(repo: &Repo, state: &MergeState) {
         return;
     };
     let _ = authorship::consolidate_onto(repo, &destination, &state.authorship_commits);
+}
+
+pub(super) fn record_messages_after_rebase(repo: &Repo, state: &MergeState) -> Result<(), FlowError> {
+    if state.message_commits.is_empty() {
+        return Ok(());
+    }
+    messages::map_rebased(repo, &state.message_commits, &state.parent_branch, &state.full_branch_name)
+        .map_err(|error| FlowError::git("preserve branch messages", error))?;
+    Ok(())
+}
+
+pub(super) fn record_messages_after_squash(repo: &Repo, state: &MergeState) -> Result<(), FlowError> {
+    if state.message_commits.is_empty() {
+        return Ok(());
+    }
+    let destination =
+        repo.commit_id("HEAD").map_err(|error| FlowError::git("find squash message destination", error))?;
+    messages::consolidate_onto(repo, &destination, &state.message_commits)
+        .map_err(|error| FlowError::git("preserve branch messages", error))?;
+    Ok(())
 }
 
 fn save_state(repo: &Repo, state: &MergeState) -> Result<(), FlowError> {

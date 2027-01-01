@@ -5,7 +5,7 @@ use crate::{
     config,
     coordination::{
         agents,
-        messages::{self, Inbox, MESSAGES_REF, Message},
+        messages::{self, Message},
     },
     git::{Repo, same_path},
     skills::{self, Status as SkillStatus, Target},
@@ -13,9 +13,8 @@ use crate::{
 };
 
 use super::model::{
-    AttentionItem, MessageEntry, MessageList, MessageTrunkSection, MessagesSection, ParticipantEntry,
-    ParticipantLocation, ParticipantsSection, SkillEntry, SkillScopeSection, SkillsSection, WorktreeEntry,
-    WorktreesSection,
+    AttentionItem, MessageEntry, MessageList, MessagesSection, ParticipantEntry, ParticipantLocation,
+    ParticipantsSection, SkillEntry, SkillScopeSection, SkillsSection, WorktreeEntry, WorktreesSection,
 };
 
 const MAX_PARTICIPANTS: usize = 20;
@@ -23,52 +22,27 @@ const MAX_MESSAGES: usize = 5;
 const MAX_MESSAGE_BODY_CHARS: usize = 500;
 const MAX_WORKTREES: usize = 20;
 
-pub(super) fn read_messages(repo: &Repo, remote: &str) -> MessagesSection {
+pub(super) fn read_messages(repo: &Repo, branch: Option<&str>) -> MessagesSection {
     let mut section = MessagesSection {
         state: "available".to_owned(),
-        remote: remote.to_owned(),
-        sync_state: "not_checked".to_owned(),
+        branch: branch.map(str::to_owned),
         ..MessagesSection::default()
     };
-    let (identity, source) = match messages::configured_identity_with_source(repo) {
+    match messages::configured_identity_with_source(repo) {
         Ok(Some((identity, source))) => {
-            section.identity = Some(identity.clone());
+            section.identity = Some(identity);
             section.identity_source = Some(source.to_owned());
-            (Some(identity), true)
         }
-        Ok(None) => {
-            section.state = "identity_missing".to_owned();
-            section.detail =
-                Some("no message identity configured; set gitflow.messages.identity or user.email".to_owned());
-            (None, false)
-        }
+        Ok(None) => {}
         Err(error) => {
             section.state = "unavailable".to_owned();
             section.detail = Some(error);
-            (None, false)
-        }
-    };
-
-    match repo.ref_exists(MESSAGES_REF) {
-        Ok(false) => {
-            section.trunk = MessageTrunkSection { state: "none".to_owned(), total: 0, detail: None };
-        }
-        Ok(true) => match messages::load_messages(repo) {
-            Ok(records) => {
-                section.trunk = MessageTrunkSection { state: "present".to_owned(), total: records.len(), detail: None };
-            }
-            Err(error) => {
-                section.trunk = MessageTrunkSection { state: "unavailable".to_owned(), total: 0, detail: Some(error) };
-            }
-        },
-        Err(error) => {
-            section.trunk = MessageTrunkSection { state: "unavailable".to_owned(), total: 0, detail: Some(error) };
+            return section;
         }
     }
-
-    if identity.is_some() && source {
-        match messages::inbox(repo, false) {
-            Ok(inbox) => section.unresolved = message_list(&inbox),
+    if let Some(branch) = branch {
+        match messages::pending_for_branch(repo, branch) {
+            Ok(pending) => section.pending = message_list(&pending),
             Err(error) => {
                 section.state = "unavailable".to_owned();
                 section.detail = Some(error);
@@ -78,9 +52,9 @@ pub(super) fn read_messages(repo: &Repo, remote: &str) -> MessagesSection {
     section
 }
 
-fn message_list(inbox: &Inbox) -> MessageList {
-    let total = inbox.messages.len();
-    let entries = inbox.messages.iter().take(MAX_MESSAGES).map(message_entry).collect::<Vec<_>>();
+fn message_list(messages: &[Message]) -> MessageList {
+    let total = messages.len();
+    let entries = messages.iter().take(MAX_MESSAGES).map(message_entry).collect::<Vec<_>>();
     MessageList { total, returned: entries.len(), truncated: total > entries.len(), entries }
 }
 
@@ -91,11 +65,12 @@ fn message_entry(message: &Message) -> MessageEntry {
         if body_truncated { message.body.chars().take(MAX_MESSAGE_BODY_CHARS).collect() } else { message.body.clone() };
     MessageEntry {
         id: message.id.clone(),
-        kind: message.kind.clone(),
+        branch: message.branch.clone(),
         from: message.from.clone(),
-        to: message.to.clone(),
+        sender_branch: message.sender_branch.clone(),
+        commit: message.commit.clone(),
+        external: message.external,
         in_reply_to: message.in_reply_to.clone(),
-        resolves: message.resolves.clone(),
         body,
         body_truncated,
     }

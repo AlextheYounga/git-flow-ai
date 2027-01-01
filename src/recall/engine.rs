@@ -2,6 +2,7 @@ use crate::recall::model;
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::authorship;
+use crate::coordination::messages;
 use crate::prompts::{display_text, prompts_for_commits};
 use crate::provenance::CommitInfo;
 
@@ -44,6 +45,12 @@ pub(crate) fn run(options: &RecallOptions) -> Result<RecallOutput> {
         (candidates, "query".to_owned(), None, path_searches)
     };
 
+    let pending_messages = match branch.as_deref() {
+        Some(branch) => messages::pending_for_branch(git.repo(), branch)
+            .map_err(anyhow::Error::msg)
+            .context("read coordination messages for the current branch")?,
+        None => Vec::new(),
+    };
     let candidate_count = candidates.len();
     let reachability = git.reachability()?;
     let mut records = Vec::new();
@@ -71,6 +78,7 @@ pub(crate) fn run(options: &RecallOptions) -> Result<RecallOutput> {
         branch,
         head,
         changed_paths,
+        messages: pending_messages,
         commits: records,
         coverage: Coverage {
             mode,
@@ -84,6 +92,7 @@ pub(crate) fn run(options: &RecallOptions) -> Result<RecallOutput> {
             omitted_evidence: 0,
             omitted_prompts: 0,
             omitted_models: 0,
+            omitted_messages: 0,
             budget_bytes: None,
         },
     })

@@ -1,6 +1,6 @@
 use clap::{Arg, ArgMatches, Command};
 
-use crate::{errors::FlowError, git, workspace::Workspace, worktree};
+use crate::{coordination::messages, errors::FlowError, git, workspace::Workspace, worktree};
 
 pub(in crate::cmd) fn command(branch_type: &str) -> Command {
     build_command(format!("Rename a {branch_type} branch"), true)
@@ -92,6 +92,8 @@ fn run_with_branch_type(branch_type: Option<&str>, matches: &ArgMatches) -> Resu
     }
     repo.rename_note_anchor(&note_anchor, &new_branch)
         .map_err(|error| FlowError::git("record renamed branch note anchor", error))?;
+    messages::retarget_branch(&repo, &old_branch, &new_branch)
+        .map_err(|error| FlowError::git("retarget branch messages", error))?;
     println!("Renamed branch '{old_branch}' to '{new_branch}'");
     Ok(())
 }

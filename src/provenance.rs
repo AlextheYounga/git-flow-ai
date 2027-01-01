@@ -37,7 +37,7 @@ pub(crate) fn parse_records<T: ProvenanceRecord>(text: &str) -> Vec<T> {
     records
 }
 
-fn encode_records<T: Serialize>(records: &[T]) -> Result<String, String> {
+pub(crate) fn encode_records<T: Serialize>(records: &[T]) -> Result<String, String> {
     let mut encoded = String::new();
     for record in records {
         let line = serde_json::to_string(record).map_err(|error| format!("could not encode record: {error}"))?;

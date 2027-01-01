@@ -18,12 +18,14 @@ use super::{
 const HOOK_MARKER: &str = "# git-flow authorship hook";
 const COMMIT_MSG_BACKUP: &str = "commit-msg.pre-git-flow";
 const POST_COMMIT_BACKUP: &str = "post-commit.pre-git-flow";
+const PRE_PUSH_BACKUP: &str = "pre-push.pre-git-flow";
 
 pub(crate) fn install(repo: &Repo) -> Result<(), String> {
     let hooks_dir = repo.hooks_dir()?;
     let executable = env::current_exe().map_err(|error| format!("resolve git-flow executable: {error}"))?;
     install_hook(&hooks_dir, "commit-msg", COMMIT_MSG_BACKUP, &commit_msg_script(&executable))?;
     install_hook(&hooks_dir, "post-commit", POST_COMMIT_BACKUP, &post_commit_script(&executable))?;
+    install_hook(&hooks_dir, "pre-push", PRE_PUSH_BACKUP, &pre_push_script(&executable))?;
     Ok(())
 }
 
@@ -69,6 +71,22 @@ fn post_commit_script(executable: &Path) -> String {
            \"$original\" \"$@\" || exit $?\n\
          fi\n\
          {executable} authorship post-commit 2>/dev/null || true\n"
+    )
+}
+
+fn pre_push_script(executable: &Path) -> String {
+    let executable = shell_quote(&executable.to_string_lossy());
+    format!(
+        "#!/bin/sh\n\
+         {HOOK_MARKER}\n\
+         original=\"$(dirname \"$0\")/{PRE_PUSH_BACKUP}\"\n\
+         input=\"${{TMPDIR:-/tmp}}/git-flow-pre-push.$$\"\n\
+         trap 'rm -f \"$input\"' EXIT HUP INT TERM\n\
+         cat > \"$input\"\n\
+         if [ -x \"$original\" ]; then\n\
+           \"$original\" \"$@\" < \"$input\" || exit $?\n\
+         fi\n\
+         {executable} messages pre-push < \"$input\"\n"
     )
 }
 

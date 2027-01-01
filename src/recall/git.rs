@@ -11,7 +11,6 @@ use crate::recall::objects::{BatchedObjects, GitObject};
 use crate::recall::reachability::{self, ReachabilitySets};
 use crate::{
     authorship,
-    coordination::messages::MESSAGES_BRANCH,
     git::{Repo, is_branch_note_anchor},
 };
 
@@ -312,15 +311,9 @@ impl GitRepository {
             .map_err(anyhow::Error::msg)?;
         let output = ensure_success(output, "git for-each-ref")?;
         let text = String::from_utf8(output.stdout).context("git returned a non-UTF-8 reference")?;
-        let local_message_ref = format!("refs/heads/{MESSAGES_BRANCH}");
-        let remote_message_suffix = format!("/{MESSAGES_BRANCH}");
         Ok(text
             .lines()
-            .filter(|line| {
-                !line.is_empty()
-                    && *line != local_message_ref
-                    && !(line.starts_with("refs/remotes/") && line.ends_with(&remote_message_suffix))
-            })
+            .filter(|line| !line.is_empty())
             .map(str::to_owned)
             .collect::<BTreeSet<_>>()
             .into_iter()

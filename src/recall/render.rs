@@ -22,12 +22,70 @@ pub(crate) fn render(mut output: RecallOutput, format: OutputFormat, max_bytes: 
     }
 
     let original_records = output.commits.clone();
+    let original_messages = output.messages.clone();
     let record_count = original_records.len();
-    if record_count == 0 {
-        return Ok(rendered);
-    }
     let base_omitted_records = output.coverage.omitted_records;
+    let base_omitted_messages = output.coverage.omitted_messages;
     output.coverage.truncated = true;
+
+    if !original_messages.is_empty() {
+        let mut best: Option<String> = None;
+        let mut low = 0usize;
+        let mut high = record_count;
+        while low <= high {
+            let kept = low + (high - low) / 2;
+            output.commits = original_records[..kept].to_vec();
+            output.messages = original_messages.clone();
+            output.coverage.omitted_records = base_omitted_records + (record_count - kept);
+            output.coverage.omitted_evidence = 0;
+            output.coverage.omitted_messages = base_omitted_messages;
+            let candidate = render_once(&output, format)?;
+            if candidate.len() <= max_bytes {
+                best = Some(candidate);
+                low = kept + 1;
+            } else if kept == 0 {
+                break;
+            } else {
+                high = kept - 1;
+            }
+        }
+        if let Some(candidate) = best {
+            return Ok(candidate);
+        }
+        let message_count = original_messages.len();
+        let mut best_messages: Option<String> = None;
+        let mut low = 0usize;
+        let mut high = message_count;
+        while low <= high {
+            let kept = low + (high - low) / 2;
+            output.commits = Vec::new();
+            output.messages = original_messages[..kept].to_vec();
+            output.coverage.omitted_records = base_omitted_records + record_count;
+            output.coverage.omitted_evidence = 0;
+            output.coverage.omitted_messages = base_omitted_messages + (message_count - kept);
+            let candidate = render_once(&output, format)?;
+            if candidate.len() <= max_bytes {
+                best_messages = Some(candidate);
+                low = kept + 1;
+            } else if kept == 0 {
+                break;
+            } else {
+                high = kept - 1;
+            }
+        }
+        if let Some(candidate) = best_messages {
+            return Ok(candidate);
+        }
+        output.messages = Vec::new();
+        output.commits = original_records.clone();
+        output.coverage.omitted_messages = base_omitted_messages + message_count;
+        output.coverage.omitted_records = base_omitted_records;
+        output.coverage.omitted_evidence = 0;
+    }
+
+    if record_count == 0 {
+        return render_once(&output, format);
+    }
 
     let mut best: Option<(usize, String)> = None;
     let mut low = 0usize;
@@ -103,10 +161,14 @@ fn render_text(output: &RecallOutput) -> String {
     let branch = output.branch.as_deref().unwrap_or("detached");
     let head = output.head.as_deref().map_or_else(|| "unborn".to_owned(), |id| id.chars().take(7).collect::<String>());
     rendered.push_str(&format!(
-        "branch {branch} · HEAD {head} · {} changed paths · {} commits\n",
+        "branch {branch} · HEAD {head} · {} changed paths · {} commits",
         output.changed_paths.len(),
         output.commits.len()
     ));
+    if !output.messages.is_empty() {
+        rendered.push_str(&format!(" · {} messages", output.messages.len()));
+    }
+    rendered.push('\n');
     rendered.push_str(&format!(
         "coverage: {} mode · {} candidates · {} refs searched\n",
         output.coverage.mode,
@@ -130,6 +192,27 @@ fn render_text(output: &RecallOutput) -> String {
     }
     for path in &output.changed_paths {
         rendered.push_str(&format!("changed {} [{}]\n", path.path, path.status));
+    }
+    for message in &output.messages {
+        let scope = if message.external { "external" } else { "local" };
+        let parent = message
+            .in_reply_to
+            .as_deref()
+            .map_or_else(String::new, |parent| format!(" in reply to {}", short_message_id(parent)));
+        rendered.push_str(&format!(
+            "\nmessage {} [{}] branch {} commit {} from {}{}\n",
+            short_message_id(&message.id),
+            scope,
+            message.branch,
+            short_commit(&message.commit),
+            message.from,
+            parent
+        ));
+        for line in message.body.lines() {
+            rendered.push_str(&format!("  {line}\n"));
+        }
+        rendered.push_str(&format!("  Reply: git flow messages reply {} \"...\"\n", short_message_id(&message.id)));
+        rendered.push_str(&format!("  Delete: git flow messages delete {}\n", short_message_id(&message.id)));
     }
     for record in &output.commits {
         rendered.push_str(&format!(
@@ -165,6 +248,9 @@ fn render_text(output: &RecallOutput) -> String {
         if output.coverage.omitted_models > 0 {
             omitted.push(format!("{} models", output.coverage.omitted_models));
         }
+        if output.coverage.omitted_messages > 0 {
+            omitted.push(format!("{} messages", output.coverage.omitted_messages));
+        }
         rendered.push_str(&format!("\ntruncated: {} omitted", omitted.join(" and ")));
         if let Some(budget) = output.coverage.budget_bytes {
             rendered.push_str(&format!(
@@ -175,6 +261,14 @@ fn render_text(output: &RecallOutput) -> String {
         }
     }
     rendered
+}
+
+fn short_commit(commit: &str) -> &str {
+    &commit[..commit.len().min(7)]
+}
+
+fn short_message_id(id: &str) -> &str {
+    &id[..id.len().min(16)]
 }
 
 fn path_level_label(level: &PathLevel) -> String {
