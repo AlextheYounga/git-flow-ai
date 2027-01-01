@@ -126,7 +126,7 @@ fn squash_finish_consolidates_topic_prompts_onto_the_squash_commit() {
         home.path(),
         &["recall", "--prompts", "--commit", &squash_commit, "--format", "json", "--max-bytes", "0"],
     ));
-    assert_eq!(result["commits"][0]["prompts"], json!(["first topic prompt", "second topic prompt"]));
+    assert_eq!(result["commits"][0]["prompts"], json!(["second topic prompt", "first topic prompt"]));
 }
 
 // Rebase updates rewrite commit SHAs; prompt notes follow the rewritten

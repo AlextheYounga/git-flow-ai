@@ -16,10 +16,16 @@ use crate::{
 
 const NOTES_REF: &str = "refs/notes/commits";
 
+#[derive(Clone)]
+struct StoredNote {
+    text: String,
+    updated_at: Option<i64>,
+}
+
 pub(crate) struct GitRepository {
     repo: Repo,
     commits: RefCell<BTreeMap<String, CommitData>>,
-    notes: RefCell<Option<BTreeMap<String, String>>>,
+    notes: RefCell<Option<BTreeMap<String, StoredNote>>>,
     objects: RefCell<BatchedObjects>,
 }
 
@@ -220,7 +226,10 @@ impl GitRepository {
 
     pub fn read_commit(&self, oid: &str) -> Result<CommitData> {
         let mut data = self.read_commit_metadata(oid)?;
-        data.note = self.note(oid)?;
+        if let Some(note) = self.note(oid)? {
+            data.note = Some(note.text);
+            data.note_updated_at = note.updated_at;
+        }
         Ok(data)
     }
 
@@ -242,6 +251,7 @@ impl GitRepository {
             id: oid.to_owned(),
             short_id: oid.chars().take(7).collect(),
             timestamp,
+            note_updated_at: None,
             subject,
             message: message.to_owned(),
             body,
@@ -263,7 +273,7 @@ impl GitRepository {
         Ok(result)
     }
 
-    fn note(&self, oid: &str) -> Result<Option<String>> {
+    fn note(&self, oid: &str) -> Result<Option<StoredNote>> {
         let mut notes = self.notes.borrow_mut();
         if notes.is_none() {
             *notes = Some(self.load_notes()?);
@@ -271,8 +281,12 @@ impl GitRepository {
         Ok(notes.as_ref().and_then(|notes| notes.get(oid)).cloned())
     }
 
-    fn load_notes(&self) -> Result<BTreeMap<String, String>> {
+    fn load_notes(&self) -> Result<BTreeMap<String, StoredNote>> {
         let objects = self.repo.note_objects(NOTES_REF).map_err(anyhow::Error::msg)?;
+        if objects.is_empty() {
+            return Ok(BTreeMap::new());
+        }
+        let updated_at = self.repo.note_update_times(NOTES_REF).unwrap_or_default();
         let ids = objects.values().cloned().collect::<Vec<_>>();
         let blobs = self.read_objects(&ids)?;
         let mut notes = BTreeMap::new();
@@ -282,7 +296,7 @@ impl GitRepository {
                 bail!("note object {object} is not a blob");
             }
             let text = str::from_utf8(&blob.contents).context("git returned a non-UTF-8 note")?.to_owned();
-            notes.insert(commit, text);
+            notes.insert(commit.clone(), StoredNote { text, updated_at: updated_at.get(&commit).copied() });
         }
         Ok(notes)
     }

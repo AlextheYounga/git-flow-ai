@@ -232,6 +232,40 @@ impl Repo {
         Ok(notes)
     }
 
+    /// Return the newest known commit time that changed each note attached to
+    /// an annotated object in `notes_ref`. Notes can be updated long after their
+    /// annotated commit, so note ordering uses this history rather than the
+    /// annotated object's commit time.
+    pub(crate) fn note_update_times(&self, notes_ref: &str) -> Result<BTreeMap<String, i64>, String> {
+        let output = self.output(["log", "--full-history", "--format=commit:%ct", "--name-only", notes_ref, "--"])?;
+        if !output.status.success() {
+            return Err(format!("read note update times in {notes_ref}: {}", output_detail(&output)));
+        }
+        let stdout = String::from_utf8(output.stdout)
+            .map_err(|_| format!("read note update times in {notes_ref}: git output is not valid UTF-8"))?;
+        let mut updates = BTreeMap::new();
+        let mut committed_at = None;
+        for line in stdout.lines() {
+            let line = line.trim();
+            if let Some(timestamp) = line.strip_prefix("commit:") {
+                committed_at = timestamp.parse::<i64>().ok();
+                continue;
+            }
+            if line.is_empty() {
+                continue;
+            }
+            let Some(timestamp) = committed_at else {
+                continue;
+            };
+            let object = line.replace('/', "");
+            updates
+                .entry(object)
+                .and_modify(|current: &mut i64| *current = (*current).max(timestamp))
+                .or_insert(timestamp);
+        }
+        Ok(updates)
+    }
+
     pub(crate) fn note_bytes(&self, notes_ref: &str, object: &str) -> Result<Vec<u8>, String> {
         let output = self.output(["notes", &format!("--ref={notes_ref}"), "list", object])?;
         if !output.status.success() {

@@ -40,10 +40,11 @@ fn list_reports_empty_notes_without_a_terminal() {
 }
 
 // Piped `list` and `--plain` must give agents and scripts a stable, compact
-// inventory of notes: one "<short-hash>  <title>" line per note, titles derived
-// from the first non-empty heading line or "(empty note)", long Unicode titles
-// truncated at 72 characters with an ellipsis, and each entry usable as input
-// to `view`. The same plain output must not open a selector under `--plain`.
+// inventory of notes: one "<short-hash>  <timestamp>  <title>" line per note,
+// titles derived from the first non-empty heading line or "(empty note)", long
+// Unicode titles truncated at 72 characters with an ellipsis, and each entry
+// usable as input to `view`. The same plain output must not open a selector
+// under `--plain`.
 #[test]
 fn list_prints_plain_entries_when_piped_or_requested() {
     let directory = repository();
@@ -69,9 +70,19 @@ fn list_prints_plain_entries_when_piped_or_requested() {
     let second_short = &second[..7];
     let third_short = &third[..7];
     let expected_long_title = format!("{}…", "é".repeat(72));
-    assert!(lines.contains(&format!("{first_short}  Leading heading").as_str()), "{stdout}");
-    assert!(lines.contains(&format!("{second_short}  {expected_long_title}").as_str()), "{stdout}");
-    assert!(lines.contains(&format!("{third_short}  (empty note)").as_str()), "{stdout}");
+    assert!(
+        lines.iter().any(|line| line.starts_with(&format!("{first_short}  ")) && line.ends_with("  Leading heading")),
+        "{stdout}"
+    );
+    assert!(
+        lines.iter().any(|line| line.starts_with(&format!("{second_short}  "))
+            && line.ends_with(&format!("  {expected_long_title}"))),
+        "{stdout}"
+    );
+    assert!(
+        lines.iter().any(|line| line.starts_with(&format!("{third_short}  ")) && line.ends_with("  (empty note)")),
+        "{stdout}"
+    );
 
     let viewed = git_flow(directory.path(), &["notes", "view", first_short]);
     assert!(viewed.status.success(), "view by short hash: {}", combined(&viewed));

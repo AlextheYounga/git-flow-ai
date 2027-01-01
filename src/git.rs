@@ -5,6 +5,8 @@ use std::{
     process::{Command, Output},
 };
 
+use crate::chronology::newest_first;
+
 mod merge;
 mod notes;
 mod release;
@@ -16,6 +18,12 @@ pub(crate) use sync::{BranchSyncStatus, FetchBranchError};
 pub(crate) use worktree::same_path;
 
 pub(crate) const COMMIT_NOTES_REF: &str = "refs/notes/commits";
+
+#[derive(Clone, Debug)]
+pub(crate) struct BranchSummary {
+    pub name: String,
+    pub last_commit_at: i64,
+}
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum ConfigScope {
@@ -367,6 +375,26 @@ impl Repo {
             return Err(output_detail(&output));
         }
         Ok(String::from_utf8_lossy(&output.stdout).lines().map(str::to_owned).collect())
+    }
+
+    pub(crate) fn local_branch_summaries(&self) -> Result<Vec<BranchSummary>, String> {
+        let output =
+            self.output(["for-each-ref", "--format=%(refname:short)%00%(committerdate:unix)", "refs/heads"])?;
+        if !output.status.success() {
+            return Err(format!("list branches: {}", output_detail(&output)));
+        }
+        let stdout = String::from_utf8(output.stdout).map_err(|_| "list branches: git output is not UTF-8")?;
+        let mut branches = Vec::new();
+        for line in stdout.lines() {
+            let Some((name, timestamp)) = line.split_once('\0') else {
+                return Err(format!("list branches: unexpected output line '{line}'"));
+            };
+            let last_commit_at =
+                timestamp.parse::<i64>().map_err(|_| format!("list branches: invalid commit time '{timestamp}'"))?;
+            branches.push(BranchSummary { name: name.to_owned(), last_commit_at });
+        }
+        newest_first(&mut branches, |branch| Some(branch.last_commit_at), |left, right| left.name.cmp(&right.name));
+        Ok(branches)
     }
 
     pub fn ref_exists(&self, reference: &str) -> Result<bool, String> {

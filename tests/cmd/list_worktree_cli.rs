@@ -12,7 +12,12 @@ fn worktree_column_is_opt_in_and_dashes_without_linked_checkouts() {
 
     let plain = git_flow(directory.path(), &["feature", "list"]);
     assert!(plain.status.success());
-    assert_eq!(String::from_utf8_lossy(&plain.stdout), "Feature branches:\n  in-main\n  no-worktree\n");
+    let plain_text = String::from_utf8_lossy(&plain.stdout);
+    let lines = plain_text.lines().collect::<Vec<_>>();
+    assert_eq!(lines.len(), 3, "{plain_text}");
+    assert_eq!(lines[0], "Feature branches:");
+    assert!(lines[1].starts_with("  in-main  ") && lines[1].ends_with('Z'), "{plain_text}");
+    assert!(lines[2].starts_with("  no-worktree  ") && lines[2].ends_with('Z'), "{plain_text}");
 
     let with_worktrees = git_flow(directory.path(), &["feature", "list", "--worktrees"]);
     assert!(with_worktrees.status.success());

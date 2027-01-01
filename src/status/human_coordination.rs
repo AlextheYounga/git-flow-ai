@@ -1,6 +1,6 @@
 use std::fmt::Write as _;
 
-use crate::coordination::format_timestamp;
+use crate::chronology::format_timestamp;
 
 use super::{
     model::{
@@ -29,11 +29,12 @@ pub(super) fn render_messages(text: &mut String, messages: &MessagesSection) {
                     let scope = if message.external { "external" } else { "local" };
                     let _ = writeln!(
                         text,
-                        "            * {} from {} [{}] on commit {}",
+                        "            * {} from {} [{}] on commit {} at {}",
                         short_message_id(&message.id),
                         message.from,
                         scope,
-                        short_id(&message.commit)
+                        short_id(&message.commit),
+                        format_timestamp(message.created_at)
                     );
                     for line in message.body.lines() {
                         let _ = writeln!(text, "              {line}");
@@ -127,10 +128,10 @@ pub(super) fn render_worktrees(text: &mut String, worktrees: &WorktreesSection, 
             || entry.detail.clone().unwrap_or_else(|| "changes unavailable".to_owned()),
             |count| if count == 0 { "clean".to_owned() } else { format!("{count} changed") },
         );
-        let commit = entry
-            .last_commit_subject
-            .as_deref()
-            .map_or_else(String::new, |subject| format!(" · last commit: {subject}"));
+        let commit = match (entry.last_commit_at, entry.last_commit_subject.as_deref()) {
+            (Some(at), Some(subject)) => format!(" · last commit at {}: {subject}", format_timestamp(at)),
+            _ => String::new(),
+        };
         let _ = writeln!(text, "  {} [{branch}]{marker} {changes}{commit}", entry.path);
         if let Some(identity) = entry.message_identity.as_deref() {
             let _ = writeln!(text, "      message identity: {identity}");

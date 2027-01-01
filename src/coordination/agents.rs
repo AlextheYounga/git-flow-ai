@@ -9,7 +9,10 @@ use std::{
 
 use serde::{Deserialize, Serialize};
 
-use crate::git::{Repo, same_path};
+use crate::{
+    chronology::newest_first,
+    git::{Repo, same_path},
+};
 
 use super::{messages, now_seconds};
 
@@ -55,6 +58,8 @@ pub(crate) struct ObservedWorktree {
     pub changed_files: Option<usize>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub last_commit: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub last_commit_at: Option<i64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub message_identity: Option<String>,
 }
@@ -180,7 +185,7 @@ pub(crate) fn list(repo: &Repo) -> Result<AgentList, String> {
     let mut worktrees = Vec::new();
     for entry in repo.list_worktrees()? {
         let changed_files = repo.worktree_change_count(&entry.path).ok();
-        let last_commit = repo.worktree_last_commit_subject(&entry.path).ok().flatten();
+        let last_commit = repo.worktree_last_commit(&entry.path).ok().flatten();
         let message_identity = messages::configured_identity_at(&entry.path);
         worktrees.push(ObservedWorktree {
             path: entry.path.display().to_string(),
@@ -188,10 +193,12 @@ pub(crate) fn list(repo: &Repo) -> Result<AgentList, String> {
             detached: entry.detached,
             main: entry.main,
             changed_files,
-            last_commit,
+            last_commit_at: last_commit.as_ref().map(|commit| commit.timestamp),
+            last_commit: last_commit.map(|commit| commit.subject),
             message_identity,
         });
     }
+    newest_first(&mut worktrees, |worktree| worktree.last_commit_at, |left, right| left.path.cmp(&right.path));
     Ok(AgentList { participants, worktrees })
 }
 

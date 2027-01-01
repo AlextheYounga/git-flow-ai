@@ -6,8 +6,8 @@ use std::{
 use clap::{Arg, ArgAction, ArgMatches, Command};
 
 use crate::{
+    chronology::format_timestamp,
     coordination::{
-        format_timestamp,
         messages::{self, LOCAL_NOTES_REF, Message, PullOutcome, PushOutcome},
         notice,
     },
@@ -239,6 +239,7 @@ fn print_messages(branch: &str, messages: &[Message], include_handled: bool) {
             scope,
             short_commit(&message.commit)
         );
+        println!("    Sent: {}", format_timestamp(message.created_at));
         if let Some(parent) = message.in_reply_to.as_deref() {
             println!("    In reply to: {parent}");
         }

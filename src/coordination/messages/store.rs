@@ -4,6 +4,7 @@ use std::{
 };
 
 use crate::{
+    chronology::newest_first,
     git::{Repo, output_detail},
     provenance,
 };
@@ -154,7 +155,7 @@ pub(super) fn messages_for_branch(repo: &Repo, branch: &str) -> Result<Vec<Messa
         }
     }
     let mut messages = messages.into_values().collect::<Vec<_>>();
-    messages.sort_by(|left, right| left.created_at.cmp(&right.created_at).then_with(|| left.id.cmp(&right.id)));
+    newest_first(&mut messages, |message| Some(message.created_at), |left, right| left.id.cmp(&right.id));
     Ok(messages)
 }
 

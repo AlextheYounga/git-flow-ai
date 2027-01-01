@@ -7,6 +7,7 @@ use std::path::Path;
 use clap::{Arg, ArgAction, ArgMatches, Command};
 
 use crate::{
+    chronology::{format_optional_timestamp, newest_first},
     config,
     errors::FlowError,
     git::{self, Repo},
@@ -187,17 +188,19 @@ fn list(directory: &Path, repo: &Repo) -> Result<(), FlowError> {
     let managed = worktree_paths::managed_branches(repo)
         .map_err(|error| FlowError::git("list worktree provenance markers", error))?;
     let managed = managed.into_iter().collect::<collections::BTreeSet<_>>();
-    let rows = entries
+    let mut rows = entries
         .iter()
         .map(|entry| {
             let branch = if entry.branch.is_empty() { "(detached)" } else { entry.branch.as_str() };
             let tag = if entry.branch.is_empty() || !managed.contains(&entry.branch) { "  (unmanaged)" } else { "" };
-            (branch, entry.path.as_path(), tag)
+            let last_commit_at = repo.worktree_last_commit(&entry.path).ok().flatten().map(|commit| commit.timestamp);
+            (branch, entry.path.as_path(), tag, last_commit_at)
         })
         .collect::<Vec<_>>();
-    let width = rows.iter().map(|(branch, _, _)| branch.len()).max().unwrap_or_default();
-    for (branch, path, tag) in rows {
-        println!("{branch:<width$}  {}{tag}", path.display());
+    newest_first(&mut rows, |row| row.3, |left, right| left.0.cmp(right.0).then_with(|| left.1.cmp(right.1)));
+    let width = rows.iter().map(|(branch, _, _, _)| branch.len()).max().unwrap_or_default();
+    for (branch, path, tag, last_commit_at) in rows {
+        println!("{branch:<width$}  {}  {}{tag}", format_optional_timestamp(last_commit_at), path.display());
     }
     Ok(())
 }

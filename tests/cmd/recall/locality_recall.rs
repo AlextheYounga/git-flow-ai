@@ -1,4 +1,4 @@
-use super::common::{commit, recall, recall_raw, repository, run_git};
+use super::common::{commit, commit_at, recall, recall_raw, repository, run_git};
 use serde_json::{Value, json};
 use std::fs;
 
@@ -23,12 +23,17 @@ fn locality_levels_separate_direct_and_nearby_history() {
     let directory = repository();
     fs::create_dir_all(directory.path().join("src/auth")).unwrap();
     fs::write(directory.path().join("src/auth/session.rs"), "session\n").unwrap();
-    let direct_commit = commit(directory.path(), "feat(auth): add sessions\n\ndecision: Store sessions separately.");
+    let direct_commit =
+        commit_at(directory.path(), "feat(auth): add sessions\n\ndecision: Store sessions separately.", 1_700_000_100);
     fs::write(directory.path().join("src/auth/token.rs"), "token\n").unwrap();
-    let sibling_commit =
-        commit(directory.path(), "feat(auth): add tokens\n\nconstraint: Tokens share the auth directory.");
+    let sibling_commit = commit_at(
+        directory.path(),
+        "feat(auth): add tokens\n\nconstraint: Tokens share the auth directory.",
+        1_700_000_200,
+    );
     fs::write(directory.path().join("src/other.rs"), "other\n").unwrap();
-    let parent_commit = commit(directory.path(), "feat(src): add other code\n\nlearned: Other code sits under src.");
+    let parent_commit =
+        commit_at(directory.path(), "feat(src): add other code\n\nlearned: Other code sits under src.", 1_700_000_300);
 
     let exact = recall(&directory.path().join("src/auth"), &["--path", "session.rs", "--format", "json"]);
     assert_eq!(subjects(&exact), vec!["feat(auth): add sessions"]);
@@ -46,6 +51,7 @@ fn locality_levels_separate_direct_and_nearby_history() {
     let nearest =
         recall(directory.path(), &["--path", "src/auth/session.rs", "--locality", "nearest", "--format", "json"]);
     assert_eq!(nearest["commits"].as_array().unwrap().len(), 2);
+    assert_eq!(nearest["commits"][0]["id"], sibling_commit, "newer nearby history must precede older direct history");
     let direct = record(&nearest, &direct_commit);
     assert!(direct["matched_by"].as_array().unwrap().contains(&json!("file:src/auth/session.rs")));
     assert!(direct["matched_by"].as_array().unwrap().contains(&json!("ancestor-directory:src/auth")));
@@ -66,7 +72,13 @@ fn locality_levels_separate_direct_and_nearby_history() {
     let directory_level =
         recall(directory.path(), &["--path", "src/auth/session.rs", "--locality", "directory", "--format", "json"]);
     assert_eq!(directory_level["commits"].as_array().unwrap().len(), 3);
-    assert_eq!(directory_level["commits"][0]["id"], direct_commit);
+    assert_eq!(directory_level["commits"][0]["id"], parent_commit);
+    assert!(
+        record(&directory_level, &direct_commit)["matched_by"]
+            .as_array()
+            .unwrap()
+            .contains(&json!("file:src/auth/session.rs"))
+    );
     assert_eq!(record(&directory_level, &parent_commit)["matched_by"], json!(["ancestor-directory:src"]));
 
     let new_file = directory.path().join("src/auth/new.rs");

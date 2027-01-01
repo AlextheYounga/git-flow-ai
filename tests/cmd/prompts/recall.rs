@@ -153,7 +153,7 @@ fn recall_prompts_attributes_session_windows_across_child_sessions() {
     let result =
         json_output(&flow_ok(repo, home.path(), &["recall", "--prompts", "--format", "json", "--max-bytes", "0"]));
     assert_eq!(record(&result, &first)["prompts"], json!(["first prompt"]));
-    assert_eq!(record(&result, &second)["prompts"], json!(["steering prompt", "second prompt"]));
+    assert_eq!(record(&result, &second)["prompts"], json!(["second prompt", "steering prompt"]));
     assert!(
         !output_text(&flow_ok(repo, home.path(), &["recall", "--prompts", "--format", "json", "--max-bytes", "0"],))
             .contains("after commit")
@@ -310,7 +310,7 @@ fn recall_prompts_respects_the_output_budget() {
     let limited_json = json_output(&limited);
     assert_eq!(limited_json["coverage"]["truncated"], true);
     assert_eq!(limited_json["coverage"]["omitted_prompts"], 1);
-    assert_eq!(limited_json["commits"][0]["prompts"], json!([first]));
+    assert_eq!(limited_json["commits"][0]["prompts"], json!([second]));
 }
 
 // A prompt session whose working directory is a linked worktree is found when

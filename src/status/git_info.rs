@@ -1,6 +1,7 @@
 use std::path::Path;
 
 use crate::{
+    chronology::newest_first,
     git::{COMMIT_NOTES_REF, Repo, output_detail},
     workflow::state::{self, MergeState},
 };
@@ -225,15 +226,18 @@ pub(super) fn read_context(repo: &Repo, branch: Option<&str>) -> ContextSection 
         ContextSection { state: "available".to_owned(), anchor: anchor.clone(), ..ContextSection::default() };
     match anchor.as_deref() {
         Some(anchor) => {
+            let note_updated_at =
+                repo.note_update_times(COMMIT_NOTES_REF).ok().and_then(|times| times.get(anchor).copied());
             section.note = match repo.read_note(COMMIT_NOTES_REF, anchor) {
                 Ok(Some(content)) if !content.trim().is_empty() => {
                     let total_chars = content.chars().count();
-                    let (content, truncated) = truncate_chars(&content, MAX_NOTE_CHARS);
+                    let (content, truncated) = truncate_note(&content, MAX_NOTE_CHARS);
                     NoteSection {
                         state: "present".to_owned(),
                         content: Some(content),
                         total_chars,
                         truncated,
+                        updated_at: note_updated_at,
                         detail: None,
                     }
                 }
@@ -254,7 +258,7 @@ pub(super) fn read_context(repo: &Repo, branch: Option<&str>) -> ContextSection 
 
 fn commits_after(repo: &Repo, branch: &str, anchor: &str) -> CommitList {
     let range = format!("{anchor}..refs/heads/{branch}");
-    let output = match repo.output(["log", "--first-parent", "--format=%H%x00%s", &range]) {
+    let output = match repo.output(["log", "--first-parent", "--format=%H%x00%ct%x00%s", &range]) {
         Ok(output) if output.status.success() => output,
         Ok(output) => {
             return CommitList {
@@ -268,20 +272,24 @@ fn commits_after(repo: &Repo, branch: &str, anchor: &str) -> CommitList {
         }
     };
     let mut entries = Vec::new();
-    let mut total = 0;
     for line in String::from_utf8_lossy(&output.stdout).lines() {
-        let Some((id, subject)) = line.split_once('\0') else {
+        let mut fields = line.split('\0');
+        let (Some(id), Some(timestamp), Some(subject)) = (fields.next(), fields.next(), fields.next()) else {
             continue;
         };
-        total += 1;
-        if entries.len() < MAX_CONTEXT_COMMITS {
-            entries.push(CommitEntry {
-                id: id.to_owned(),
-                short_id: id.chars().take(7).collect(),
-                subject: subject.to_owned(),
-            });
-        }
+        let Ok(timestamp) = timestamp.parse::<i64>() else {
+            continue;
+        };
+        entries.push(CommitEntry {
+            id: id.to_owned(),
+            short_id: id.chars().take(7).collect(),
+            timestamp,
+            subject: subject.to_owned(),
+        });
     }
+    newest_first(&mut entries, |entry| Some(entry.timestamp), |left, right| left.id.cmp(&right.id));
+    let total = entries.len();
+    entries.truncate(MAX_CONTEXT_COMMITS);
     CommitList {
         state: "available".to_owned(),
         total,
@@ -292,9 +300,17 @@ fn commits_after(repo: &Repo, branch: &str, anchor: &str) -> CommitList {
     }
 }
 
-fn truncate_chars(text: &str, limit: usize) -> (String, bool) {
-    if text.chars().count() <= limit {
+fn truncate_note(text: &str, limit: usize) -> (String, bool) {
+    let characters = text.chars().collect::<Vec<_>>();
+    let total = characters.len();
+    if total <= limit {
         return (text.to_owned(), false);
     }
-    (text.chars().take(limit).collect(), true)
+    let head_length = 400.min(limit / 3);
+    let tail_length = limit.saturating_sub(head_length + 80).max(1);
+    let omitted = total.saturating_sub(head_length + tail_length);
+    let marker = format!("\n… [{omitted} characters omitted] …\n");
+    let head = characters[..head_length].iter().collect::<String>();
+    let tail = characters[total - tail_length..].iter().collect::<String>();
+    (format!("{head}{marker}{tail}"), true)
 }

@@ -1,5 +1,7 @@
 use std::fmt::Write as _;
 
+use crate::chronology::format_timestamp;
+
 use super::{
     human_coordination,
     model::{
@@ -217,7 +219,11 @@ fn render_context(text: &mut String, context: &ContextSection) {
                     } else {
                         "complete".to_owned()
                     };
-                    let _ = writeln!(text, "\nContext   planning note from anchor {anchor} ({completeness})");
+                    let updated = context
+                        .note
+                        .updated_at
+                        .map_or_else(String::new, |at| format!(" · updated {}", format_timestamp(at)));
+                    let _ = writeln!(text, "\nContext   planning note from anchor {anchor} ({completeness}{updated})");
                     if let Some(content) = context.note.content.as_deref() {
                         for line in content.lines() {
                             let _ = writeln!(text, "            {line}");
@@ -246,7 +252,13 @@ fn render_context(text: &mut String, context: &ContextSection) {
                     let suffix = if omitted > 0 { format!(" · {omitted} more omitted") } else { String::new() };
                     let _ = writeln!(text, "          commits after anchor: {}{suffix}", context.commits.total);
                     for entry in &context.commits.entries {
-                        let _ = writeln!(text, "            {} {}", entry.short_id, entry.subject);
+                        let _ = writeln!(
+                            text,
+                            "            {} {} {}",
+                            entry.short_id,
+                            format_timestamp(entry.timestamp),
+                            entry.subject
+                        );
                     }
                 }
             } else if context.commits.state == "unavailable" {

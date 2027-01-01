@@ -14,6 +14,12 @@ pub(crate) struct WorktreeEntry {
     pub main: bool,
 }
 
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub(crate) struct WorktreeCommit {
+    pub timestamp: i64,
+    pub subject: String,
+}
+
 impl Repo {
     pub fn list_worktrees(&self) -> Result<Vec<WorktreeEntry>, String> {
         let output = self.output(["worktree", "list", "--porcelain"])?;
@@ -99,8 +105,8 @@ impl Repo {
         Ok(String::from_utf8_lossy(&output.stdout).lines().filter(|line| !line.trim().is_empty()).count())
     }
 
-    pub fn worktree_last_commit_subject(&self, path: &Path) -> Result<Option<String>, String> {
-        let output = output_in_worktree(path, ["log", "-1", "--format=%s"])?;
+    pub(crate) fn worktree_last_commit(&self, path: &Path) -> Result<Option<WorktreeCommit>, String> {
+        let output = output_in_worktree(path, ["log", "-1", "--format=%ct%x00%s"])?;
         if !output.status.success() {
             return Err(format!(
                 "failed to read last commit in worktree at {}: {}",
@@ -108,8 +114,15 @@ impl Repo {
                 output_detail(&output)
             ));
         }
-        let subject = String::from_utf8_lossy(&output.stdout).trim().to_owned();
-        Ok((!subject.is_empty()).then_some(subject))
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        let line = stdout.trim();
+        let Some((timestamp, subject)) = line.split_once('\0') else {
+            return Ok(None);
+        };
+        let timestamp = timestamp
+            .parse::<i64>()
+            .map_err(|_| format!("invalid last commit time in worktree at {}", path.display()))?;
+        Ok(Some(WorktreeCommit { timestamp, subject: subject.to_owned() }))
     }
 
     pub fn worktree_operation_in_progress(&self, path: &Path) -> Result<Option<&'static str>, String> {

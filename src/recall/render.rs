@@ -1,6 +1,7 @@
 use anyhow::Result;
 use clap::ValueEnum;
 
+use crate::chronology::format_timestamp;
 use crate::recall::model::RecallOutput;
 use crate::recall::path::PathLevel;
 
@@ -200,12 +201,13 @@ fn render_text(output: &RecallOutput) -> String {
             .as_deref()
             .map_or_else(String::new, |parent| format!(" in reply to {}", short_message_id(parent)));
         rendered.push_str(&format!(
-            "\nmessage {} [{}] branch {} commit {} from {}{}\n",
+            "\nmessage {} [{}] branch {} commit {} from {} at {}{}\n",
             short_message_id(&message.id),
             scope,
             message.branch,
             short_commit(&message.commit),
             message.from,
+            format_timestamp(message.created_at),
             parent
         ));
         for line in message.body.lines() {
@@ -216,10 +218,11 @@ fn render_text(output: &RecallOutput) -> String {
     }
     for record in &output.commits {
         rendered.push_str(&format!(
-            "\n{} [{}] {} {}\n",
+            "\n{} [{}] {} {} {}\n",
             record.short_id,
             record.matched_by.join(", "),
             record.reachability.as_str(),
+            format_timestamp(record.updated_at),
             record.subject
         ));
         for evidence in &record.evidence {

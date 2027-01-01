@@ -58,6 +58,13 @@ briefing, `query mode` for any selector or filter), how many candidates were
 examined, and how many refs were searched. A `selection:` line appears when
 the default briefing found no branch anchor.
 
+Records and messages are ordered from the most recent change to the past. A
+commit record's `updated_at` (and displayed timestamp) is the latest of its
+commit time and its note's last update time, so a recently updated planning note
+on an older anchor appears before older history. JSON records also retain the
+commit's own `timestamp`. Bounded output and `--limit` keep the newest entries
+and omit older ones.
+
 Each record carries:
 
 - **Match reasons** — how the commit was selected, for example `file:<path>`,
@@ -98,7 +105,7 @@ agreement; the user's current direction governs the requested work.
 revisions, and open questions. Keep open questions and assumptions distinct
 from current decisions.
 
-Group evidence by commit (chronological order) and by kind for synthesis.
+Group evidence by commit (chronological order, most recent first) and by kind for synthesis.
 
 ## Default Mode (no arguments)
 

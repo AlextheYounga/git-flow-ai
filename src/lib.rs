@@ -1,4 +1,5 @@
 mod authorship;
+mod chronology;
 pub mod cmd;
 pub(crate) mod config;
 pub(crate) mod coordination;

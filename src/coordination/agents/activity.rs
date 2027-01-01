@@ -2,10 +2,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde::Serialize;
 
-use crate::{
-    coordination::{format_timestamp, messages},
-    git::Repo,
-};
+use crate::{chronology::format_timestamp, coordination::messages, git::Repo};
 
 use super::AgentRecord;
 

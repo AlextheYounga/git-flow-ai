@@ -8,7 +8,12 @@ use clap::ArgMatches;
 use inquire::{InquireError, Select};
 use termimad::MadSkin;
 
-use crate::{errors::FlowError, git::Repo, harness, reviews};
+use crate::{
+    chronology::{format_optional_timestamp, newest_first},
+    errors::FlowError,
+    git::Repo,
+    harness, reviews,
+};
 
 use super::DEFAULT_NOTES_REF;
 
@@ -17,29 +22,42 @@ const AGENT_TERMINAL_ERROR: &str = "interactive note selection requires a human 
 
 struct NoteEntry {
     object: String,
+    updated_at: Option<i64>,
     title: String,
     markdown: String,
 }
 
 impl fmt::Display for NoteEntry {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(formatter, "{}  {}", short_hash(&self.object), self.title)
+        write!(
+            formatter,
+            "{}  {}  {}",
+            short_hash(&self.object),
+            format_optional_timestamp(self.updated_at),
+            self.title
+        )
     }
 }
 
 pub(super) fn list(directory: &Path, arguments: &ArgMatches) -> Result<(), FlowError> {
     let repo = open_repository(directory)?;
     let notes_ref = selected_notes_ref(&repo, arguments)?;
-    let entries: Vec<NoteEntry> = repo
-        .list_notes(&notes_ref)
-        .map_err(FlowError::External)?
-        .into_iter()
-        .map(|(object, markdown)| NoteEntry { title: note_title(&markdown), object, markdown })
-        .collect();
-    if entries.is_empty() {
+    let notes = repo.list_notes(&notes_ref).map_err(FlowError::External)?;
+    if notes.is_empty() {
         println!("No notes found.");
         return Ok(());
     }
+    let updated = repo.note_update_times(&notes_ref).map_err(FlowError::External)?;
+    let mut entries: Vec<NoteEntry> = notes
+        .into_iter()
+        .map(|(object, markdown)| NoteEntry {
+            title: note_title(&markdown),
+            updated_at: updated.get(&object).copied(),
+            object,
+            markdown,
+        })
+        .collect();
+    newest_first(&mut entries, |entry| entry.updated_at, |left, right| left.object.cmp(&right.object));
 
     let plain = arguments.get_flag("plain");
     let interactive = !plain && io::stdin().is_terminal() && io::stdout().is_terminal();

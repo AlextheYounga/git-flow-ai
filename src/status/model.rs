@@ -151,6 +151,7 @@ pub(crate) struct NoteSection {
     pub content: Option<String>,
     pub total_chars: usize,
     pub truncated: bool,
+    pub updated_at: Option<i64>,
     pub detail: Option<String>,
 }
 
@@ -168,6 +169,7 @@ pub(crate) struct CommitList {
 pub(crate) struct CommitEntry {
     pub id: String,
     pub short_id: String,
+    pub timestamp: i64,
     pub subject: String,
 }
 
@@ -196,6 +198,7 @@ pub(crate) struct MessageEntry {
     pub from: String,
     pub sender_branch: Option<String>,
     pub commit: String,
+    pub created_at: i64,
     pub external: bool,
     pub in_reply_to: Option<String>,
     pub body: String,
@@ -253,6 +256,7 @@ pub(crate) struct WorktreeEntry {
     pub present: Option<bool>,
     pub changed_files: Option<usize>,
     pub last_commit_subject: Option<String>,
+    pub last_commit_at: Option<i64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub message_identity: Option<String>,
     pub reported_participant_ids: Vec<String>,

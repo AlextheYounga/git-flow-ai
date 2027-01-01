@@ -4,9 +4,10 @@ use std::path::Path;
 use clap::{Arg, ArgAction, ArgMatches, Command};
 
 use crate::{
+    chronology::format_timestamp,
     coordination::{
         agents::{self, AgentList, RegisterRequest},
-        format_timestamp, hook,
+        hook,
     },
     errors::FlowError,
     git::Repo,
@@ -143,8 +144,12 @@ fn print_agent_list(listed: &AgentList) {
                 if count == 0 { "clean".to_owned() } else { format!("{count} changed") }
             },
         );
-        let last_commit = worktree.last_commit.as_deref().unwrap_or("no commits");
-        println!("    {changes}; last commit: {last_commit}");
+        match (worktree.last_commit_at, worktree.last_commit.as_deref()) {
+            (Some(at), Some(subject)) => {
+                println!("    {changes}; last commit at {}: {subject}", format_timestamp(at));
+            }
+            _ => println!("    {changes}; last commit: no commits"),
+        }
         if let Some(identity) = worktree.message_identity.as_deref() {
             println!("    message identity: {identity}");
         }

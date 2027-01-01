@@ -4,6 +4,7 @@ use std::env;
 use std::path::Path;
 
 use crate::{
+    chronology::format_timestamp,
     config,
     errors::FlowError,
     git::{self, Repo},
@@ -115,15 +116,19 @@ fn report_worktree(branch: &str, path: &Path, created: bool) {
 }
 
 fn list_branches(repo: &Repo, branch_type: &str, prefix: &str) -> Result<(), FlowError> {
-    let branches = repo.local_branches().map_err(|error| FlowError::git("list branches", error))?;
-    let matching: Vec<_> = branches.iter().filter(|branch| branch.starts_with(prefix)).collect();
+    let branches = repo.local_branch_summaries().map_err(|error| FlowError::git("list branches", error))?;
+    let matching: Vec<_> = branches.iter().filter(|branch| branch.name.starts_with(prefix)).collect();
 
     println!("Available {branch_type} branches:");
     if matching.is_empty() {
         println!("No {branch_type} branches exist.");
     } else {
         for branch in matching {
-            println!("  {}", branch.strip_prefix(prefix).unwrap_or(branch));
+            println!(
+                "  {}  {}",
+                branch.name.strip_prefix(prefix).unwrap_or(&branch.name),
+                format_timestamp(branch.last_commit_at)
+            );
         }
     }
     Ok(())

@@ -30,6 +30,16 @@ pub(super) fn git(directory: &Path, args: &[&str]) -> Output {
     output
 }
 
+pub(super) fn git_with_env(directory: &Path, args: &[&str], env: &[(&str, &str)]) -> Output {
+    let mut git_command = command(OsStr::new("git"), directory, args);
+    for (key, value) in env {
+        git_command.env(key, value);
+    }
+    let output = git_command.output().expect("run Git command");
+    assert!(output.status.success(), "git {args:?} failed: {}", String::from_utf8_lossy(&output.stderr));
+    output
+}
+
 pub(super) fn git_flow(directory: &Path, args: &[&str]) -> Output {
     git_flow_with_env(directory, args, &[])
 }

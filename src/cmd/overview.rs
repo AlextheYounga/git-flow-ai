@@ -1,6 +1,6 @@
 use clap::Command;
 
-use crate::{errors::FlowError, workspace::Workspace};
+use crate::{chronology::format_timestamp, errors::FlowError, workspace::Workspace};
 
 pub fn command() -> Command {
     Command::new("overview").about("Show workflow configuration and active topic branches")
@@ -50,22 +50,24 @@ pub fn run() -> Result<(), FlowError> {
         println!();
     }
 
-    let branches = repo.local_branches().map_err(|error| FlowError::git("list branches", error))?;
+    let branches = repo.local_branch_summaries().map_err(|error| FlowError::git("list branches", error))?;
     let current_branch = repo.current_branch().map_err(|error| FlowError::git("get current branch", error))?;
     println!("Active topic branches:");
     println!("======================");
     let mut active = Vec::new();
-    for branch_name in branches {
-        if let Some((topic_type, _)) = topic_types.iter().find(|(_, branch)| branch_name.starts_with(&branch.prefix)) {
-            active.push((branch_name, topic_type.as_str()));
+    for branch in branches {
+        if let Some((topic_type, _)) =
+            topic_types.iter().find(|(_, configured)| branch.name.starts_with(&configured.prefix))
+        {
+            active.push((branch.name, topic_type.as_str(), branch.last_commit_at));
         }
     }
     if active.is_empty() {
         println!("  No active topic branches");
     } else {
-        for (branch_name, topic_type) in active {
+        for (branch_name, topic_type, last_commit_at) in active {
             let marker = if current_branch.as_deref() == Some(&branch_name) { "* " } else { "  " };
-            println!("{marker}{branch_name} ({topic_type})");
+            println!("{marker}{branch_name} ({topic_type}) {}", format_timestamp(last_commit_at));
         }
     }
     Ok(())

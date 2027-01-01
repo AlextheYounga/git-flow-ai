@@ -4,6 +4,8 @@ mod checkout;
 mod checkout_worktree;
 #[path = "cmd/checkout_worktree_paths.rs"]
 mod checkout_worktree_paths;
+#[path = "cmd/chronology.rs"]
+mod chronology;
 #[path = "cmd/config.rs"]
 mod config;
 #[path = "cmd/coordination_activity.rs"]

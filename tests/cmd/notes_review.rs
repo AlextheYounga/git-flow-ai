@@ -189,7 +189,10 @@ fn explicit_commit_reviews_do_not_target_head_and_list_as_review() {
     let listing = git_flow(directory.path(), &["notes", "list", "--plain"]);
     assert!(listing.status.success(), "list failed: {}", combined(&listing));
     let listing = String::from_utf8_lossy(&listing.stdout);
-    assert!(listing.contains(&format!("{}  Review", &target[..7])), "{listing}");
+    assert!(
+        listing.lines().any(|line| line.starts_with(&format!("{}  ", &target[..7])) && line.ends_with("  Review")),
+        "{listing}"
+    );
 }
 
 // Invalid review requests must fail before modifying notes: targets are

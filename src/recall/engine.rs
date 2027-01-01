@@ -1,6 +1,8 @@
 use crate::recall::model;
 use std::collections::{BTreeMap, BTreeSet};
 
+use crate::chronology::newest_first;
+
 use crate::authorship;
 use crate::coordination::messages;
 use crate::prompts::{display_text, prompts_for_commits};
@@ -61,7 +63,7 @@ pub(crate) fn run(options: &RecallOptions) -> Result<RecallOutput> {
             records.push(record);
         }
     }
-    sort_records(&mut records, &path_searches, branch_mode);
+    sort_records(&mut records);
 
     let omitted_records = options.limit.map_or(0, |limit| records.len().saturating_sub(limit));
     if let Some(limit) = options.limit {
@@ -198,44 +200,8 @@ fn add_path_levels(
     Ok(())
 }
 
-fn sort_records(records: &mut Vec<CommitRecord>, path_searches: &[PathSearch], branch_mode: bool) {
-    let mut ranked = records
-        .drain(..)
-        .map(|record| (record_priority(&record, path_searches, branch_mode), record))
-        .collect::<Vec<_>>();
-    ranked.sort_by(|left, right| {
-        left.0
-            .cmp(&right.0)
-            .then_with(|| right.1.timestamp.cmp(&left.1.timestamp))
-            .then_with(|| left.1.id.cmp(&right.1.id))
-    });
-    *records = ranked.into_iter().map(|(_, record)| record).collect();
-}
-
-fn record_priority(record: &CommitRecord, path_searches: &[PathSearch], branch_mode: bool) -> usize {
-    if branch_mode {
-        return if record.matched_by.iter().any(|reason| reason == "branch:anchor" || reason == "branch:detached-head") {
-            0
-        } else {
-            1
-        };
-    }
-
-    let mut priority = 100;
-    for reason in &record.matched_by {
-        let reason = reason.strip_prefix("changed:").unwrap_or(reason);
-        if reason.starts_with("file:") || reason.starts_with("directory:") || reason.starts_with("commit:") {
-            priority = 0;
-        } else if let Some(directory) = reason.strip_prefix("ancestor-directory:") {
-            for search in path_searches {
-                if let Some(position) = search.levels.iter().position(|level| !level.target && level.path == directory)
-                {
-                    priority = priority.min(position);
-                }
-            }
-        }
-    }
-    priority
+fn sort_records(records: &mut [CommitRecord]) {
+    newest_first(records, |record| Some(record.updated_at), |left, right| left.id.cmp(&right.id));
 }
 
 fn make_record(
@@ -289,10 +255,12 @@ fn make_record(
         }
     }
 
+    let updated_at = data.note_updated_at.map_or(data.timestamp, |note_at| note_at.max(data.timestamp));
     Ok(Some(CommitRecord {
         id: data.id,
         short_id: data.short_id,
         timestamp: data.timestamp,
+        updated_at,
         subject: data.subject,
         matched_by,
         reachability,
@@ -324,7 +292,9 @@ fn attach_prompts(git: &GitRepository, records: &mut [CommitRecord], full: bool)
         let Some(records) = prompts.get(&record.id) else {
             continue;
         };
-        record.prompts = records.iter().map(|prompt| display_text(&prompt.text, full)).collect();
+        let mut ordered = records.clone();
+        ordered.sort_by(|left, right| right.time.cmp(&left.time).then_with(|| left.message_id.cmp(&right.message_id)));
+        record.prompts = ordered.iter().map(|prompt| display_text(&prompt.text, full)).collect();
     }
 }
 

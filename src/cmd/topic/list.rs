@@ -1,7 +1,7 @@
 use clap::{Arg, ArgAction, ArgMatches, Command};
 use std::collections;
 
-use crate::{errors::FlowError, git::Repo, workspace::Workspace, worktree};
+use crate::{chronology::format_timestamp, errors::FlowError, git::Repo, workspace::Workspace, worktree};
 
 pub(in crate::cmd) fn command(branch_type: &str) -> Command {
     Command::new("list").about(format!("List all {branch_type} branches")).arg(
@@ -17,9 +17,14 @@ pub(in crate::cmd) fn run(branch_type: &str, matches: &ArgMatches) -> Result<(),
     let branch_config = config
         .topic_branch(branch_type)
         .ok_or_else(|| FlowError::InvalidInput(format!("invalid branch type '{branch_type}'")))?;
-    let branches = repo.local_branches().map_err(|error| FlowError::git("list branches", error))?;
-    let topic_branches: Vec<_> =
-        branches.iter().filter_map(|branch| branch.strip_prefix(&branch_config.prefix)).collect();
+    let branches = repo.local_branch_summaries().map_err(|error| FlowError::git("list branches", error))?;
+    let topic_branches: Vec<_> = branches
+        .into_iter()
+        .filter_map(|branch| {
+            let name = branch.name.strip_prefix(&branch_config.prefix)?.to_owned();
+            Some((name, branch.last_commit_at))
+        })
+        .collect();
 
     if topic_branches.is_empty() {
         println!("No {branch_type} branches found");
@@ -32,14 +37,19 @@ pub(in crate::cmd) fn run(branch_type: &str, matches: &ArgMatches) -> Result<(),
         .map_or_else(String::new, |first| first.to_uppercase().collect::<String>() + characters.as_str());
     println!("{heading} branches:");
     if matches.get_flag("worktrees") {
-        let cells = worktree_cells(&repo, &branch_config.prefix, &topic_branches)?;
-        let width = topic_branches.iter().map(|branch| branch.len()).max().unwrap_or_default();
-        for branch in topic_branches {
-            println!("  {branch:<width$}  {}", cells[branch]);
+        let names = topic_branches.iter().map(|(name, _)| name.as_str()).collect::<Vec<_>>();
+        let cells = worktree_cells(&repo, &branch_config.prefix, &names)?;
+        let width = names.iter().map(|branch| branch.len()).max().unwrap_or_default();
+        for (branch, last_commit_at) in topic_branches {
+            println!(
+                "  {branch:<width$}  {}  {}",
+                format_timestamp(last_commit_at),
+                cells.get(&branch).map_or("-", String::as_str)
+            );
         }
     } else {
-        for branch in topic_branches {
-            println!("  {branch}");
+        for (branch, last_commit_at) in topic_branches {
+            println!("  {branch}  {}", format_timestamp(last_commit_at));
         }
     }
     Ok(())

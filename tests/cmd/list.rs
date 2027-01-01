@@ -20,8 +20,8 @@ fn lists_branches_for_the_requested_topic_type() {
     assert!(listing.status.success());
     let output = String::from_utf8_lossy(&listing.stdout);
     assert!(output.contains("Feature branches:\n"));
-    assert!(output.contains("  my-feature\n"));
-    assert!(output.contains("  another-feature\n"));
+    assert!(output.lines().any(|line| line.starts_with("  my-feature  ")));
+    assert!(output.lines().any(|line| line.starts_with("  another-feature  ")));
     assert!(!output.contains("1.0.0"));
     assert!(!output.contains("develop"));
 }
@@ -39,14 +39,14 @@ fn lists_release_and_hotfix_branches_separately() {
     assert!(releases.status.success());
     let output = String::from_utf8_lossy(&releases.stdout);
     assert!(output.contains("Release branches:\n"));
-    assert!(output.contains("  1.0.0\n"));
+    assert!(output.lines().any(|line| line.starts_with("  1.0.0  ")));
     assert!(!output.contains("1.0.1"));
 
     let hotfixes = git_flow(directory.path(), &["hotfix", "list"]);
     assert!(hotfixes.status.success());
     let output = String::from_utf8_lossy(&hotfixes.stdout);
     assert!(output.contains("Hotfix branches:\n"));
-    assert!(output.contains("  1.0.1\n"));
+    assert!(output.lines().any(|line| line.starts_with("  1.0.1  ")));
     assert!(!output.contains("1.0.0"));
 }
 
@@ -63,7 +63,7 @@ fn lists_branches_with_a_custom_prefix() {
     assert!(listing.status.success());
     let output = String::from_utf8_lossy(&listing.stdout);
     assert!(output.contains("Feature branches:\n"));
-    assert!(output.contains("  my-feature\n"));
+    assert!(output.lines().any(|line| line.starts_with("  my-feature  ")));
     assert!(!output.contains("f/my-feature"));
 }
 

@@ -90,11 +90,11 @@ pub(super) fn command() -> Command {
             Command::new("list")
                 .about("Select a local note and show it as formatted Markdown")
                 .long_about(
-                    "List notes in a notes ref.\n\n\
+                    "List notes in a notes ref, ordered by the most recent note update first.\n\n\
                      In an interactive terminal this opens a selection prompt and renders the chosen note \
                      as formatted Markdown. When output is piped, when --plain is passed, or when no \
-                     interactive terminal is available, it prints one '<short-hash>  <title>' line per \
-                     note instead.\n\n\
+                     interactive terminal is available, it prints one '<short-hash>  <timestamp>  <title>' \
+                     line per note instead.\n\n\
                      For project reasoning, run 'git flow recall' first.",
                 )
                 .arg(notes_ref_arg())
@@ -102,7 +102,7 @@ pub(super) fn command() -> Command {
                     Arg::new("plain")
                         .long("plain")
                         .action(ArgAction::SetTrue)
-                        .help("Print '<short-hash>  <title>' lines without the interactive selector"),
+                        .help("Print '<short-hash>  <timestamp>  <title>' lines without the interactive selector"),
                 ),
         )
         .subcommand(

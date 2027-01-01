@@ -23,6 +23,18 @@ pub(crate) fn commit(directory: &path::Path, subject: &str) -> String {
     head(directory)
 }
 
+pub(crate) fn commit_at(directory: &path::Path, subject: &str, seconds: i64) -> String {
+    run_git(directory, &["add", "-A"]);
+    let date = format!("@{seconds} +0000");
+    let output = support::git_with_env(
+        directory,
+        &["commit", "-q", "-m", subject],
+        &[("GIT_AUTHOR_DATE", &date), ("GIT_COMMITTER_DATE", &date)],
+    );
+    assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
+    head(directory)
+}
+
 pub(crate) fn head(directory: &path::Path) -> String {
     String::from_utf8(run_git(directory, &["rev-parse", "HEAD"]).stdout)
         .expect("object id should be UTF-8")
