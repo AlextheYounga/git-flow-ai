@@ -5,6 +5,7 @@ pub(crate) mod config;
 pub(crate) mod coordination;
 pub(crate) mod errors;
 pub(crate) mod git;
+mod git_hooks;
 mod harness;
 pub(crate) mod hooks;
 mod note_reminders;

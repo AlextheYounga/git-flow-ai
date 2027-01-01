@@ -230,7 +230,10 @@ fn local_messages_stay_local_and_pre_push_guard_blocks_local_ref_and_mirror() {
 }
 
 // An existing repository pre-push hook is preserved as a backup and chained
-// ahead of git-flow's local message guard when init installs its hooks.
+// ahead of git-flow's local message guard when init installs its hooks. It
+// receives Git's arguments and stdin, keeps stdout/stderr, and runs before the
+// guard so an ordinary push succeeds while a local-messages push is still
+// refused.
 #[cfg(unix)]
 #[test]
 fn init_chains_existing_pre_push_hook() {
@@ -240,24 +243,101 @@ fn init_chains_existing_pre_push_hook() {
     let hooks = directory.path().join(".git/hooks");
     fs::create_dir_all(&hooks).expect("create hooks directory");
     let existing = hooks.join("pre-push");
-    fs::write(&existing, "#!/bin/sh\necho original-pre-push > \"$(git rev-parse --show-toplevel)/pre-push-ran\"\n")
-        .expect("write existing pre-push hook");
+    fs::write(
+        &existing,
+        "#!/bin/sh\n\
+         printf 'original-pre-push-out\\n'\n\
+         printf 'original-pre-push-err\\n' >&2\n\
+         printf '%s\\n' \"$@\" > \"$(git rev-parse --show-toplevel)/pre-push-args\"\n\
+         cat > \"$(git rev-parse --show-toplevel)/pre-push-stdin\"\n\
+         echo original-pre-push > \"$(git rev-parse --show-toplevel)/pre-push-ran\"\n",
+    )
+    .expect("write existing pre-push hook");
     let mut permissions = fs::metadata(&existing).expect("inspect existing hook").permissions();
     permissions.set_mode(0o755);
     fs::set_permissions(&existing, permissions).expect("make existing hook executable");
     initialize(directory.path());
     assert!(hooks.join("pre-push.pre-git-flow").is_file(), "existing hook was not preserved");
     let script = fs::read_to_string(&existing).expect("read installed pre-push hook");
-    assert!(script.contains("messages pre-push"), "guard call missing: {script}");
+    assert!(script.contains("# git-flow authorship hook"), "managed marker missing: {script}");
+    assert!(script.contains("hook pre-push"), "hook entrypoint missing: {script}");
     git(directory.path(), &["config", "user.email", "alice@example.org"]);
     ok(&git_flow(directory.path(), &["feature", "start", "checkout", "--no-fetch", "--no-note"]));
     ok(&git_flow(directory.path(), &["messages", "send", "--branch", "feature/checkout", "Keep local"]));
     let remote = tempfile::tempdir().expect("create remote parent");
     let bare = remote.path().join("origin.git");
-    git(remote.path(), &["init", "--bare", "--initial-branch=main", bare.to_str().expect("UTF-8 remote")]);
-    git(directory.path(), &["remote", "add", "origin", bare.to_str().expect("UTF-8 remote")]);
+    let bare_path = bare.to_str().expect("UTF-8 remote");
+    git(remote.path(), &["init", "--bare", "--initial-branch=main", bare_path]);
+    git(directory.path(), &["remote", "add", "origin", bare_path]);
     git(directory.path(), &["config", "user.email", "alice@example.org"]);
+
+    let ordinary = git_attempt(directory.path(), &["push", "origin", "feature/checkout"]);
+    let ordinary_output = text(&ordinary);
+    assert!(ordinary.status.success(), "ordinary push should succeed: {ordinary_output}");
+    assert!(ordinary_output.contains("original-pre-push-out"), "stdout missing: {ordinary_output}");
+    assert!(ordinary_output.contains("original-pre-push-err"), "stderr missing: {ordinary_output}");
+    let args = fs::read_to_string(directory.path().join("pre-push-args")).expect("read pre-push args");
+    let args: Vec<&str> = args.lines().collect();
+    assert_eq!(args, vec!["origin", bare_path], "pre-push arguments changed");
+    let stdin = fs::read_to_string(directory.path().join("pre-push-stdin")).expect("read pre-push stdin");
+    assert!(stdin.contains("refs/heads/feature/checkout"), "pre-push stdin missing refs: {stdin}");
+
     let push = git_attempt(directory.path(), &["push", "--mirror", "origin"]);
-    assert!(!push.status.success(), "guard must still run after chained hook: {}", text(&push));
+    let mirror_output = text(&push);
+    assert!(!push.status.success(), "guard must still run after chained hook: {mirror_output}");
+    assert!(
+        mirror_output.contains("refusing to push local coordination messages ref"),
+        "guard error missing: {mirror_output}"
+    );
+    let original_at = mirror_output.find("original-pre-push-out").expect("original hook output");
+    let guard_at = mirror_output.find("refusing to push local coordination messages ref").expect("guard output");
+    assert!(original_at < guard_at, "original pre-push hook must run before the guard: {mirror_output}");
     assert!(directory.path().join("pre-push-ran").is_file(), "original pre-push hook should run first");
+}
+
+// A preserved pre-push hook's failure must return its exact exit status, keep
+// its output, and prevent git-flow's guard from running, so existing hook policy
+// keeps authority over pushes while a normal guard failure still blocks.
+#[cfg(unix)]
+#[test]
+fn pre_push_original_failure_preserves_status_and_skips_guard() {
+    use std::{io::Write, os::unix::fs::PermissionsExt, process::Stdio};
+
+    let directory = repository();
+    let hooks = directory.path().join(".git/hooks");
+    fs::create_dir_all(&hooks).expect("create hooks directory");
+    let existing = hooks.join("pre-push");
+    fs::write(
+        &existing,
+        "#!/bin/sh\nprintf 'original-pre-push-failed\\n'\nprintf 'original-pre-push-failed-err\\n' >&2\nexit 7\n",
+    )
+    .expect("write existing pre-push hook");
+    let mut permissions = fs::metadata(&existing).expect("inspect existing hook").permissions();
+    permissions.set_mode(0o755);
+    fs::set_permissions(&existing, permissions).expect("make existing hook executable");
+    initialize(directory.path());
+
+    let mut child = Command::new(&existing)
+        .args(["origin", "unused"])
+        .current_dir(directory.path())
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .expect("run installed pre-push hook");
+    child
+        .stdin
+        .take()
+        .expect("open hook stdin")
+        .write_all(b"refs/notes/messages/local a refs/notes/messages/local b\n")
+        .expect("write hook stdin");
+    let output = child.wait_with_output().expect("wait for installed pre-push hook");
+    let output_text = text(&output);
+    assert_eq!(output.status.code(), Some(7), "original hook status was not preserved: {output_text}");
+    assert!(output_text.contains("original-pre-push-failed"), "stdout missing: {output_text}");
+    assert!(output_text.contains("original-pre-push-failed-err"), "stderr missing: {output_text}");
+    assert!(
+        !output_text.contains("refusing to push local coordination messages ref"),
+        "guard must not run after a failing original hook: {output_text}"
+    );
 }

@@ -3,6 +3,7 @@ mod authorship;
 mod config;
 mod delete;
 mod finish;
+mod hook;
 mod init;
 mod integrate;
 mod messages;
@@ -17,11 +18,17 @@ mod topic;
 mod update;
 pub mod version;
 mod worktree;
-use std::process::ExitCode;
+use std::{env, ffi::OsStr, process::ExitCode};
 
 use clap::Command;
 
 pub fn execute() -> ExitCode {
+    let mut raw_arguments = env::args_os();
+    let _program = raw_arguments.next();
+    if raw_arguments.next().is_some_and(|command| command == OsStr::new("hook")) {
+        let arguments = raw_arguments.collect::<Vec<_>>();
+        return hook::run(&arguments);
+    }
     let mut root = root_command();
     let matches = root.clone().get_matches();
 

@@ -56,6 +56,8 @@ mod finish_worktree_recovery;
 mod finish_worktree_support;
 #[path = "cmd/hooks_finish.rs"]
 mod hooks_finish;
+#[path = "cmd/hooks_git.rs"]
+mod hooks_git;
 #[path = "cmd/hooks_lifecycle.rs"]
 mod hooks_lifecycle;
 #[path = "cmd/hooks_start.rs"]
