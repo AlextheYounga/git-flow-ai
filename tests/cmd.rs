@@ -58,6 +58,8 @@ mod finish_worktree_support;
 mod hooks_finish;
 #[path = "cmd/hooks_git.rs"]
 mod hooks_git;
+#[path = "cmd/hooks_git_fallback.rs"]
+mod hooks_git_fallback;
 #[path = "cmd/hooks_lifecycle.rs"]
 mod hooks_lifecycle;
 #[path = "cmd/hooks_start.rs"]

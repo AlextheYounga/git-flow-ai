@@ -1,9 +1,11 @@
 use std::{
     env,
     ffi::OsString,
-    fs, io,
+    fs,
+    io::{self, Read, Write},
     path::{Path, PathBuf},
-    process::{self, Command, ExitStatus, Stdio},
+    process::{Command, ExitStatus, Stdio},
+    thread,
 };
 
 use crate::{
@@ -64,28 +66,45 @@ pub(crate) fn executable_record_path(hook_path: &Path) -> PathBuf {
 pub(crate) fn install_hook(hooks_dir: &Path, spec: &HookSpec, executable: &Path) -> Result<(), String> {
     fs::create_dir_all(hooks_dir).map_err(|error| format!("create hooks directory: {error}"))?;
     let hook_path = hooks_dir.join(spec.name);
-    if hook_path.exists() {
-        let existing = fs::read_to_string(&hook_path).unwrap_or_default();
-        if !existing.contains(spec.marker) {
-            let backup = hooks_dir.join(spec.backup_name);
-            if backup.exists() {
-                return Err(format!(
-                    "cannot preserve existing {} hook: {} already exists",
-                    spec.name,
-                    backup.display()
-                ));
-            }
-            fs::rename(&hook_path, &backup)
-                .map_err(|error| format!("preserve existing {} hook: {error}", spec.name))?;
-        }
-    }
+    let existing = if hook_path.exists() { fs::read_to_string(&hook_path).unwrap_or_default() } else { String::new() };
+    let managed = hook_path.exists() && existing.contains(spec.marker);
     let record = executable_record_path(&hook_path);
+    validate_executable_record(&record, managed, spec.name)?;
+    if hook_path.exists() && !managed {
+        let backup = hooks_dir.join(spec.backup_name);
+        if backup.exists() {
+            return Err(format!("cannot preserve existing {} hook: {} already exists", spec.name, backup.display()));
+        }
+        fs::rename(&hook_path, &backup).map_err(|error| format!("preserve existing {} hook: {error}", spec.name))?;
+    }
     let mut recorded = executable.to_string_lossy().into_owned();
     recorded.push('\n');
     fs::write(&record, recorded)
         .map_err(|error| format!("record git-flow executable for {} hook: {error}", spec.name))?;
     fs::write(&hook_path, spec.script).map_err(|error| format!("write {} hook: {error}", spec.name))?;
     set_executable(&hook_path, spec.name)
+}
+
+fn validate_executable_record(record: &Path, managed: bool, name: &str) -> Result<(), String> {
+    match fs::symlink_metadata(record) {
+        Ok(metadata) => {
+            if !managed {
+                return Err(format!(
+                    "cannot install {name} hook: {} already exists and is not managed by git-flow",
+                    record.display()
+                ));
+            }
+            if !metadata.file_type().is_file() {
+                return Err(format!(
+                    "cannot install {name} hook: {} is not a regular executable record",
+                    record.display()
+                ));
+            }
+            Ok(())
+        }
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
+        Err(error) => Err(format!("inspect git-flow executable record {}: {error}", record.display())),
+    }
 }
 
 pub(crate) fn remove_executable_record(hook_path: &Path) {
@@ -148,12 +167,19 @@ fn run_pre_commit_coordination(backup_name: &str, hook_path: &Path, args: &[OsSt
 }
 
 fn run_pre_push(backup_name: &str, hook_path: &Path, args: &[OsString]) -> Result<u8, FlowError> {
-    let input = PrePushInput::capture()?;
-    if let Some(code) = chain_original(&original_hook_path(backup_name, hook_path), args, Some(&input.path)) {
+    let mut input = Vec::new();
+    io::stdin()
+        .lock()
+        .read_to_end(&mut input)
+        .map_err(|error| FlowError::External(format!("read pre-push refs: {error}")))?;
+    if let Some(code) = chain_original(&original_hook_path(backup_name, hook_path), args, Some(&input)) {
         return Ok(code);
     }
-    let content =
-        fs::read_to_string(&input.path).map_err(|error| FlowError::External(format!("read pre-push refs: {error}")))?;
+    let mut content = String::new();
+    input
+        .as_slice()
+        .read_to_string(&mut content)
+        .map_err(|error| FlowError::External(format!("read pre-push refs: {error}")))?;
     messages::guard_local_push(&content).map_err(FlowError::External)?;
     Ok(0)
 }
@@ -173,32 +199,71 @@ fn original_hook_path(backup_name: &str, hook_path: &Path) -> PathBuf {
     parent.join(backup_name)
 }
 
-fn chain_original(original: &Path, args: &[OsString], stdin: Option<&Path>) -> Option<u8> {
+fn chain_original(original: &Path, args: &[OsString], stdin: Option<&[u8]>) -> Option<u8> {
     if !is_executable(original) {
         return None;
     }
-    let mut command = Command::new(original);
-    command.args(args);
-    if let Some(input) = stdin {
-        match fs::File::open(input) {
-            Ok(file) => {
-                command.stdin(Stdio::from(file));
-            }
-            Err(error) => {
-                eprintln!("{}: {error}", input.display());
-                return Some(1);
-            }
-        }
-    }
-    match command.status() {
+    match run_command(original, None, args, stdin) {
         Ok(status) if status.success() => None,
         Ok(status) => Some(exit_code(status)),
+        Err(error) if is_exec_format_error(&error) => {
+            match run_command(Path::new(SHELL), Some(original), args, stdin) {
+                Ok(status) if status.success() => None,
+                Ok(status) => Some(exit_code(status)),
+                Err(error) => {
+                    eprintln!("{}: {error}", original.display());
+                    Some(spawn_error_code(&error))
+                }
+            }
+        }
         Err(error) => {
             eprintln!("{}: {error}", original.display());
             Some(spawn_error_code(&error))
         }
     }
 }
+
+fn run_command(
+    program: &Path,
+    script: Option<&Path>,
+    args: &[OsString],
+    stdin: Option<&[u8]>,
+) -> io::Result<ExitStatus> {
+    let mut command = Command::new(program);
+    if let Some(script) = script {
+        command.arg(script);
+    }
+    command.args(args);
+    let Some(input) = stdin else {
+        return command.status();
+    };
+    command.stdin(Stdio::piped());
+    let mut child = command.spawn()?;
+    thread::scope(|scope| {
+        if let Some(mut child_stdin) = child.stdin.take() {
+            scope.spawn(move || {
+                let _ = child_stdin.write_all(input);
+            });
+        }
+        child.wait()
+    })
+}
+
+#[cfg(unix)]
+fn is_exec_format_error(error: &io::Error) -> bool {
+    // POSIX ENOEXEC; Rust does not expose a dedicated ErrorKind for it.
+    error.raw_os_error() == Some(8)
+}
+
+#[cfg(not(unix))]
+fn is_exec_format_error(_error: &io::Error) -> bool {
+    false
+}
+
+#[cfg(unix)]
+const SHELL: &str = "/bin/sh";
+#[cfg(not(unix))]
+const SHELL: &str = "sh";
 
 fn exit_code(status: ExitStatus) -> u8 {
     if let Some(code) = status.code() {
@@ -235,26 +300,5 @@ fn is_executable(path: &Path) -> bool {
     {
         let _ = metadata;
         true
-    }
-}
-
-struct PrePushInput {
-    path: PathBuf,
-}
-
-impl PrePushInput {
-    fn capture() -> Result<Self, FlowError> {
-        let path = env::temp_dir().join(format!("git-flow-pre-push.{}", process::id()));
-        let mut file = fs::File::create(&path)
-            .map_err(|error| FlowError::External(format!("create pre-push input {}: {error}", path.display())))?;
-        io::copy(&mut io::stdin().lock(), &mut file)
-            .map_err(|error| FlowError::External(format!("read pre-push refs: {error}")))?;
-        Ok(Self { path })
-    }
-}
-
-impl Drop for PrePushInput {
-    fn drop(&mut self) {
-        let _ = fs::remove_file(&self.path);
     }
 }

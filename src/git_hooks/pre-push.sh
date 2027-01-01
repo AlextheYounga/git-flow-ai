@@ -6,4 +6,14 @@ executable=""
 if [ -r "$0.git-flow-executable" ]; then
   IFS= read -r executable < "$0.git-flow-executable" || true
 fi
-exec "$executable" hook pre-push pre-push.pre-git-flow "$0" "$@"
+if [ -n "$executable" ] && [ -f "$executable" ] && [ -x "$executable" ]; then
+  exec "$executable" hook pre-push pre-push.pre-git-flow "$0" "$@"
+fi
+input="$(mktemp "${TMPDIR:-/tmp}/git-flow-pre-push.XXXXXX")" || exit 1
+trap 'rm -f "$input"' EXIT HUP INT TERM
+cat > "$input"
+original="$(dirname "$0")/pre-push.pre-git-flow"
+if [ -x "$original" ]; then
+  "$original" "$@" < "$input" || exit $?
+fi
+"$executable" messages pre-push < "$input"

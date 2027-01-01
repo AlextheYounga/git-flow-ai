@@ -1,79 +1,9 @@
-use std::{
-    env, fs,
-    path::{Path, PathBuf},
-    process::{Command, Output},
+use std::{env, fs, process::Command};
+
+use super::{
+    hooks_support::{git_attempt, head, install_existing_hook, make_executable, ok, run_program, text},
+    support::{git, git_flow, git_with_env, repository},
 };
-
-use super::support::{git, git_flow, git_with_env, repository};
-
-fn text(output: &Output) -> String {
-    format!("{}{}", String::from_utf8_lossy(&output.stdout), String::from_utf8_lossy(&output.stderr))
-}
-
-fn ok(output: &Output) -> String {
-    assert!(output.status.success(), "command failed: {}", text(output));
-    text(output)
-}
-
-fn null_device() -> &'static str {
-    if cfg!(windows) { "NUL" } else { "/dev/null" }
-}
-
-fn run_program(program: &Path, directory: &Path, args: &[&str], envs: &[(&str, &str)]) -> Output {
-    let mut command = Command::new(program);
-    command.args(args).current_dir(directory);
-    for (key, _) in env::vars_os() {
-        if key.to_string_lossy().starts_with("GIT_CONFIG") {
-            command.env_remove(key);
-        }
-    }
-    command.env("GIT_CONFIG_GLOBAL", null_device()).env("GIT_CONFIG_SYSTEM", null_device());
-    for (key, value) in envs {
-        command.env(key, value);
-    }
-    command.output().expect("run program")
-}
-
-fn make_executable(path: &Path) {
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-
-        let mut permissions = fs::metadata(path).expect("inspect executable").permissions();
-        permissions.set_mode(0o755);
-        fs::set_permissions(path, permissions).expect("make file executable");
-    }
-    #[cfg(not(unix))]
-    let _ = path;
-}
-
-fn install_existing_hook(repo: &Path, name: &str, script: &str) -> PathBuf {
-    let hooks = repo.join(".git/hooks");
-    fs::create_dir_all(&hooks).expect("create hooks directory");
-    let path = hooks.join(name);
-    fs::write(&path, script).expect("write existing hook");
-    make_executable(&path);
-    path
-}
-
-fn head(directory: &Path) -> String {
-    String::from_utf8_lossy(&git(directory, &["rev-parse", "HEAD"]).stdout).trim().to_owned()
-}
-
-fn git_attempt(directory: &Path, args: &[&str], envs: &[(&str, &str)]) -> Output {
-    let mut command = Command::new("git");
-    command.args(args).current_dir(directory);
-    for (key, _) in env::vars_os() {
-        if key.to_string_lossy().starts_with("GIT_CONFIG") {
-            command.env_remove(key);
-        }
-    }
-    command.env("GIT_CONFIG_GLOBAL", null_device()).env("GIT_CONFIG_SYSTEM", null_device());
-    for (key, value) in envs {
-        command.env(key, value);
-    }
-    command.output().expect("run git command")
-}
 
 // Git-flow's commit-msg wrapper must preserve and run an existing user hook with
 // its arguments, stdout/stderr, and exit ordering before its own fail-open

@@ -6,4 +6,11 @@ executable=""
 if [ -r "$0.git-flow-executable" ]; then
   IFS= read -r executable < "$0.git-flow-executable" || true
 fi
-exec "$executable" hook post-commit post-commit.pre-git-flow "$0" "$@"
+if [ -n "$executable" ] && [ -f "$executable" ] && [ -x "$executable" ]; then
+  exec "$executable" hook post-commit post-commit.pre-git-flow "$0" "$@"
+fi
+original="$(dirname "$0")/post-commit.pre-git-flow"
+if [ -x "$original" ]; then
+  "$original" "$@" || exit $?
+fi
+exit 0
