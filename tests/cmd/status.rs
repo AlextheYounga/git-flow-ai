@@ -1,7 +1,7 @@
 use std::{fs, path::Path, process::Output};
 
 use super::{
-    support::{git, git_flow, initialize, repository},
+    support::{git, git_flow, git_flow_with_env, initialize, repository},
     update_support::setup_topic_update_conflict,
 };
 
@@ -300,4 +300,77 @@ fn status_surfaces_shared_config_drift_in_attention() {
     let drift_at = human.find("gitflow.branch.feature.parent").expect("human drift attention");
     let quiet_at = human.find("no pending messages").expect("closing quiet line");
     assert!(drift_at < quiet_at, "attention must lead the briefing, not trail it: {human}");
+}
+
+// Human output must stay readable in narrow terminal tabs: when a width is
+// known (here forced through COLUMNS, as a pager would), no line exceeds it,
+// wrapped continuations keep the line's indent, and no token is lost — the
+// reply command and model string survive whitespace normalization intact,
+// and even an unbreakable 41-character task token is split rather than
+// overflowing. An invalid COLUMNS leaves output unwrapped, as captured
+// output without a known width always has.
+#[test]
+fn status_human_output_wraps_to_terminal_width_without_losing_tokens() {
+    let directory = repository();
+    initialize(directory.path());
+    ok(&git_flow(directory.path(), &["feature", "start", "wrapdemo", "--no-fetch"]));
+    let long_token = format!("{}END", "a".repeat(38));
+    git(directory.path(), &["config", "user.email", "bob@example.org"]);
+    ok(&git_flow(
+        directory.path(),
+        &[
+            "agents",
+            "register",
+            "--name",
+            "Wrap agent",
+            "--task",
+            &format!("review {long_token} carefully"),
+            "--model",
+            "openai/gpt-5.6-sol",
+        ],
+    ));
+    ok(&git_flow(
+        directory.path(),
+        &["messages", "send", "--branch", "feature/wrapdemo", "Please check the wrapping."],
+    ));
+    git(directory.path(), &["config", "user.email", "test@example.com"]);
+
+    let output = ok(&git_flow(directory.path(), &["status", "--json"]));
+    let message_id =
+        json(&output)["messages"]["pending"]["entries"][0]["id"].as_str().expect("pending message id").to_owned();
+
+    for width in ["48", "24"] {
+        let limit: usize = width.parse().expect("test width");
+        let human = ok(&git_flow_with_env(directory.path(), &["status"], &[("COLUMNS", width)]));
+        assert!(human.lines().all(|line| line.chars().count() <= limit), "COLUMNS={width} lines must fit: {human}");
+        let normalized = human.split_whitespace().collect::<Vec<_>>().join(" ");
+        assert!(
+            normalized.contains(&format!("git flow messages reply {} ", &message_id[..16])),
+            "reply command must survive wrapping at width {width}: {human}"
+        );
+        assert!(normalized.contains("openai/gpt-5.6-sol"), "model token must survive width {width}: {human}");
+        let compact: String = human.chars().filter(|character| !character.is_whitespace()).collect();
+        assert!(compact.contains(&long_token), "unbreakable token must not be lost at width {width}: {human}");
+    }
+
+    let wrapped = ok(&git_flow_with_env(directory.path(), &["status"], &[("COLUMNS", "48")]));
+    let participant_continuations = wrapped
+        .lines()
+        .filter(|line| {
+            line.starts_with("      ") && !line.starts_with("        ") && !line.starts_with("      Wrap agent")
+        })
+        .count();
+    assert!(participant_continuations >= 2, "participant line must wrap with hanging indent: {wrapped}");
+    assert!(
+        wrapped.lines().any(|line| line.starts_with("        ") && !line.contains("last observed activity:")),
+        "activity line must wrap with hanging indent: {wrapped}"
+    );
+
+    let unwrapped = ok(&git_flow_with_env(directory.path(), &["status"], &[("COLUMNS", "")]));
+    assert!(
+        unwrapped
+            .lines()
+            .any(|line| line.starts_with("      Wrap agent") && line.contains("model: openai/gpt-5.6-sol")),
+        "invalid COLUMNS must leave the participant line unwrapped: {unwrapped}"
+    );
 }

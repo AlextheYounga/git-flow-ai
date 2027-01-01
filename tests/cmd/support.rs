@@ -16,6 +16,9 @@ fn command(program: &OsStr, directory: &Path, args: &[&str]) -> Command {
             command.env_remove(key.as_ref());
         }
     }
+    // Width detection reads COLUMNS only when a test sets it explicitly, so
+    // an exported COLUMNS in the developer shell cannot change expectations.
+    command.env_remove("COLUMNS");
     command.env("GIT_CONFIG_GLOBAL", null_device()).env("GIT_CONFIG_SYSTEM", null_device());
     command
 }

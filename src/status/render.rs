@@ -1,4 +1,6 @@
-use std::fmt::Write as _;
+use std::{fmt::Write as _, mem::take};
+
+use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
 
 use crate::chronology::format_timestamp;
 
@@ -19,7 +21,7 @@ pub(crate) fn render_json(output: &StatusOutput) -> Result<String, String> {
 /// note anchor, pending branch messages, and the repo-wide worktree and
 /// participant view. Working-tree paths, upstream relations, and history
 /// stay in `git status`/`git log` and in the JSON output.
-pub(crate) fn render_human(output: &StatusOutput) -> String {
+pub(crate) fn render_human(output: &StatusOutput, width: Option<usize>) -> String {
     let mut text = String::new();
     render_header(&mut text, &output.branch, &output.base);
     render_warnings(&mut text, output);
@@ -28,7 +30,104 @@ pub(crate) fn render_human(output: &StatusOutput) -> String {
     human_coordination::render_worktrees(&mut text, output);
     human_coordination::render_skills(&mut text, &output.skills);
     render_quiet_line(&mut text, output);
-    text
+    match width {
+        Some(width) if width > 0 => wrap_lines(&text, width),
+        _ => text,
+    }
+}
+
+/// Wrap to a display width while preserving the leading indent of each line
+/// as its hanging indent, so nested detail stays aligned in narrow tabs.
+/// Words longer than the available width split at path separators where
+/// possible, else between characters; nothing is dropped.
+fn wrap_lines(text: &str, width: usize) -> String {
+    let mut wrapped = String::new();
+    for line in text.lines() {
+        wrap_line(line, width, &mut wrapped);
+    }
+    wrapped
+}
+
+fn wrap_line(line: &str, width: usize, output: &mut String) {
+    if display_width(line) <= width {
+        let _ = writeln!(output, "{line}");
+        return;
+    }
+    let indent_len = line.len() - line.trim_start_matches(' ').len();
+    let raw_indent = &line[..indent_len];
+    let indent = if display_width(raw_indent) < width { raw_indent } else { "" };
+    let available = width - display_width(indent);
+    let mut current = String::new();
+    let mut current_width = 0;
+    for word in line.split_whitespace() {
+        let word_width = display_width(word);
+        if !current.is_empty() && current_width + 1 + word_width <= available {
+            current.push(' ');
+            current.push_str(word);
+            current_width += 1 + word_width;
+            continue;
+        }
+        if !current.is_empty() {
+            push_wrapped_line(output, indent, &current);
+            current.clear();
+            current_width = 0;
+        }
+        if word_width <= available {
+            current.push_str(word);
+            current_width = word_width;
+        } else {
+            let chunks = split_long_word(word, available);
+            for chunk in &chunks[..chunks.len() - 1] {
+                push_wrapped_line(output, indent, chunk);
+            }
+            if let Some(last) = chunks.last() {
+                current.clone_from(last);
+                current_width = display_width(last);
+            }
+        }
+    }
+    if !current.is_empty() {
+        push_wrapped_line(output, indent, &current);
+    }
+}
+
+fn push_wrapped_line(output: &mut String, indent: &str, content: &str) {
+    let _ = writeln!(output, "{indent}{content}");
+}
+
+fn split_long_word(word: &str, available: usize) -> Vec<String> {
+    let mut chunks = Vec::new();
+    let mut current = String::new();
+    let mut current_width = 0;
+    for segment in word.split_inclusive('/') {
+        if display_width(segment) > available {
+            for character in segment.chars() {
+                let char_width = UnicodeWidthChar::width(character).unwrap_or(0);
+                if !current.is_empty() && current_width + char_width > available {
+                    chunks.push(take(&mut current));
+                    current_width = 0;
+                }
+                current.push(character);
+                current_width += char_width;
+            }
+            continue;
+        }
+        let segment_width = display_width(segment);
+        if !current.is_empty() && current_width + segment_width > available {
+            chunks.push(take(&mut current));
+            current_width = 0;
+        }
+        current.push_str(segment);
+        current_width += segment_width;
+    }
+    if !current.is_empty() {
+        chunks.push(current);
+    }
+    chunks
+}
+
+fn display_width(text: &str) -> usize {
+    UnicodeWidthStr::width(text)
 }
 
 fn render_header(text: &mut String, branch: &BranchSection, base: &BaseSection) {

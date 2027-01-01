@@ -121,6 +121,8 @@ Run `git flow <command> --help` for the full option set of any command.
 - installed skill status only when something is wrong (unavailable inspection, differing content, or a partially installed scope); and
 - facts that are merely empty — no planning note, no pending messages, no registered participants — collapsed into one closing line instead of separate sections.
 
+Human output wraps to the detected terminal width (terminal size for a terminal stdout, otherwise a valid `COLUMNS` for piped output) using hanging indents that preserve each line's indentation, so narrow terminals and tabs stay readable; with no known width, lines are unwrapped. `--json` output is never wrapped.
+
 Status never fetches, publishes, synchronizes messages or notes, installs skills, or modifies the index, worktree, refs, or registrations. Remote-tracking facts are labeled as last fetched; external message notes appear only as fresh as the last explicit `git flow messages pull` or `sync`. Missing checkouts or failed optional inspections are explicit unavailable states, not clean or empty values.
 
 `--json` returns all sections with `schema_version`, `complete`, explicit state/detail fields, bounded collections with totals and truncation flags, and an `attention` list. Exit status is successful whenever the requested status is reportable, including dirty, diverged, conflicted, or message-bearing branches; invalid usage or a missing requested branch is an error.

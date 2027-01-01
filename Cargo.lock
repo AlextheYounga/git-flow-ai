@@ -415,6 +415,7 @@ version = "0.4.2"
 dependencies = [
  "anyhow",
  "clap",
+ "crossterm",
  "inquire",
  "regex",
  "rusqlite",
@@ -425,6 +426,7 @@ dependencies = [
  "tempfile",
  "termimad",
  "toml_edit",
+ "unicode-width 0.1.14",
 ]
 
 [[package]]
