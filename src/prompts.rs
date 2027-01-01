@@ -1,6 +1,6 @@
 pub(crate) mod redact;
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 
 use serde::{Deserialize, Serialize};
 
@@ -88,38 +88,6 @@ fn capture_commits(repo: &Repo, commits: &[CommitInfo]) -> Result<Vec<String>, S
         }
     }
     Ok(commits.iter().filter(|commit| present.contains(&commit.id)).map(|commit| commit.id.clone()).collect())
-}
-
-/// Read existing prompt records for the given commits, deriving and persisting
-/// missing ones from OpenCode when prompt recording is enabled. Never fails a
-/// caller because OpenCode or the notes ref is unavailable.
-pub(crate) fn prompts_for_commits(repo: &Repo, commits: &[CommitInfo]) -> BTreeMap<String, Vec<PromptRecord>> {
-    let mut result = BTreeMap::new();
-    let mut missing = Vec::new();
-    for commit in commits {
-        match provenance::read_records::<PromptRecord>(repo, PROMPT_NOTES_REF, &commit.id) {
-            Ok(records) if !records.is_empty() => {
-                result.insert(commit.id.clone(), records);
-            }
-            _ => missing.push(commit.clone()),
-        }
-    }
-    if missing.is_empty() || !prompts_enabled(repo) {
-        return result;
-    }
-    let derived = opencode::derive(repo, &missing, true, false).unwrap_or_default();
-    for commit in &missing {
-        let Some(entry) = derived.get(&commit.id) else {
-            continue;
-        };
-        if entry.prompts.is_empty() {
-            continue;
-        }
-        if provenance::persist_records(repo, PROMPT_NOTES_REF, &commit.id, &entry.prompts).is_ok() {
-            result.insert(commit.id.clone(), entry.prompts.clone());
-        }
-    }
-    result
 }
 
 /// Copy the union of prompt records from `sources` onto `destination`,
