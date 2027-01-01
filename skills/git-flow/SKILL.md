@@ -34,9 +34,10 @@ The workflow's durable-memory guidance lives in two supporting documents:
 
 - **Recall** — read `references/recall.md` at session start, when resuming or
   switching branches, or before changing unfamiliar paths. It documents
-  `git flow recall` (read-only unless `--prompts` or `--authorship` is given),
-  the output kinds, and how to synthesize a branch briefing or scope/path
-  query.
+  `git flow recall`, its output kinds, and how to synthesize a branch briefing
+  or scope/path query. Plain recall may update local provenance note refs while
+  leaving branch history, `refs/notes/commits`, the index, and the working tree
+  unchanged.
 - **Planning** — read `references/planning.md` before recording branch-wide
   intent, decisions, constraints, rejected alternatives, or learnings in
   `refs/notes/commits` instead of planning files, and when resuming from an

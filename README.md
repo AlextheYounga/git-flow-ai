@@ -52,7 +52,9 @@ Requires Rust 1.85 or newer. The executable is built as `git-flow`, so Git's
 subcommand lookup makes every command available as `git flow ...` in any
 repository. More options in the [reference](docs/reference.md#install).
 
-Plain `recall` is read-only, so try it right now in any checkout:
+Try `recall` right now in any checkout. It leaves your working tree, index, and
+branch history unchanged, but may update local prompt and authorship notes under
+the default configuration:
 
 ```sh
 git flow recall
