@@ -150,12 +150,13 @@ pub(super) fn command() -> Command {
                ~/.agents/skills, or into .agents/skills at the repository root when\n\
                --local is given. Existing skill entries are never modified, and\n\
                --no-skills skips the skill installation. Init also installs and\n\
-               chains commit-msg, post-commit, and pre-push hooks: commit-msg adds\n\
-               authorship trailers only in coauthor mode, prints an agent-only branch\n\
-               note reminder when a planning note exists, and prints advisory\n\
-               coordination notices; post-commit records commit-level model authorship\n\
-               in notes mode from the session-matched participant model; pre-push refuses\n\
-               accidental pushes of the local coordination messages notes ref.\n\n\
+               chains pre-commit, commit-msg, post-commit, and pre-push hooks:\n\
+               pre-commit enforces agent session identity for positively identified\n\
+               harness callers; commit-msg adds authorship trailers only in coauthor\n\
+               mode, prints an agent-only branch note reminder when a planning note\n\
+               exists, and prints advisory coordination notices; post-commit captures\n\
+               exact session prompts and model authorship; pre-push refuses accidental\n\
+               pushes of the local coordination messages notes ref.\n\n\
              Outside a git repository, --init creates one in the current directory and then\n\
              initializes git-flow in it; without --init an interactive run asks first, and a\n\
              non-interactive run fails. The created repository's initial branch is the\n\

@@ -46,20 +46,20 @@ the caller is a positively identified agent harness without an identifiable
 session; the error prints a registration and retry path. Humans, CI, unknown
 callers, and generic inherited markers are never blocked, and the absence of a
 prompt or model alone never blocks. Set `gitflow.agents.enforcement=warn` to
-allow the same commit with a warning. The hook also captures the exact OpenCode
-or Pi session's prompts and model for this commit operation. A
-`prepare-commit-msg` hook discards stale captured context when an operation
-bypasses `pre-commit`, and the `commit-msg` hook adds authorship trailers only
-when the repository selects `coauthor` mode, prints a branch-note reminder when
-a known agent harness is detected on a branch with a planning note, and prints
-advisory coordination notices with pending message bodies and overlapping
-active topic branches. The `post-commit` hook attaches only the context captured
-for the successfully created commit, recording model authorship in the default
-`notes` mode. `gitflow.prompts.enabled=false` disables prompt capture and plain
-recall's prompt display; authorship mode `none` disables attribution, and
-`GITFLOW_AUTHORSHIP_SKIP` skips attribution without disabling prompt capture or
-identity enforcement. Prompt and authorship notes stay local and are never
-pushed or fetched by hooks, and captured prompt text is redacted before storage.
+allow the same commit with a warning. The `commit-msg` hook adds authorship
+trailers only when the repository selects `coauthor` mode, prints a branch-note
+reminder when a known agent harness is detected on a branch with a planning
+note, and prints advisory coordination notices with pending message bodies and
+overlapping active topic branches. The `post-commit` hook resolves the exact
+OpenCode, Pi, Claude Code, or Codex session's prompts and model live for the
+successfully created commit and records model authorship in the default `notes`
+mode; `--no-verify` bypasses pre-commit enforcement but still runs post-commit
+capture for the current exact session. `gitflow.prompts.enabled=false`
+disables prompt capture and plain recall's prompt display; authorship mode
+`none` disables attribution, and `GITFLOW_AUTHORSHIP_SKIP` skips attribution
+without disabling prompt capture or identity enforcement. Prompt and authorship
+notes stay local and are never pushed or fetched by hooks, and captured prompt
+text is redacted before storage.
 A `pre-push` guard refuses accidental pushes of the local coordination messages
 ref (including mirror pushes). Like any local hook, identity enforcement and
 the guard can be bypassed with `--no-verify`.
@@ -176,17 +176,17 @@ Coordination messages and notices are advisory and use Git and git-flow only. Th
 
 `git flow recall` collects relevant commit messages, `refs/notes/commits` context, and pending coordination messages for the current branch in one command, including local and already-fetched external message notes attached to earlier branch commits. Plain recall may update the local provenance note refs described below, but it never changes branch history, `refs/notes/commits`, the index, or the working tree. Records and messages are ordered from the most recent change to the past: commit records use the latest of the commit time and its note's last update time (`updated_at` in JSON), and bounded output retains the newest records, messages, and prompts while reporting older omissions. The text briefing includes timestamps and a `messages` section with reply/delete commands, and JSON output includes a `messages` array and `coverage.omitted_messages` when the output budget omits entries.
 
-`--prompts` explicitly reports the user prompts that led to each commit. Prompt provenance lives in `refs/notes/prompts`. When `gitflow.prompts.enabled=true` (the default), the installed commit hooks capture and attach prompts for exact OpenCode and Pi sessions at commit time, plain recall includes prompts automatically, and plain recall and `recall --prompts` lazily record missing prompt provenance for the reported commits from OpenCode's local SQLite database, so either form may write to that ref. With `gitflow.prompts.enabled=false`, commit hooks do not capture prompts, plain recall omits prompts, and explicit `recall --prompts` still reads already-stored notes without deriving or recording new ones. Git Flow never fetches or pushes this ref automatically; ordinary Git can publish or retrieve it explicitly. Commits with no recorded prompts omit prompt output entirely. `publish` and `finish` also record prompt notes locally, and `finish` and `update --rebase`/`rebase` carry them across rewritten commits.
+`--prompts` explicitly reports the user prompts that led to each commit. Prompt provenance lives in `refs/notes/prompts`. When `gitflow.prompts.enabled=true` (the default), the installed commit hooks capture and attach prompts for exact OpenCode, Pi, Claude Code, and Codex sessions at commit time, plain recall includes prompts automatically, and plain recall and `recall --prompts` lazily record missing prompt provenance for the reported commits from OpenCode's local SQLite database, so either form may write to that ref. With `gitflow.prompts.enabled=false`, commit hooks do not capture prompts, plain recall omits prompts, and explicit `recall --prompts` still reads already-stored notes without deriving or recording new ones. Git Flow never fetches or pushes this ref automatically; ordinary Git can publish or retrieve it explicitly. Commits with no recorded prompts omit prompt output entirely. `publish` and `finish` also record prompt notes locally, and `finish` and `update --rebase`/`rebase` carry them across rewritten commits.
 
 `--authorship` explicitly reports which models made each commit and displays one `model:` line per distinct model. Plain recall includes authorship automatically when `gitflow.authorship.mode=notes` (the default) or `coauthor`:
 
-- `notes`: model records live as JSONL in `refs/notes/authorship`. In this mode, plain recall and `recall --authorship` lazily record missing ones from OpenCode's local SQLite database. The installed hooks capture an exact OpenCode or Pi session's model at commit time when possible; otherwise they use the participant report whose session id matches the caller's session environment (`GIT_FLOW_SESSION_ID`, `OPENCODE_SESSION_ID`, `CLAUDE_CODE_SESSION_ID`, `PI_SESSION_ID`, or `CODEX_THREAD_ID`), then `gitflow.authorship.model`. Matching by worktree, message identity, or elapsed time alone is never used because checkouts and identities can be reused by later callers. Tools without a verified local session channel, such as Claude Code and Codex, rely on that session-matched registration fallback for attribution. `publish` and `finish` capture missing records, and `finish` and `update --rebase`/`rebase` carry them across rewritten commits. Git Flow never fetches or pushes this ref automatically; ordinary Git can publish or retrieve it explicitly.
+- `notes`: model records live as JSONL in `refs/notes/authorship`. In this mode, plain recall and `recall --authorship` lazily record missing ones from OpenCode's local SQLite database. The installed hooks capture an exact OpenCode, Pi, Claude Code, or Codex session's model at commit time when possible; otherwise they use the participant report whose session id matches the caller's session environment (`GIT_FLOW_SESSION_ID`, `OPENCODE_SESSION_ID`, `CLAUDE_CODE_SESSION_ID`, `PI_SESSION_ID`, or `CODEX_THREAD_ID`), then `gitflow.authorship.model`. Matching by worktree, message identity, or elapsed time alone is never used because checkouts and identities can be reused by later callers. Other tools without a supported local session store rely on that session-matched registration fallback for attribution. `publish` and `finish` capture missing records, and `finish` and `update --rebase`/`rebase` carry them across rewritten commits. Git Flow never fetches or pushes this ref automatically; ordinary Git can publish or retrieve it explicitly.
 - `coauthor` (public): plain recall and `recall --authorship` report `Co-authored-by: provider/model <provider.model@models.invalid>` trailers. `git flow init` installs and chains a `commit-msg` hook that adds those trailers to ordinary agent commits, using the same captured or session-matched registered model and configured fallback, and git-flow adds the union of topic models to squash and merge integration commits. This mode never writes authorship notes, avoiding duplicate attribution.
 - `none`: plain recall omits model authorship, and no attribution is recorded or derived. Explicit `recall --authorship` still reads existing notes or trailers without deriving or writing new records.
 
-Model attribution is skipped for mechanical release version-bump commits (`build: bump version to ...`) and is unavailable for commits when neither a session-matched participant registration, `gitflow.authorship.model`, nor an OpenCode session provides a model.
+Model attribution is skipped for mechanical release version-bump commits (`build: bump version to ...`) and is unavailable for commits when neither an exact supported harness session, a session-matched participant registration, nor `gitflow.authorship.model` provides a model.
 
-Stored prompt text is complete (secrets matching a small fixed set of patterns are masked with `[redacted]` before storage). Recall displays at most 4 KiB per prompt; read the full note with `git notes --ref=prompts show <commit>`, or add `--full` to a `--commit` query to lift the per-prompt display cap. Lazy recall derivation understands OpenCode sessions only, while commit-time prompt and model capture also reads exact Pi sessions; commits from other tools need a session-matched reported model in their participant registration or `gitflow.authorship.model` to be attributed. Manual rebases or amends outside `git flow` are matched on the next recall/publish on a best-effort basis.
+Stored prompt text is complete (secrets matching a small fixed set of patterns are masked with `[redacted]` before storage). Recall displays at most 4 KiB per prompt; read the full note with `git notes --ref=prompts show <commit>`, or add `--full` to a `--commit` query to lift the per-prompt display cap. Lazy recall derivation understands OpenCode sessions only, while commit-time prompt and model capture also reads exact Pi, Claude Code, and Codex sessions; commits from other tools need a session-matched reported model in their participant registration or `gitflow.authorship.model` to be attributed. Manual rebases or amends outside `git flow` are matched on the next recall/publish on a best-effort basis.
 
 With no selectors or filters, it reports the current branch's commits after its branch-note anchor, including the anchor's note. Without an anchor it searches up to the latest 20 first-parent commits and says so.
 

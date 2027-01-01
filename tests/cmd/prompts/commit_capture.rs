@@ -4,6 +4,10 @@ use std::{
     path::{Path, PathBuf},
 };
 
+#[path = "commit_capture/claude.rs"]
+mod claude;
+#[path = "commit_capture/codex.rs"]
+mod codex;
 #[path = "commit_capture/extra.rs"]
 mod extra;
 #[path = "commit_capture/hooks.rs"]
@@ -18,6 +22,29 @@ fn now_ms() -> i64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_or(0, |duration| i64::try_from(duration.as_millis()).unwrap_or(i64::MAX))
+}
+
+fn iso_ms(milliseconds: i64) -> String {
+    let seconds = milliseconds.div_euclid(1_000);
+    let millis = milliseconds.rem_euclid(1_000);
+    let days = seconds.div_euclid(86_400);
+    let time = seconds.rem_euclid(86_400);
+    let shifted = days + 719_468;
+    let era = if shifted >= 0 { shifted } else { shifted - 146_096 } / 146_097;
+    let day_of_era = shifted - era * 146_097;
+    let year_of_era = (day_of_era - day_of_era / 1_460 + day_of_era / 36_524 - day_of_era / 146_096) / 365;
+    let mut year = year_of_era + era * 400;
+    let day_of_year = day_of_era - (365 * year_of_era + year_of_era / 4 - year_of_era / 100);
+    let shifted_month = (5 * day_of_year + 2) / 153;
+    let day = day_of_year - (153 * shifted_month + 2) / 5 + 1;
+    let month = shifted_month + if shifted_month < 10 { 3 } else { -9 };
+    year += i64::from(month <= 2);
+    format!(
+        "{year:04}-{month:02}-{day:02}T{:02}:{:02}:{:02}.{millis:03}Z",
+        time / 3_600,
+        (time % 3_600) / 60,
+        time % 60
+    )
 }
 
 fn shell_quote(value: &str) -> String {
@@ -45,9 +72,6 @@ fn install_hooks(repo: &Path, kinds: &[&str]) {
     for kind in kinds {
         let (name, body) = match *kind {
             "pre-commit" => ("pre-commit", format!("#!/bin/sh\nexec {binary} provenance pre-commit\n")),
-            "prepare-commit-msg" => {
-                ("prepare-commit-msg", format!("#!/bin/sh\nexec {binary} provenance prepare-commit-msg \"$@\"\n"))
-            }
             "commit-msg" => ("commit-msg", format!("#!/bin/sh\nexec {binary} provenance commit-msg \"$1\"\n")),
             "post-commit" => ("post-commit", format!("#!/bin/sh\nexec {binary} provenance post-commit\n")),
             other => panic!("unsupported hook kind {other}"),

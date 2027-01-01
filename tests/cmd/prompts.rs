@@ -35,6 +35,7 @@ fn command_with_env(program: &str, directory: &Path, args: &[&str], envs: &[(&st
                 key.as_ref(),
                 "OPENCODE"
                     | "OPENCODE_SESSION_ID"
+                    | "CLAUDE_CONFIG_DIR"
                     | "CLAUDE_CODE_SESSION_ID"
                     | "CLAUDECODE"
                     | "PI_SESSION_ID"

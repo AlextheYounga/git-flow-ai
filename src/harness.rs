@@ -1,6 +1,9 @@
+mod claude;
+mod codex;
 mod command;
 mod paths;
 mod pi;
+mod time;
 
 use std::env;
 
@@ -102,6 +105,10 @@ pub(crate) fn capture_passive(
             PassiveCapture { author: None, prompts: Vec::new() },
             |capture| PassiveCapture { author: capture.author, prompts: capture.prompts },
         ),
+        (Some(Harness::Claude), Some(session)) => claude::capture(repo, session, now_ms, want_prompts, want_author)
+            .unwrap_or(PassiveCapture { author: None, prompts: Vec::new() }),
+        (Some(Harness::Codex), Some(session)) => codex::capture(repo, session, now_ms, want_prompts, want_author)
+            .unwrap_or(PassiveCapture { author: None, prompts: Vec::new() }),
         _ => PassiveCapture { author: None, prompts: Vec::new() },
     }
 }
