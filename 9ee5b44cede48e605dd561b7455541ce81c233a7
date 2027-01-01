@@ -9,3 +9,13 @@ constraint: Unknown or human callers must not be blocked merely because no agent
 constraint: Put hook behavior in Rust where practical; retain any required shell as readable native script files embedded in the binary, not scripts assembled as Rust strings. Verify behavior through functional CLI and Git-hook execution, not isolated unit tests.
 
 learned: On Git 2.56.1, git commit --no-verify, cherry-pick, and revert can run post-commit without a preceding pre-commit; an aborted capture must therefore be tied to the same actual Git invocation or discarded, never associated by tree or previous HEAD alone. Tests also showed GIT_INDEX_FILE can change between pre-commit and post-commit for -a and pathspec commits.
+
+## Commit capture without pending state
+
+decision: Commit-time prompt and model capture resolve live in post-commit rather than staging pending state during pre-commit. This removes the /proc invocation token, per-worktree pending file, and prepare-commit-msg stage. pre-commit enforces identity only; --no-verify bypasses enforcement but post-commit still captures the current exact session's context. An aborted commit leaves no state to attach later.
+
+## Passive Claude Code and Codex capture
+
+decision: Exact-session adapters read Claude Code transcripts (including same-session subagent transcripts for the commit call's model, with prompts from the root transcript) and Codex rollout files (both function_call exec_command arguments and custom_tool_call exec literal exec_command objects). Both require exact session identity, repository cwd, and an in-flight commit-producing call, and fail open on mismatch or format drift.
+
+constraint: Session lookup stays exact and bounded: no broad filesystem scans or generic JSONL sniffing.
