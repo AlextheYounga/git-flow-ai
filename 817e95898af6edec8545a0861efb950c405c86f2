@@ -1,1 +1,3 @@
 decision: The init-installed commit-msg hook now prints bounded pending message bodies with reply/resolve commands and one-line overlap warnings when staged files also change on another active topic branch (its tip or worktree). Start and finish reuse the same pending-message format.
+
+constraint: Coordination notices remain advisory and local-only: they never block a commit, resolve messages, or alter commit messages, and overlap detection relies only on local refs, worktrees, and configured topic branches.
