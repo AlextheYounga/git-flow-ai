@@ -1,0 +1,7 @@
+# Remove shared branch-note identity ref
+
+intent: Remove the internal refs/notes/gitflow-branches ref while keeping branch planning notes usable through normal lifecycle operations.
+
+decision: Store renamed/rewritten branch anchor mappings in the local git-flow state directory instead of publishing a separate notes ref. Branch notes synchronize only through refs/notes/commits.
+
+constraint: The local state mapping is clone-local; a clone that tracks a renamed branch reconstructs its anchor from history only when the anchor subject still names the branch.
