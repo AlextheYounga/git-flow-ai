@@ -1,6 +1,7 @@
 mod authorship;
 pub mod cmd;
 pub(crate) mod config;
+pub(crate) mod coordination;
 pub(crate) mod errors;
 pub(crate) mod git;
 mod harness;

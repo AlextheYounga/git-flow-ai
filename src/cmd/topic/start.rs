@@ -4,6 +4,7 @@ mod starter;
 
 use crate::{
     config::{self, Config},
+    coordination::notice,
     errors::FlowError,
     git::{self, ConfigScope, Repo},
     hooks::{self, HookAction, HookContext},
@@ -198,7 +199,7 @@ pub(in crate::cmd) fn run_with_request(branch_type: &str, request: StartRequest)
         origin: config.remote.clone(),
         version: if branch_config.tag { name.clone() } else { String::new() },
     };
-    hooks::with_hooks(&repo, HookAction::Start, &hook_context, || {
+    let started = hooks::with_hooks(&repo, HookAction::Start, &hook_context, || {
         let mut created_worktree = None;
         let should_fetch = resolve_fetch(&config, branch_type, request.fetch);
         if should_fetch
@@ -255,7 +256,9 @@ pub(in crate::cmd) fn run_with_request(branch_type: &str, request: StartRequest)
             full_branch_name: full_branch_name.clone(),
             worktree: created_worktree,
         })
-    })
+    })?;
+    notice::after_start(&repo);
+    Ok(started)
 }
 
 fn resolve_fetch(config: &Config, branch_type: &str, requested: Option<bool>) -> bool {

@@ -10,6 +10,7 @@ use clap::{ArgMatches, Command};
 
 use crate::{
     config::{BranchConfig, Config},
+    coordination::notice,
     errors::FlowError,
     git::{self, Repo},
     workflow::{
@@ -275,6 +276,7 @@ fn complete_finish(repo: &Repo, config: &Config, state: &MergeState) -> Result<(
     );
     println!("You are now on branch '{landing_branch}'");
     hooks::run_post(repo, state, &config.remote);
+    notice::after_finish(repo);
     Ok(())
 }
 

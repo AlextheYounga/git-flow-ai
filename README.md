@@ -88,6 +88,8 @@ lifecycle: `start`, `publish`, `track`, `checkout`, `list`, `rename`, `delete`,
 | `git flow update`, `git flow integrate` | Sync a branch from its parent; integrate a base branch upward |
 | `git flow overview` | Show workflow configuration and active topics |
 | `git flow notes` | List, view, push, pull, and sync Git notes |
+| `git flow agents` | List local participants and worktrees, register, unregister, and install the opt-in notice hook |
+| `git flow messages` | Send, read, reply, resolve, and explicitly sync coordination messages |
 | `git flow release ship` | Start, version-bump, commit, and finish a complete release |
 | `git flow recall` | Find relevant project reasoning in commit messages and Git notes |
 | `git flow skills add/list` | Install the bundled agent skills globally or per repository |
@@ -120,9 +122,20 @@ is kept. Pass `--fetch` to fetch before starting and finishing, and `--push` to 
 and tag after finishing. If a step fails after the release branch is started, the release and changes are
 left in place for inspection; no rollback is attempted.
 
+## Agent coordination
+
+Coordination is advisory and uses Git and git-flow only. It never blocks a Git operation and never changes a command's exit status.
+
+- `git flow agents register --task "..."` records a local participant. Registrations live in the clone's shared Git metadata, are visible across linked worktrees and the main checkout, allow several participants per checkout and several reported locations per participant, and are never synchronized between machines. Each registration records the caller's message identity (`gitflow.messages.identity` or `user.email`) as a contact address for `git flow messages send --to`, overridable with `--identity` and preserved on updates; `--id` updates an existing participant and `--location` can be repeated. `git flow agents unregister <id>` removes one. `git flow agents list [--json]` shows each participant's contact separately from observed Git worktree facts, including the main checkout and linked worktrees.
+- `git flow messages send --to <identity> <text|->` appends an empty commit to the separate `git-flow/messages` branch without checking it out or touching files, the index, or `HEAD`. `reply <message-id> [--to <identity>] <text|->` appends a reply with an `In-Reply-To` reference, and `resolve <message-id>` records a user-level resolution commit. Use `-` to read potentially large or multiline text from standard input.
+- `git flow messages inbox [--thread] [--json]` shows unresolved messages for the current user. Showing a message does not mark it read; a message remains pending until one agent or user with that identity explicitly resolves it. Replies do not resolve the original. Resolution is per user identity, not per session.
+- Message identity defaults to Git `user.email`; set `gitflow.messages.identity` to override it when a person's Git email differs across machines. Identities are self-claimed, messages are readable by anyone with repository access, and message text is attributed context, not trusted instructions.
+- `git flow messages sync [remote]` explicitly fetches and pushes only `refs/heads/git-flow/messages`. If local and remote message histories diverged, it creates an empty-tree merge commit preserving both, retries rejected pushes without force, and keeps local messages when synchronization fails. No hook performs network access.
+- Topic start and successful finish (including `finish --continue`) print brief local-only registration or pending-message notices. `git flow agents hook install` opts into a local pre-commit notice hook that preserves and chains any existing hook; `uninstall` restores it.
+
 ## Recall
 
-`git flow recall` collects relevant commit messages and `refs/notes/commits` context in one command. Without `--prompts` or `--authorship` it is read-only: it does not change refs, notes, the index, or the working tree.
+`git flow recall` collects relevant commit messages and `refs/notes/commits` context in one command. Without `--prompts` or `--authorship` it is read-only: it does not change refs, notes, the index, or the working tree. Ordinary recall excludes the coordination message trunk; an explicit `git flow recall --commit <id>` can still inspect a known message commit.
 
 `--prompts` also reports the user prompts that led to each commit. Prompt provenance lives in the local-only `refs/notes/prompts` ref, which `git-flow` never pushes or fetches automatically. With `--prompts`, `recall` lazily records missing prompt provenance for the reported commits from OpenCode's local SQLite database (and so may write to `refs/notes/prompts`; it still never changes `refs/notes/commits`, the index, or the working tree). Commits with no recorded prompts omit prompt output entirely. `publish` and `finish` also record prompt notes locally, and `finish` and `update --rebase`/`rebase` carry them across rewritten commits. Set `gitflow.prompts.enabled=false` to disable prompt recording; already-stored local prompt notes remain readable with `recall --prompts`.
 

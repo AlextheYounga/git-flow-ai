@@ -109,7 +109,9 @@ anchor, with the anchor's note evidence included and the anchor labelled
 first-parent history. Without an anchor, the briefing covers up to the latest
 20 first-parent commits and the output says so. The briefing covers the
 current branch only; a scope or path query widens across all refs and reports
-reachability.
+reachability. The coordination message trunk (`git-flow/messages`) is excluded
+from ordinary recall; inspect a known message commit explicitly with
+`--commit <id>`.
 
 Support the briefing with:
 

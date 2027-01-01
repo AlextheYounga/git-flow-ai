@@ -99,6 +99,19 @@ impl Repo {
         Ok(String::from_utf8_lossy(&output.stdout).lines().filter(|line| !line.trim().is_empty()).count())
     }
 
+    pub fn worktree_last_commit_subject(&self, path: &Path) -> Result<Option<String>, String> {
+        let output = output_at(path, ["log", "-1", "--format=%s"])?;
+        if !output.status.success() {
+            return Err(format!(
+                "failed to read last commit in worktree at {}: {}",
+                path.display(),
+                output_detail(&output)
+            ));
+        }
+        let subject = String::from_utf8_lossy(&output.stdout).trim().to_owned();
+        Ok((!subject.is_empty()).then_some(subject))
+    }
+
     pub fn worktree_operation_in_progress(&self, path: &Path) -> Result<Option<&'static str>, String> {
         let output = output_at(path, ["rev-parse", "--absolute-git-dir"])?;
         if !output.status.success() {

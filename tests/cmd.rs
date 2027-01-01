@@ -6,6 +6,12 @@ mod checkout_worktree;
 mod checkout_worktree_paths;
 #[path = "cmd/config.rs"]
 mod config;
+#[path = "cmd/coordination_agents.rs"]
+mod coordination_agents;
+#[path = "cmd/coordination_messages.rs"]
+mod coordination_messages;
+#[path = "cmd/coordination_sync.rs"]
+mod coordination_sync;
 #[path = "cmd/delete.rs"]
 mod delete;
 #[path = "cmd/delete_shorthand.rs"]
