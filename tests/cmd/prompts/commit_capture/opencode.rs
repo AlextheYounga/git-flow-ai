@@ -117,3 +117,38 @@ fn opencode_exact_sessions_overlap_without_cross_attribution() {
     assert!(prompt_note(repo, &commit_g).is_none(), "explicit session has no prompts of its own");
     let _ = commit_d;
 }
+
+// OpenCode child sessions inherit the root session's user instructions. A
+// child-produced commit must retain that context without borrowing the model
+// or prompts of an unrelated session in the same repository.
+#[test]
+fn opencode_child_commit_captures_root_session_prompts() {
+    let directory = repository();
+    let repo = directory.path();
+    initialize_identity_config(repo);
+    install_hooks(repo, &["pre-commit", "post-commit"]);
+    let base = now_ms();
+    let db = PromptDb::new(repo);
+    db.session("ses_root", None);
+    db.session("ses_child", Some("ses_root"));
+    db.session("ses_other", None);
+    db.prompt("ses_root", "msg_root_prompt", 1, base - 10_000, "root instruction");
+    db.prompt("ses_other", "msg_other_prompt", 1, base - 10_000, "unrelated instruction");
+    db.assistant("ses_child", "msg_child_call", "openai", "child-model", "medium", "build");
+    db.shell("ses_child", "msg_child_call", base - 5_000, base + 60_000, "git commit -m child", 0, "");
+    let home = db.close();
+
+    stage_file(repo, "child.txt", "child\n");
+    let committed = commit_env(
+        repo,
+        &[("OPENCODE_SESSION_ID", "ses_child"), ("XDG_DATA_HOME", home.path().to_str().expect("home"))],
+        "child change",
+    );
+    assert!(committed.status.success(), "child commit failed: {}", output_text(&committed));
+    let commit = head(repo);
+    let prompts = prompt_note(repo, &commit).expect("root session prompt must be attached");
+    assert!(prompts.contains("root instruction"), "{prompts}");
+    assert!(!prompts.contains("unrelated instruction"), "{prompts}");
+    assert!(prompts.contains("\"session_id\":\"ses_root\""), "{prompts}");
+    assert_eq!(model_text(&author_note(repo, &commit).expect("child authorship")), vec!["openai/child-model"]);
+}

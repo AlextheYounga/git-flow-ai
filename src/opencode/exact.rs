@@ -1,4 +1,7 @@
-use std::{collections::BTreeMap, path::Path};
+use std::{
+    collections::BTreeMap,
+    path::{Path, PathBuf},
+};
 
 use rusqlite::Connection;
 
@@ -81,16 +84,17 @@ fn exact_capture_from_connection(
         .max_by(|left, right| left.start_ms.cmp(&right.start_ms).then_with(|| left.ordinal.cmp(&right.ordinal)));
     let cutoff_ms = active.map_or(now_ms, |call: &ShellCall| call.start_ms);
     let author = if want_author { active.and_then(ShellCall::author_record) } else { None };
-    let prompts = if want_prompts {
-        let previous = previous_commit_call_start(connection, &session_ids, &sessions, &worktrees, cutoff_ms);
-        session_user_messages(connection, session_id)
+    let prompts = if want_prompts && let Some((root, lineage)) = session_lineage(connection, session_id, &worktrees) {
+        let lineage_ids: Vec<&String> = lineage.keys().collect();
+        let previous = previous_commit_call_start(connection, &lineage_ids, &lineage, &worktrees, cutoff_ms);
+        session_user_messages(connection, &root)
             .into_iter()
             .filter(|(time, _, _)| {
                 *time > previous.unwrap_or(i64::MIN) && *time <= cutoff_ms.saturating_add(CLOCK_TOLERANCE_MS)
             })
             .map(|(time, message_id, text)| PromptRecord {
                 harness: "opencode".to_owned(),
-                session_id: session_id.to_owned(),
+                session_id: root.clone(),
                 message_id,
                 time,
                 text: redact(&text),
@@ -100,4 +104,32 @@ fn exact_capture_from_connection(
         Vec::new()
     };
     Some(SessionCapture { author, prompts })
+}
+
+fn session_lineage(
+    connection: &Connection,
+    session_id: &str,
+    worktrees: &[PathBuf],
+) -> Option<(String, BTreeMap<String, SessionRow>)> {
+    let mut current = session_id.to_owned();
+    let mut sessions = BTreeMap::new();
+    loop {
+        if sessions.len() >= 32 || sessions.contains_key(&current) {
+            return None;
+        }
+        let session = connection
+            .query_row("SELECT parent_id, directory FROM session_v2 WHERE id = ?1", [&current], |row| {
+                Ok(SessionRow { parent_id: row.get(0)?, directory: row.get(1)? })
+            })
+            .ok()?;
+        if !path_in_roots(Path::new(&session.directory), worktrees) {
+            return None;
+        }
+        let parent = session.parent_id.clone();
+        sessions.insert(current.clone(), session);
+        match parent {
+            Some(parent) => current = parent,
+            None => return Some((current, sessions)),
+        }
+    }
 }
