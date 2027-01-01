@@ -149,14 +149,6 @@ pub(crate) fn inbox_for(repo: &Repo, identity: &str, include_threads: bool) -> R
     Ok(Inbox { identity: current, messages: pending, threads })
 }
 
-pub(crate) fn pending_count(repo: &Repo) -> Result<Option<(String, usize)>, String> {
-    let Ok(current) = identity(repo) else {
-        return Ok(None);
-    };
-    let inbox = inbox(repo, false)?;
-    Ok((!inbox.messages.is_empty()).then_some((current, inbox.messages.len())))
-}
-
 fn threads_for(messages: &[Message], pending: &[Message]) -> Vec<Vec<Message>> {
     let index = messages.iter().map(|message| (message.id.clone(), message)).collect::<BTreeMap<_, _>>();
     let mut roots = Vec::new();

@@ -302,7 +302,7 @@ fn registrations_are_not_synchronized_to_other_clones() {
 
 // Advisory notices are invitations, not gates: start emits the registration
 // hint without failing, and finish (including continuation after a conflict)
-// reports pending local messages while completing normally.
+// reports pending local messages with their bodies while completing normally.
 #[test]
 fn start_and_finish_emit_non_blocking_advisory_notices() {
     let directory = repository();
@@ -313,11 +313,60 @@ fn start_and_finish_emit_non_blocking_advisory_notices() {
     ok(&git_flow(directory.path(), &["messages", "send", "--to", "test@example.com", "Review before finish"]));
     let finished = ok(&git_flow(directory.path(), &["feature", "finish", "notice", "--no-fetch"]));
     assert!(finished.contains("1 unresolved message for test@example.com"), "finish notice: {finished}");
+    assert!(finished.contains("Review before finish"), "finish notice should include message body: {finished}");
+    assert!(
+        finished.contains("Reply: git flow messages reply"),
+        "finish notice should include reply command: {finished}"
+    );
 }
 
-// The Git commit hook is opt-in and local-only. Installing it preserves and
-// chains any existing pre-commit hook, reports pending messages without
-// blocking the commit, and uninstalling restores the original hook.
+// A normal commit surfaces pending message bodies and warns when another active
+// topic branch touches the same files. The commit still succeeds, the message
+// stays unresolved, and a later commit with no pending mail or overlap stays
+// quiet.
+#[test]
+fn commit_hook_shows_pending_message_bodies_and_overlapping_branch_files() {
+    let directory = repository();
+    initialize(directory.path());
+    git(directory.path(), &["config", "extensions.worktreeConfig", "true"]);
+    ok(&git_flow(directory.path(), &["feature", "start", "peer", "--worktree", "--no-fetch", "--no-note"]));
+    let peer = directory.path().join(".worktrees/feature/peer");
+    git(&peer, &["config", "--worktree", "gitflow.messages.identity", "peer@example.org"]);
+    fs::write(peer.join("shared.txt"), "peer\n").expect("write peer file");
+    git(&peer, &["add", "shared.txt"]);
+    git(&peer, &["commit", "-m", "feat(peer): edit shared"]);
+
+    ok(&git_flow(directory.path(), &["feature", "start", "current", "--no-fetch", "--no-note"]));
+    ok(&git_flow(
+        &peer,
+        &["messages", "send", "--to", "test@example.com", "Agree on the shared contract before merging."],
+    ));
+    fs::write(directory.path().join("shared.txt"), "current\n").expect("write current file");
+    git(directory.path(), &["add", "shared.txt"]);
+    let committed = git(directory.path(), &["commit", "-m", "feat(current): edit shared"]);
+    let output = text(&committed);
+    assert!(output.contains("1 unresolved message for test@example.com"), "commit notice: {output}");
+    assert!(output.contains("Agree on the shared contract before merging."), "message body: {output}");
+    assert!(output.contains("Resolve: git flow messages resolve"), "resolve command: {output}");
+    assert!(output.contains("Coordination overlap on feature/peer: shared.txt"), "overlap notice: {output}");
+    assert!(output.contains("last commit: feat(peer): edit shared"), "overlap context: {output}");
+
+    let inbox = ok(&git_flow(directory.path(), &["messages", "inbox"]));
+    assert!(inbox.contains("Agree on the shared contract before merging."), "commit must not resolve mail: {inbox}");
+    let message_id =
+        String::from_utf8_lossy(&git(directory.path(), &["rev-parse", "git-flow/messages"]).stdout).trim().to_owned();
+    ok(&git_flow(directory.path(), &["messages", "resolve", &message_id[..7]]));
+    fs::write(directory.path().join("other.txt"), "current\n").expect("write unrelated file");
+    git(directory.path(), &["add", "other.txt"]);
+    let quiet = git(directory.path(), &["commit", "-m", "feat(current): unrelated change"]);
+    let quiet_output = text(&quiet);
+    assert!(!quiet_output.contains("Coordination:"), "quiet commit should not repeat notices: {quiet_output}");
+}
+
+// The Git pre-commit notice hook is opt-in and local-only. Installing it
+// preserves and chains any existing pre-commit hook, reports pending messages
+// with their bodies without blocking the commit, and uninstalling restores the
+// original hook while the default commit-msg hook still delivers notices.
 #[test]
 fn opt_in_commit_hook_chains_existing_hook_and_reports_pending_mail() {
     let directory = repository();
@@ -335,18 +384,26 @@ fn opt_in_commit_hook_chains_existing_hook_and_reports_pending_mail() {
     let committed = git(directory.path(), &["commit", "-m", "hook test"]);
     let commit_output = text(&committed);
     assert!(commit_output.contains("1 unresolved message for test@example.com"), "commit hook notice: {commit_output}");
+    assert!(
+        commit_output.contains("Pending commit notice"),
+        "commit hook should include message body: {commit_output}"
+    );
     assert!(directory.path().join("existing-hook-ran").is_file(), "existing pre-commit hook must be chained and run");
 
     ok(&git_flow(directory.path(), &["agents", "hook", "uninstall"]));
     let restored = fs::read_to_string(directory.path().join(".git/hooks/pre-commit")).expect("restored hook");
-    assert!(!restored.contains("git-flow coordination hook"));
+    assert_eq!(restored, existing, "uninstall must restore the original pre-commit hook");
     assert!(!directory.path().join(".git/hooks/pre-commit.pre-git-flow-coordination").exists());
 
     fs::write(directory.path().join("second.txt"), "again\n").expect("write second file");
     let added = git(directory.path(), &["add", "second.txt"]);
     assert!(added.status.success());
     let second = git(directory.path(), &["commit", "-m", "second commit"]);
-    assert!(!text(&second).contains("unresolved message for test@example.com"));
+    assert!(
+        second.status.success() && text(&second).contains("1 unresolved message for test@example.com"),
+        "default commit-msg hook should still deliver pending mail: {}",
+        text(&second)
+    );
 }
 
 // The continuation path completes through the same finish completion path as a

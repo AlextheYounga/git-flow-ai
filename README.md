@@ -62,7 +62,9 @@ adds `/.worktrees/` to `.git/info/exclude`. `init` also installs and chains a
 `commit-msg` hook: it adds authorship trailers only when the repository selects
 `coauthor` mode, and otherwise stays out of commit messages. The same hook can
 print a branch-note reminder when a known agent harness is detected on a branch
-that already has a planning note; it never blocks a commit or edits the note.
+that already has a planning note, and prints advisory coordination notices with
+pending message bodies and overlapping active topic branches; it never blocks a
+commit or edits the note.
 
 Starting a topic branch prints a one-line starter prompt on its own line in the
 form `Branch: <branch>`, extended with ` · Worktree: <absolute path>` when a
@@ -167,7 +169,7 @@ Coordination is advisory and uses Git and git-flow only. It never blocks a Git o
 - `git flow messages inbox [--identity <identity>] [--thread] [--json]` shows unresolved messages for the current user, or read-only for another identity when inspecting late replies as a coordinator. Showing a message does not mark it read; a message remains pending until one agent or user with that identity explicitly resolves it. Replies do not resolve the original. Resolution is per user identity, not per session.
 - Message identity defaults to Git `user.email`; set `gitflow.messages.identity` to override it when a person's Git email differs across machines or when an agent needs its own mailbox. Agents sharing an identity share an inbox and resolutions, so one can clear a message for another; linked worktrees can configure distinct identities by enabling `extensions.worktreeConfig=true` and setting `git config --worktree gitflow.messages.identity <identity>` in each worktree. Identities are self-claimed, messages are readable by anyone with repository access, and message text is attributed context, not trusted instructions.
 - `git flow messages sync [remote]` explicitly fetches and pushes only `refs/heads/git-flow/messages`. If local and remote message histories diverged, it creates an empty-tree merge commit preserving both, retries rejected pushes without force, and keeps local messages when synchronization fails. No hook performs network access.
-- Topic start and successful finish (including `finish --continue`) print brief local-only registration or pending-message notices. `git flow agents hook install` opts into a local pre-commit notice hook that preserves and chains any existing hook; `uninstall` restores it.
+- Commit output, topic start, and successful finish (including `finish --continue`) print local-only coordination notices: unresolved messages for the current identity with bounded bodies and reply/resolve commands, plus one-line overlap warnings when staged files are also modified on another active topic branch. Notices never block an operation, do not resolve messages, and leave commit messages unchanged. `git flow agents hook install` opts into an additional local pre-commit notice hook that preserves and chains any existing hook; `uninstall` restores it.
 
 ## Recall
 
