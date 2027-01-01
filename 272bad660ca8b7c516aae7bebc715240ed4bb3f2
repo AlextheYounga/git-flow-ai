@@ -40,3 +40,13 @@ rejected: Publishing internal messages or exposing them externally automatically
 - The representation for acknowledgements, replies, and deletions across clones must safely merge concurrent note updates without losing messages or resurrecting handled ones.
 - The mechanics for preserving branch-targeted notes through Git Flow rebases, renames, squash, and finish operations need detailed design.
 - Whether replies and acknowledgements to external messages share the explicit publication step or are published separately is not yet settled.
+
+## Implementation decisions
+
+decision: Commands are `git flow messages send --branch <branch> [--external] <text|->`, `reply <id> [--branch]`, `delete <id>`, `list [--branch] [--all] [--json]`, and `push`/`pull`/`sync [remote]` for the external notes ref only. Messages are branch-addressed; sender identity records `from` and sender branch for reply routing.
+
+decision: Each note is JSONL of immutable message records and handled records (action replied/deleted, actor, time, optional reply id), merged line-wise with `git notes merge -s cat_sort_uniq`; local updates are serialized with a lock file. Deletion and replies add handling records rather than editing message bodies, so handled messages stay handled across concurrent merges.
+
+decision: Pending messages surface in status, recall, and start/commit/finish notices from both notes refs for the current branch's history. Git Flow preserves records across its rebases and squash by mapping or consolidating notes, retargets them on rename, and finish retargets pending messages to the parent branch. External replies and handling records stay in the external ref and publish only with an explicit push; pull/sync merge external records without force.
+
+constraint: Init installs a chained pre-push guard that rejects pushes or mirror pushes containing refs/notes/messages/local. It is local and bypassable with --no-verify; no hook accesses the network.
