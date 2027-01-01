@@ -1,0 +1,17 @@
+# Worktree activity detection
+
+intent: Let parallel agents see, from git flow status and git flow agents list, whether another agent appears to be working in a repository worktree right now, without depending on agents registering or unregistering.
+
+decision: Use one shared detector for both commands. It combines staged worktree activity evidence (recent worktree changes, reflogs, top-level timestamps, then a recursive scan only when needed) with process and local harness-store evidence associated with the worktree. Recent means an observation within 15 seconds; the shared cache TTL is 5 seconds.
+
+decision: Store the detector cache and lock in the clone's common gitflow directory so linked worktrees share them. Refresh under an OS file lock, recheck after acquiring it, store raw observation timestamps, and write atomically.
+
+decision: Preserve registration records only for commit authorship fallback. The bundled skill and workflow guidance should stop asking agents to register for status; git hooks will point unregistered identified agent sessions to registration where that remains useful for authorship.
+
+rejected: Deriving participant activity from reported branches, branch reflogs, shared message identities, registration timestamps, or reported models, because those signals do not establish that the registered agent did the observed work.
+
+rejected: Harness plugins or hooks for live session reporting, because ordinary local-store and process evidence is sufficient for a coordination clue without invasive integrations.
+
+constraint: The detector is a practical clue for parallel agents, not proof that a particular agent authored a particular change. It may miss a quiet agent or see concurrent human and agent activity; callers can inspect further.
+
+constraint: Status JSON moves to schema version 2 because participant entries no longer represent registration reports nested under worktrees. Detected activity and agent evidence replace that legacy contract rather than being preserved alongside it.
