@@ -141,6 +141,8 @@ mod start_worktree_options;
 mod start_worktree_paths;
 #[path = "cmd/status.rs"]
 mod status;
+#[path = "cmd/status_worktrees.rs"]
+mod status_worktrees;
 #[path = "cmd/support.rs"]
 mod support;
 #[path = "cmd/track.rs"]

@@ -1,6 +1,8 @@
-use std::fmt::Write as _;
+use std::{fmt::Write as _, path::Path};
 
-use crate::chronology::format_timestamp;
+use unicode_width::UnicodeWidthStr;
+
+use crate::{chronology::format_timestamp, git::same_path};
 
 use super::{
     model::{MessagesSection, ParticipantEntry, SkillScopeSection, SkillsSection, StatusOutput, WorktreeEntry},
@@ -39,14 +41,9 @@ fn short_message_id(id: &str) -> &str {
     &id[..id.len().min(16)]
 }
 
-/// One repo-wide view of parallel work: every observed worktree with its
-/// diff summary versus HEAD (`⇣files +adds -dels`, `?` when untracked files
-/// exist, nothing but `clean` when untouched), its latest commit, and the
-/// participants reported there nested underneath. Participants with no
-/// matching worktree follow as single lines. The inspected branch's own
-/// worktree omits its last-commit facts, which its branch context already
-/// conveys through other commands.
-pub(super) fn render_worktrees(text: &mut String, output: &StatusOutput) {
+/// Show observed worktrees with participant reports, keeping Git observations
+/// separate from registrations that may describe an earlier checkout.
+pub(super) fn render_worktrees(text: &mut String, output: &StatusOutput, width: Option<usize>) {
     let worktrees = &output.worktrees;
     if worktrees.state != "available" {
         let _ = writeln!(text, "\nWorktrees unavailable: {}", worktrees.detail.as_deref().unwrap_or("unknown error"));
@@ -57,12 +54,9 @@ pub(super) fn render_worktrees(text: &mut String, output: &StatusOutput) {
     let entries = ordered_worktrees(worktrees, own_path);
     let orphans =
         output.participants.entries.iter().filter(|participant| !is_nested(participant, &entries)).collect::<Vec<_>>();
-    if !worth_showing(&entries, own_path, &orphans) {
-        return;
-    }
-    let _ = writeln!(text, "\nWorktrees:");
+    let _ = writeln!(text, "\nWorktrees (observed now):");
     for entry in &entries {
-        render_worktree(text, entry, output);
+        render_worktree(text, entry, output, width);
     }
     for participant in &orphans {
         render_orphan_participant(text, participant);
@@ -77,6 +71,10 @@ pub(super) fn render_worktrees(text: &mut String, output: &StatusOutput) {
     if worktrees.truncated {
         let omitted = worktrees.total.saturating_sub(worktrees.returned);
         let _ = writeln!(text, "  … {omitted} more worktrees");
+    }
+    if output.participants.truncated {
+        let omitted = output.participants.total.saturating_sub(output.participants.returned);
+        let _ = writeln!(text, "  … {omitted} more participant reports");
     }
 }
 
@@ -93,22 +91,11 @@ fn ordered_worktrees<'a>(
     entries
 }
 
-fn worth_showing(entries: &[&WorktreeEntry], own_path: Option<&str>, orphans: &[&ParticipantEntry]) -> bool {
-    if !orphans.is_empty() || entries.len() != 1 {
-        return true;
-    }
-    let only = entries[0];
-    let is_own = own_path == Some(only.path.as_str());
-    let dirty = only.diff_stat.as_ref().is_some_and(|stat| stat.files > 0)
-        || only.untracked_files.is_some_and(|count| count > 0);
-    !is_own || dirty || !only.reported_participant_ids.is_empty() || only.detail.is_some()
-}
-
-fn render_worktree(text: &mut String, entry: &WorktreeEntry, output: &StatusOutput) {
+fn render_worktree(text: &mut String, entry: &WorktreeEntry, output: &StatusOutput, width: Option<usize>) {
     let branch = &output.branch;
     let is_own = branch.checkout.path.as_deref() == Some(entry.path.as_str());
     let is_current = is_own && branch.checkout.state == "current";
-    let marker = if is_current { "*" } else { " " };
+    let marker = if is_own { "●" } else { "○" };
     let label = entry.branch.as_deref().unwrap_or(entry.path.as_str());
     let suffix = if is_current {
         " (this checkout)"
@@ -120,20 +107,21 @@ fn render_worktree(text: &mut String, entry: &WorktreeEntry, output: &StatusOutp
         ""
     };
     let changes = changes_segment(entry);
-    let commit = if is_own {
-        String::new()
+    let heading = format!("  {marker} {label}{suffix}");
+    let summary = format!("{heading} · {changes}");
+    if width.is_some_and(|width| UnicodeWidthStr::width(summary.as_str()) > width) {
+        let _ = writeln!(text, "{heading}\n    {changes}");
     } else {
-        match (entry.last_commit_at, entry.last_commit_subject.as_deref()) {
-            (Some(at), Some(subject)) => format!(" · {} · {}", format_timestamp(at), truncate(subject, 60)),
-            _ => String::new(),
-        }
-    };
-    let _ = writeln!(text, "{marker} {label}{suffix} · {changes}{commit}");
+        let _ = writeln!(text, "{summary}");
+    }
+    if !is_own && let (Some(at), Some(subject)) = (entry.last_commit_at, entry.last_commit_subject.as_deref()) {
+        let _ = writeln!(text, "    {} · {}", format_timestamp(at), truncate(subject, 60));
+    }
     for participant_id in &entry.reported_participant_ids {
         if let Some(participant) =
             output.participants.entries.iter().find(|participant| &participant.id == participant_id)
         {
-            render_participant(text, participant);
+            render_participant(text, participant, Some(entry));
         }
     }
     let own_identity = output.messages.identity.as_deref();
@@ -159,79 +147,73 @@ fn changes_segment(entry: &WorktreeEntry) -> String {
     "clean".to_owned()
 }
 
-fn render_participant(text: &mut String, participant: &ParticipantEntry) {
+fn render_participant(text: &mut String, participant: &ParticipantEntry, worktree: Option<&WorktreeEntry>) {
     let label = participant_label(participant);
-    let contact = participant
-        .identity
-        .as_deref()
-        .filter(|identity| !label.eq_ignore_ascii_case(identity))
-        .map_or_default(|identity| format!(" · contact: {identity}"));
     let task = if participant.task.is_empty() { String::new() } else { format!(" — {}", participant.task) };
-    let model = participant
-        .model
-        .as_deref()
-        .map_or_else(|| " · model: not reported".to_owned(), |model| format!(" · model: {model}"));
-    let _ = writeln!(text, "      {label}{task}{model}{contact}");
+    let _ = writeln!(text, "    reported: {label}{task}");
+    let location = match worktree {
+        Some(entry) => participant
+            .locations
+            .iter()
+            .find(|location| same_path(Path::new(&location.path), Path::new(&entry.path)))
+            .filter(|location| location.branch != entry.branch),
+        None => participant.locations.first(),
+    };
+    if let Some(location) = location {
+        let reported = location.branch.as_deref().unwrap_or(&location.path);
+        let _ = writeln!(text, "      reported on {reported}");
+    }
+    let _ = writeln!(text, "      model: {}", participant.model.as_deref().unwrap_or("not reported"));
+    if let Some(contact) = participant.identity.as_deref().filter(|identity| !label.eq_ignore_ascii_case(identity)) {
+        let _ = writeln!(text, "      contact: {contact}");
+    }
     if let Some(activity) = participant.last_observed_activity.as_ref() {
-        let _ = writeln!(text, "        last observed activity: {}", truncate(&activity.describe(), 120));
+        let _ = writeln!(text, "      last observed activity:");
+        let _ = writeln!(text, "        {}", truncate(&activity.describe(), 120));
     }
 }
 
 fn render_orphan_participant(text: &mut String, participant: &ParticipantEntry) {
-    let label = participant_label(participant);
-    let reported = participant.locations.first().map_or_default(|location| {
-        let whereabouts = location.branch.as_deref().unwrap_or(&location.path);
-        format!(" · reported on {whereabouts}")
-    });
-    let task = if participant.task.is_empty() { String::new() } else { format!(" — {}", participant.task) };
-    let model = participant
-        .model
-        .as_deref()
-        .map_or_else(|| " · model: not reported".to_owned(), |model| format!(" · model: {model}"));
-    let _ = writeln!(text, "  participant: {label}{task}{model}{reported}");
+    let _ = writeln!(text, "  Participant without a matching worktree:");
+    render_participant(text, participant, None);
 }
 
 fn participant_label(participant: &ParticipantEntry) -> String {
     participant.name.clone().or_else(|| participant.identity.clone()).unwrap_or_else(|| participant.id.clone())
 }
 
-/// Skill state is ambient setup, not branch information: it prints only when
-/// something is actually wrong (unavailable inspection, differing content, or
-/// a partially installed scope), never for the normal current/missing mix.
+/// Skill state is ambient setup, not branch information: report only scopes
+/// and skills that need attention. Healthy scopes and current skills are
+/// omitted so drift is not buried in normal installation state.
 pub(super) fn render_skills(text: &mut String, skills: &SkillsSection) {
-    let notable =
-        [&skills.global, &skills.local].into_iter().any(|scope| scope.state != "available" || scope_notable(scope));
-    if !notable {
+    let problems = [("global", &skills.global), ("local", &skills.local)]
+        .into_iter()
+        .filter_map(|(name, scope)| scope_problem(name, scope))
+        .collect::<Vec<_>>();
+    if problems.is_empty() {
         return;
     }
-    let global = skill_scope_summary(&skills.global);
-    let local = skill_scope_summary(&skills.local);
-    let _ = writeln!(text, "\nSkills: global {global} · local {local}");
+    let _ = writeln!(text, "\nSkills: {}", problems.join(" · "));
 }
 
-fn scope_notable(scope: &SkillScopeSection) -> bool {
-    let mixed = scope.skills.first().is_some_and(|first| scope.skills.iter().any(|skill| skill.status != first.status));
-    mixed || scope.skills.iter().any(|skill| skill.status == "differs")
-}
-
-fn skill_scope_summary(scope: &SkillScopeSection) -> String {
+fn scope_problem(name: &str, scope: &SkillScopeSection) -> Option<String> {
     if scope.state != "available" {
-        return format!("unavailable ({})", scope.detail.as_deref().unwrap_or("unknown error"));
+        return Some(format!("{name} unavailable ({})", scope.detail.as_deref().unwrap_or("unknown error")));
     }
-    if scope.skills.iter().all(|skill| skill.status == "up_to_date") {
-        return "current".to_owned();
+    if !scope.skills.is_empty() && scope.skills.iter().all(|skill| skill.status == "missing") {
+        return None;
     }
-    if scope.skills.iter().all(|skill| skill.status == "missing") {
-        return "none installed".to_owned();
-    }
-    scope
+    let problems = scope
         .skills
         .iter()
+        .filter(|skill| skill.status != "up_to_date")
         .map(|skill| match skill.status.as_str() {
-            "up_to_date" => format!("{} current", skill.name),
             "differs" => format!("{} differs", skill.name),
             _ => format!("{} missing", skill.name),
         })
-        .collect::<Vec<_>>()
-        .join(", ")
+        .collect::<Vec<_>>();
+    if problems.is_empty() {
+        return None;
+    }
+    Some(format!("{name}: {}", problems.join(", ")))
 }

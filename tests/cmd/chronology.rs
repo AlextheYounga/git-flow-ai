@@ -247,7 +247,10 @@ fn status_orders_context_and_preserves_late_note_updates() {
     assert!(content.contains("LATE-UPDATE-MARKER"), "{content}");
     let human = ok(&git_flow(directory.path(), &["status"]));
     assert!(human.contains("Planning note: "), "human output references the note by hash: {human}");
-    assert!(human.contains("truncated"), "human output flags truncation without restating the note: {human}");
+    assert!(
+        !human.contains("truncated"),
+        "a note reference should not imply that its text was displayed incompletely: {human}"
+    );
     assert!(human.contains("updated "), "{human}");
     assert!(!human.contains("EARLY-MARKER"), "note body belongs to JSON/recall: {human}");
     assert!(!human.contains("LATE-UPDATE-MARKER"), "note body belongs to JSON/recall: {human}");

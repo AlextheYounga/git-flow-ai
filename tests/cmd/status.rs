@@ -163,7 +163,7 @@ fn status_reports_named_participants_and_pending_messages_without_mutation() {
     assert!(human.contains("Please check the branch relationship."), "message body should be readable: {human}");
     assert!(human.contains("(1 pending)"), "human status should report pending messages: {human}");
     assert!(human.contains("git flow messages reply"), "reply command hint should be shown: {human}");
-    let worktrees_at = human.find("\nWorktrees:").expect("merged worktrees view");
+    let worktrees_at = human.find("\nWorktrees").expect("merged worktrees view");
     let agent_at = human.find("Review agent").expect("nested participant");
     assert!(worktrees_at < agent_at, "participant must nest under its worktree: {human}");
 
@@ -304,7 +304,7 @@ fn status_surfaces_shared_config_drift_in_attention() {
 
 // Human output must stay readable in narrow terminal tabs: when a width is
 // known (here forced through COLUMNS, as a pager would), no line exceeds it,
-// wrapped continuations keep the line's indent, and no token is lost — the
+// wrapped continuations keep their participant context, and no token is lost — the
 // reply command and model string survive whitespace normalization intact,
 // and even an unbreakable 41-character task token is split rather than
 // overflowing. An invalid COLUMNS leaves output unwrapped, as captured
@@ -354,23 +354,15 @@ fn status_human_output_wraps_to_terminal_width_without_losing_tokens() {
     }
 
     let wrapped = ok(&git_flow_with_env(directory.path(), &["status"], &[("COLUMNS", "48")]));
-    let participant_continuations = wrapped
-        .lines()
-        .filter(|line| {
-            line.starts_with("      ") && !line.starts_with("        ") && !line.starts_with("      Wrap agent")
-        })
-        .count();
-    assert!(participant_continuations >= 2, "participant line must wrap with hanging indent: {wrapped}");
+    assert!(wrapped.contains("reported: Wrap agent"), "participant report stays identifiable: {wrapped}");
     assert!(
-        wrapped.lines().any(|line| line.starts_with("        ") && !line.contains("last observed activity:")),
-        "activity line must wrap with hanging indent: {wrapped}"
+        wrapped.lines().any(|line| line.starts_with("    ") && line.contains(&long_token[..20])),
+        "long task continuation must remain under its participant: {wrapped}"
     );
 
     let unwrapped = ok(&git_flow_with_env(directory.path(), &["status"], &[("COLUMNS", "")]));
     assert!(
-        unwrapped
-            .lines()
-            .any(|line| line.starts_with("      Wrap agent") && line.contains("model: openai/gpt-5.6-sol")),
-        "invalid COLUMNS must leave the participant line unwrapped: {unwrapped}"
+        unwrapped.lines().any(|line| line.contains("reported: Wrap agent") && line.contains(&long_token)),
+        "invalid COLUMNS must leave the participant task unwrapped: {unwrapped}"
     );
 }

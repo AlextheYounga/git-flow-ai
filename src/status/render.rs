@@ -25,9 +25,9 @@ pub(crate) fn render_human(output: &StatusOutput, width: Option<usize>) -> Strin
     let mut text = String::new();
     render_header(&mut text, &output.branch, &output.base);
     render_warnings(&mut text, output);
-    render_planning_note(&mut text, &output.context);
+    render_planning_note(&mut text, &output.context, width);
     human_coordination::render_messages(&mut text, &output.messages);
-    human_coordination::render_worktrees(&mut text, output);
+    human_coordination::render_worktrees(&mut text, output, width);
     human_coordination::render_skills(&mut text, &output.skills);
     render_quiet_line(&mut text, output);
     match width {
@@ -272,22 +272,23 @@ fn render_checkout_note(text: &mut String, branch: &BranchSection) {
     }
 }
 
-fn render_planning_note(text: &mut String, context: &ContextSection) {
+fn render_planning_note(text: &mut String, context: &ContextSection, width: Option<usize>) {
     if context.state != "available" || context.note.state != "present" {
         return;
     }
     let anchor = context.anchor.as_deref().map_or("none", short_id);
-    let mut suffix = String::new();
+    let heading = format!("Planning note: {anchor}");
     if let Some(updated) = context.note.updated_at {
-        suffix.push_str(&format!(" (updated {}", format_timestamp(updated)));
-        if context.note.truncated {
-            suffix.push_str(&format!("; truncated, {} chars total", context.note.total_chars));
+        let updated = format_timestamp(updated);
+        let line = format!("{heading} (updated {updated})");
+        if width.is_some_and(|width| display_width(&line) > width) {
+            let _ = writeln!(text, "\n{heading}\n  updated: {updated}");
+        } else {
+            let _ = writeln!(text, "\n{line}");
         }
-        suffix.push(')');
-    } else if context.note.truncated {
-        suffix.push_str(&format!(" (truncated; {} chars total)", context.note.total_chars));
+    } else {
+        let _ = writeln!(text, "\n{heading}");
     }
-    let _ = writeln!(text, "\nPlanning note: {anchor}{suffix}");
 }
 
 /// Facts that are merely empty, rather than unavailable, collapse into one
