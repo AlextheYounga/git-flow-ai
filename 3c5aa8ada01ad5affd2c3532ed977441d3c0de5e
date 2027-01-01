@@ -1,0 +1,23 @@
+# Skill authorization model for lifecycle operations
+
+intent: Session ses_d2d1b1717 showed an agent neutering `git flow finish` with
+`--keep --no-push --no-fetch` because the skill read as requiring approval
+before finishing and forbade branch deletion, leaving merged work unpublished
+and branches unretired; the user had to demand the standard lifecycle three
+times.
+
+decision: Separate when-to-run from what-it-does in SKILL.md. A request to
+finish, publish, delete, or push authorizes that operation with its configured
+defaults; opt-out and force flags wait for an explicit user request or a
+documented recovery path. An ask-first list covers unrequested finishes,
+force-deleting unmerged work, rewriting published history, overriding conflict
+safety, and configuration changes.
+
+rejected: Changing only the CLI defaults. The agent followed the skill text,
+not `--help`, so the skill must state that routine cleanup is the expected
+outcome of finish; CLI coherence is tracked separately.
+
+constraint: Do not restate generic "never delete or push" rules in lifecycle
+skills. Scope restrictions to starting the operation, and describe each
+operation's effects separately so approval does not turn into a per-effect
+gate.
