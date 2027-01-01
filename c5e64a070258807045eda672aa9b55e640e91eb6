@@ -1,0 +1,9 @@
+# Chronological inspection order
+
+intent: Fix the chronological-ordering bugs across git-flow inspection commands. Chronology is relevance: the most recent changes must always take precedence over earlier historical changes, because agents rely on inspection output to understand what is current.
+
+decision: Time-bearing inspection output is ordered newest-first by the time of its latest meaningful change. Note entries are ordered by when the note was last updated, messages by when they were sent, commits by their latest evidence change, and branches and worktrees by their last commit activity, with explicit timestamps and deterministic tie-breaking. Bounded output retains the newest entries and reports omitted older entries. Text and JSON surfaces follow the same contract.
+
+rejected: Preserving native hash or path iteration order, sorting messages oldest-first, ranking older direct matches ahead of newer related changes in recall, and truncating collections by dropping the newest entries. Those behaviors misled agents about time even when individual records were accurate.
+
+constraint: Inspection remains read-only. Missing or unavailable timestamps are labeled rather than inferred, raw note content and existing read-only guarantees are preserved, and the ordering contract is covered by functional CLI tests with controlled timestamps.
