@@ -325,6 +325,13 @@ fn recall_prompts_respects_the_output_budget() {
     assert_eq!(limited_json["coverage"]["truncated"], true);
     assert_eq!(limited_json["coverage"]["omitted_prompts"], 1);
     assert_eq!(limited_json["commits"][0]["prompts"], json!([second]));
+    let explicit_limited =
+        flow_ok(repo, home.path(), &["recall", "--prompts", "--format", "json", "--max-bytes", &budget_arg]);
+    assert!(explicit_limited.stdout.len() <= budget);
+    let explicit_json = json_output(&explicit_limited);
+    assert_eq!(explicit_json["coverage"]["truncated"], true);
+    assert_eq!(explicit_json["coverage"]["omitted_prompts"], 1);
+    assert_eq!(explicit_json["commits"][0]["prompts"], json!([second]));
 }
 
 // A prompt session whose working directory is a linked worktree is found when

@@ -3,9 +3,11 @@ use crate::support;
 
 // Prompt recording is enabled by default, so plain recall must derive and show
 // prompts, storing them in the local-only refs/notes/prompts ref without
-// pushing them anywhere. Explicitly disabling recording must hide prompts from
-// plain recall and prevent derivation, while explicit --prompts still reads
-// already-stored notes without capturing new ones. Status stays read-only.
+// pushing them anywhere. Default notes-mode authorship must likewise lazily
+// store the assistant model in local-only refs/notes/authorship. Explicitly
+// disabling prompt recording must hide prompts from plain recall and prevent
+// derivation, while explicit --prompts still reads already-stored notes without
+// capturing new ones. Status stays read-only before any recall.
 #[test]
 fn plain_recall_includes_prompts_by_default_and_honors_disable_setting() {
     let (directory, remote) = support::repository_with_remote("origin");
@@ -18,6 +20,7 @@ fn plain_recall_includes_prompts_by_default_and_honors_disable_setting() {
     let db = PromptDb::new(repo);
     db.session("ses_root", None);
     db.prompt("ses_root", "msg_p0", 1, BASE_TIME * 1000 - 5_000, "first prompt text");
+    db.assistant("ses_root", "msg_call1", "openai", "gpt-5.6-sol", "medium", "build");
     db.shell(
         "ses_root",
         "msg_call1",
@@ -28,6 +31,7 @@ fn plain_recall_includes_prompts_by_default_and_honors_disable_setting() {
         &format!("[main {first_short}] first prompt"),
     );
     db.prompt("ses_root", "msg_p1", 2, (BASE_TIME + 5) * 1000, "second prompt text");
+    db.assistant("ses_root", "msg_call2", "anthropic", "claude-4", "medium", "build");
     db.shell(
         "ses_root",
         "msg_call2",
@@ -55,8 +59,18 @@ fn plain_recall_includes_prompts_by_default_and_honors_disable_setting() {
         &["recall", "--commit", &first, "--format", "json", "--max-bytes", "0"],
     ));
     assert_eq!(record(&first_default, &first)["prompts"], json!(["first prompt text"]));
+    assert_eq!(record(&first_default, &first)["models"], json!(["openai/gpt-5.6-sol"]));
     assert!(prompt_note(repo, &first).is_some());
     assert!(prompt_note(repo, &second).is_none());
+    assert!(notes_ref_exists(repo, "refs/notes/authorship"), "plain recall must create the local authorship note");
+    let stored_authorship = git_ok(repo, &["notes", "--ref=refs/notes/authorship", "show", &first]);
+    let stored_authorship = String::from_utf8_lossy(&stored_authorship.stdout);
+    assert!(stored_authorship.contains("\"provider\":\"openai\""), "stored authorship: {stored_authorship}");
+    assert!(stored_authorship.contains("\"model\":\"gpt-5.6-sol\""), "stored authorship: {stored_authorship}");
+    assert!(
+        !git_at(repo, &["notes", "--ref=refs/notes/authorship", "show", &second], &[]).status.success(),
+        "only the selected commit should be captured"
+    );
 
     let remote_prompts = git_ok(remote.path(), &["for-each-ref", "refs/notes/prompts"]).stdout;
     assert_eq!(String::from_utf8_lossy(&remote_prompts).trim(), "", "recall must never push prompt notes");

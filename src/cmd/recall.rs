@@ -15,10 +15,11 @@ const LONG_ABOUT: &str = "Find relevant project reasoning in Git commit messages
     branch-note anchor, or up to its latest 20 first-parent commits when no anchor exists. \
     Plain recall includes user prompts when gitflow.prompts.enabled is true (the default) and \
     model authorship when gitflow.authorship.mode is notes or coauthor (notes is the default). \
-    When those settings enable it, recall may lazily record missing prompt provenance in the \
-    local-only refs/notes/prompts ref and missing model authorship in the local-only \
-    refs/notes/authorship ref; neither ref is pushed or fetched automatically. With \
-    gitflow.prompts.enabled=false plain recall omits prompts, and with \
+    When enabled, recall may lazily record missing prompt provenance in the local-only \
+    refs/notes/prompts ref. In notes mode it may also lazily record missing model authorship in \
+    the local-only refs/notes/authorship ref; coauthor mode reports public Co-authored-by \
+    trailers without creating refs/notes/authorship. Neither ref is pushed or fetched \
+    automatically. With gitflow.prompts.enabled=false plain recall omits prompts, and with \
     gitflow.authorship.mode=none plain recall omits model authorship; explicit --prompts or \
     --authorship still reads already-stored notes or trailers without deriving new records when \
     its setting is disabled. Recall never changes refs/notes/commits, the index, or the working \
