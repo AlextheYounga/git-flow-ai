@@ -1,1 +1,3 @@
 constraint: Coordination stays advisory and local-only: identities remain shared mailboxes, resolution remains per identity, inspection changes no state, and the git-flow skill now describes registration, discovery, late-reply review, shared-identity behavior, and the working top-level help form (git flow -h).
+
+decision: Observed worktrees expose each worktree's effective message identity in agents list and status, and messages inbox accepts --identity for read-only inspection of another mailbox. This lets parallel agents and coordinators discover mailboxes and catch late replies without reading Git config files or resolving on someone else's behalf.
