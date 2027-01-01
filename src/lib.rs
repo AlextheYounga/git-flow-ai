@@ -1,6 +1,7 @@
 mod authorship;
 mod chronology;
 pub mod cmd;
+mod commit_capture;
 pub(crate) mod config;
 pub(crate) mod coordination;
 pub(crate) mod errors;

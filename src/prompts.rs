@@ -11,7 +11,7 @@ use crate::{
     provenance::{self, CommitInfo, ProvenanceRecord},
 };
 
-const PROMPT_NOTES_REF: &str = "refs/notes/prompts";
+pub(crate) const PROMPT_NOTES_REF: &str = "refs/notes/prompts";
 const DISPLAY_LIMIT_BYTES: usize = 4 * 1024;
 const DISPLAY_TRUNCATION_SUFFIX: &str = "… [truncated]";
 const CONFIG_KEY: &str = "gitflow.prompts.enabled";

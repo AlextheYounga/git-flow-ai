@@ -9,6 +9,7 @@ mod integrate;
 mod messages;
 mod notes;
 mod overview;
+mod provenance;
 mod publish;
 mod recall;
 mod rename;
@@ -41,6 +42,7 @@ pub fn execute() -> ExitCode {
         Some(("delete", arguments)) => delete::run_shorthand(arguments),
         Some(("integrate", arguments)) => integrate::run(arguments),
         Some(("notes", arguments)) => notes::run(arguments),
+        Some(("provenance", arguments)) => provenance::run(arguments),
         Some(("overview", _)) => overview::run(),
         Some(("publish", arguments)) => publish::run_shorthand(arguments),
         Some(("recall", arguments)) => recall::run(arguments),
@@ -88,6 +90,7 @@ fn root_command() -> Command {
         .subcommand(delete::shorthand_command())
         .subcommand(integrate::command())
         .subcommand(notes::command())
+        .subcommand(provenance::command())
         .subcommand(finish::shorthand_command())
         .subcommand(overview::command())
         .subcommand(publish::shorthand_command())

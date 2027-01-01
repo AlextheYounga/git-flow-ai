@@ -1,4 +1,7 @@
-use std::collections::{BTreeMap, BTreeSet};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    fs::{self, File, OpenOptions},
+};
 
 use serde::{Serialize, de::DeserializeOwned};
 
@@ -64,6 +67,21 @@ pub(crate) fn read_records<T: ProvenanceRecord>(repo: &Repo, notes_ref: &str, co
     Ok(text.as_deref().map_or_default(parse_records))
 }
 
+fn provenance_lock(repo: &Repo) -> Result<File, String> {
+    let directory = repo.common_git_dir()?.join("gitflow");
+    fs::create_dir_all(&directory).map_err(|error| format!("create provenance lock directory: {error}"))?;
+    let path = directory.join("provenance.lock");
+    let file = OpenOptions::new()
+        .read(true)
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .open(&path)
+        .map_err(|error| format!("open provenance lock {}: {error}", path.display()))?;
+    File::lock(&file).map_err(|error| format!("lock provenance notes: {error}"))?;
+    Ok(file)
+}
+
 pub(crate) fn persist_records<T: ProvenanceRecord>(
     repo: &Repo,
     notes_ref: &str,
@@ -73,6 +91,21 @@ pub(crate) fn persist_records<T: ProvenanceRecord>(
     if incoming.is_empty() {
         return Ok(false);
     }
+    // Concurrent worktrees share the same notes ref, so serialize the
+    // read-merge-write of the note tree. This lock is independent from the
+    // coordination messages lock to avoid lock-order cycles.
+    let lock = provenance_lock(repo)?;
+    let result = persist_records_locked(repo, notes_ref, commit, incoming);
+    let _ = File::unlock(&lock);
+    result
+}
+
+fn persist_records_locked<T: ProvenanceRecord>(
+    repo: &Repo,
+    notes_ref: &str,
+    commit: &str,
+    incoming: &[T],
+) -> Result<bool, String> {
     let existing_text = repo.read_note(notes_ref, commit)?;
     let existing = existing_text.as_deref().map_or_default(parse_records);
     let merged = merge_records(&existing, incoming);

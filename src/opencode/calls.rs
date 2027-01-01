@@ -5,8 +5,9 @@ use std::{
 
 use rusqlite::{Connection, params_from_iter, types::Value};
 
-use super::sessions::{SESSION_BATCH, SessionRow, path_in_roots};
+use super::sessions::{SESSION_BATCH, SessionRow};
 use crate::authorship::AuthorRecord;
+use crate::harness::{command_may_create_commit, path_in_roots};
 
 const SHELL_TOOLS: &str = "('shell', 'bash')";
 
@@ -243,37 +244,4 @@ pub(super) fn part_output_contains(connection: &Connection, call: &ShellCall, ne
         )
         .map_err(|error| format!("read OpenCode tool output: {error}"))?;
     Ok(output.contains(needle))
-}
-
-/// Whether a shell command may create a commit. Time-window matching against
-/// the commit timestamp narrows candidates further.
-pub(super) fn command_may_create_commit(command: &str) -> bool {
-    for segment in command.split([';', '&', '|', '\n']) {
-        let tokens: Vec<&str> = segment.split_whitespace().collect();
-        let Some(mut index) = tokens.iter().position(|token| *token == "git" || token.ends_with("/git")) else {
-            continue;
-        };
-        index += 1;
-        while index < tokens.len() {
-            let token = tokens[index];
-            if token.starts_with('-') {
-                if matches!(token, "-C" | "-c" | "--git-dir" | "--work-tree" | "--namespace") {
-                    index += 2;
-                } else {
-                    index += 1;
-                }
-                continue;
-            }
-            match token {
-                "commit" | "merge" | "cherry-pick" | "rebase" | "revert" => return true,
-                "flow" => {
-                    return tokens[index + 1..].iter().any(|token| {
-                        matches!(*token, "start" | "finish" | "integrate" | "update" | "rebase" | "ship")
-                    });
-                }
-                _ => break,
-            }
-        }
-    }
-    false
 }

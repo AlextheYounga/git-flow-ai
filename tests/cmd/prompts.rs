@@ -10,6 +10,8 @@ use tempfile::TempDir;
 
 #[path = "prompts/authorship.rs"]
 mod authorship;
+#[path = "prompts/commit_capture.rs"]
+mod commit_capture;
 #[path = "prompts/defaults.rs"]
 mod defaults;
 #[path = "prompts/recall.rs"]
@@ -27,8 +29,28 @@ fn command_with_env(program: &str, directory: &Path, args: &[&str], envs: &[(&st
     let mut command = Command::new(program);
     command.args(args).current_dir(directory);
     for (key, _) in env::vars_os() {
-        if key.to_string_lossy().starts_with("GIT_CONFIG") {
-            command.env_remove(key);
+        let key = key.to_string_lossy();
+        if key.starts_with("GIT_CONFIG")
+            || matches!(
+                key.as_ref(),
+                "OPENCODE"
+                    | "OPENCODE_SESSION_ID"
+                    | "CLAUDE_CODE_SESSION_ID"
+                    | "CLAUDECODE"
+                    | "PI_SESSION_ID"
+                    | "PI_SESSION_FILE"
+                    | "PI_PROVIDER"
+                    | "PI_MODEL"
+                    | "PI_REASONING_LEVEL"
+                    | "PI_CODING_AGENT"
+                    | "AI_AGENT"
+                    | "CODEX_HOME"
+                    | "CODEX_THREAD_ID"
+                    | "GIT_FLOW_SESSION_ID"
+                    | "GITFLOW_AUTHORSHIP_SKIP"
+            )
+        {
+            command.env_remove(key.as_ref());
         }
     }
     command.env("GIT_CONFIG_GLOBAL", null_device()).env("GIT_CONFIG_SYSTEM", null_device());

@@ -23,7 +23,7 @@ fn coauthor_hook_attributes_ordinary_commit_without_notes() {
         "git",
         repo,
         &["commit", "-q", "-m", "coauthored change"],
-        &[("XDG_DATA_HOME", data_home.as_str())],
+        &[("XDG_DATA_HOME", data_home.as_str()), ("OPENCODE_SESSION_ID", "ses_root")],
     );
     assert!(committed.status.success(), "git commit failed: {}", output_text(&committed));
     let commit = head(repo);
@@ -98,7 +98,7 @@ fn coauthor_squash_finish_carries_union_of_topic_trailers() {
         "git",
         repo,
         &["commit", "-q", "-m", "first change"],
-        &[("XDG_DATA_HOME", data_home.as_str())],
+        &[("XDG_DATA_HOME", data_home.as_str()), ("OPENCODE_SESSION_ID", "ses_root")],
     );
     assert!(first_commit.status.success(), "{}", output_text(&first_commit));
 
@@ -110,7 +110,7 @@ fn coauthor_squash_finish_carries_union_of_topic_trailers() {
         "git",
         repo,
         &["commit", "-q", "-m", "second change"],
-        &[("XDG_DATA_HOME", data_home.as_str())],
+        &[("XDG_DATA_HOME", data_home.as_str()), ("OPENCODE_SESSION_ID", "ses_root")],
     );
     assert!(second_commit.status.success(), "{}", output_text(&second_commit));
 
@@ -149,7 +149,7 @@ fn coauthor_merge_finish_carries_union_of_topic_trailers() {
         "git",
         repo,
         &["commit", "-q", "-m", "first change"],
-        &[("XDG_DATA_HOME", data_home.as_str())],
+        &[("XDG_DATA_HOME", data_home.as_str()), ("OPENCODE_SESSION_ID", "ses_root")],
     );
     assert!(first_commit.status.success(), "{}", output_text(&first_commit));
     add_assistant_for_shell(&db, "ses_root", "msg_second", "anthropic", "claude-4");
@@ -160,7 +160,7 @@ fn coauthor_merge_finish_carries_union_of_topic_trailers() {
         "git",
         repo,
         &["commit", "-q", "-m", "second change"],
-        &[("XDG_DATA_HOME", data_home.as_str())],
+        &[("XDG_DATA_HOME", data_home.as_str()), ("OPENCODE_SESSION_ID", "ses_root")],
     );
     assert!(second_commit.status.success(), "{}", output_text(&second_commit));
 

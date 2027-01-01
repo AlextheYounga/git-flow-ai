@@ -317,6 +317,13 @@ fn anchor_commits_receive_prompt_and_authorship_provenance() {
     );
     flow_ok(repo, db.data_home(), &["feature", "start", "anchor", "--note", "--no-fetch"]);
     let anchor = head(repo);
+    let anchor_short = anchor.chars().take(7).collect::<String>();
+    db.connection
+        .execute(
+            "UPDATE session_part SET data = json_set(data, '$.state.output', ?1) WHERE message_id = 'msg_start'",
+            params![format!("[feature/anchor {anchor_short}] docs(git): note anchor for branch feature/anchor")],
+        )
+        .expect("record exact commit output for anchor");
     let home = db.close();
     let recalled = json_output(&flow_ok(
         repo,
