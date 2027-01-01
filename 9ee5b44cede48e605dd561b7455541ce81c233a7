@@ -7,3 +7,5 @@ decision: Follow the decisions recorded on `61e4d2f`: synchronous and fast intro
 constraint: Unknown or human callers must not be blocked merely because no agent is detected. Agent identity and commit-to-session relationships must not be guessed from a shared worktree or timestamps alone. Preserve existing hook chains, Git Flow configuration, private provenance ref policies, and disabled collection settings.
 
 constraint: Put hook behavior in Rust where practical; retain any required shell as readable native script files embedded in the binary, not scripts assembled as Rust strings. Verify behavior through functional CLI and Git-hook execution, not isolated unit tests.
+
+learned: On Git 2.56.1, git commit --no-verify, cherry-pick, and revert can run post-commit without a preceding pre-commit; an aborted capture must therefore be tied to the same actual Git invocation or discarded, never associated by tree or previous HEAD alone. Tests also showed GIT_INDEX_FILE can change between pre-commit and post-commit for -a and pathspec commits.
