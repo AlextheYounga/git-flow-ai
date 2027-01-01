@@ -190,12 +190,15 @@ fn run_with_branch_type(branch_type: Option<&str>, matches: &ArgMatches) -> Resu
             {
                 repo.delete_remote_branch(&config.remote, &full_branch)
                     .map_err(|error| FlowError::git(format!("delete remote branch '{full_branch}'"), error))?;
-                println!("Deleted branch {full_branch} and its remote tracking branch");
+                println!("Deleted local branch '{full_branch}' and remote branch '{}/{}'.", config.remote, full_branch);
             } else {
-                println!("Deleted branch {full_branch} (no remote tracking branch found)");
+                println!(
+                    "Deleted local branch '{full_branch}' (remote branch '{}/{}' not found).",
+                    config.remote, full_branch
+                );
             }
         } else {
-            println!("Deleted branch {full_branch}");
+            println!("Deleted local branch '{full_branch}'.");
         }
 
         let base_key = git::base_branch_key(&full_branch);

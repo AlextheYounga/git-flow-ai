@@ -285,14 +285,18 @@ impl Repo {
         Ok(blob.stdout)
     }
 
-    pub(crate) fn push_notes(&self, remote: &str) -> Result<(), String> {
+    pub(crate) fn push_notes(&self, remote: &str) -> Result<Vec<String>, String> {
         self.fetch_notes(remote)?;
 
+        let mut pushed = Vec::new();
         let mut refspecs = Vec::new();
         for notes_ref in [COMMIT_NOTES_REF, BRANCH_NOTES_REF] {
             let output = self.output(["show-ref", "--verify", "--quiet", notes_ref])?;
             match output.status.code() {
-                Some(0) => refspecs.push(format!("{notes_ref}:{notes_ref}")),
+                Some(0) => {
+                    refspecs.push(format!("{notes_ref}:{notes_ref}"));
+                    pushed.push(notes_ref.to_owned());
+                }
                 Some(1) => {}
                 _ => {
                     return Err(format!("inspect local notes: {}", output_detail(&output)));
@@ -300,13 +304,13 @@ impl Repo {
             }
         }
         if refspecs.is_empty() {
-            return Ok(());
+            return Ok(pushed);
         }
 
         let mut args = vec!["push".to_owned(), "--".to_owned(), remote.to_owned()];
         args.extend(refspecs);
         let output = self.output(args)?;
-        if output.status.success() { Ok(()) } else { Err(format!("push notes: {}", output_detail(&output))) }
+        if output.status.success() { Ok(pushed) } else { Err(format!("push notes: {}", output_detail(&output))) }
     }
 
     fn note_anchor_candidates(&self, branch: &str, parent: &str) -> Result<Vec<(String, String)>, String> {

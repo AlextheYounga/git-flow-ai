@@ -30,7 +30,10 @@ fn tracks_a_remote_feature_branch() {
 
     let track = git_flow(directory.path(), &["feature", "track", "remote-feature"]);
     assert!(track.status.success(), "feature track failed: {}", String::from_utf8_lossy(&track.stderr));
-    assert!(String::from_utf8_lossy(&track.stdout).contains("Successfully created tracking branch"));
+    assert!(
+        String::from_utf8_lossy(&track.stdout)
+            .contains("Created tracking branch 'feature/remote-feature' from 'origin/feature/remote-feature'.")
+    );
     assert!(branch_exists(directory.path(), "feature/remote-feature"));
     assert_eq!(
         String::from_utf8_lossy(&git(directory.path(), &["rev-parse", "--abbrev-ref", "HEAD"]).stdout).trim(),

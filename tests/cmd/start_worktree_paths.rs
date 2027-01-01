@@ -77,7 +77,7 @@ fn occupied_worktree_path_skips_fetch_and_preserves_existing_data() {
         ],
     );
     assert_eq!(started.status.code(), Some(6));
-    assert!(!String::from_utf8_lossy(&started.stdout).contains("Fetching from"));
+    assert!(!String::from_utf8_lossy(&started.stdout).contains("Fetching remote branches"));
     assert!(!branch_exists(directory.path(), "feature/example"));
     assert_eq!(fs::read_to_string(destination.join("keep.txt")).expect("read obstruction"), "preserve");
 }

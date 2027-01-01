@@ -242,6 +242,7 @@ fn complete_finish(repo: &Repo, config: &Config, state: &MergeState) -> Result<(
         repo.delete_remote_branch(&config.remote, &state.full_branch_name).map_err(|error| {
             FlowError::git(format!("delete remote branch '{}/{}'", config.remote, state.full_branch_name), error)
         })?;
+        println!("Deleted remote branch '{}/{}'.", config.remote, state.full_branch_name);
     }
 
     let landing_branch = state.child_branches.last().map_or(state.parent_branch.as_str(), String::as_str);
@@ -261,19 +262,22 @@ fn complete_finish(repo: &Repo, config: &Config, state: &MergeState) -> Result<(
         operation_repo
             .delete_branch(&state.full_branch_name, true)
             .map_err(|error| FlowError::git(format!("delete branch '{}'", state.full_branch_name), error))?;
+        println!("Deleted local branch '{}'.", state.full_branch_name);
         let key = git::base_branch_key(&state.full_branch_name);
         if let Err(error) = git::unset_config_if_present(operation_repo.work_tree(), &key) {
             eprintln!("Warning: Failed to clean up base config: {error}");
         }
+    } else {
+        println!("Kept local branch '{}'.", state.full_branch_name);
     }
 
     push::push_finished_refs(repo, config, state)?;
 
-    println!(
-        "Successfully finished branch '{}' and updated {} child base branches",
-        state.full_branch_name,
-        state.updated_branches.len()
-    );
+    println!("Finished '{}' into '{}'.", state.full_branch_name, state.parent_branch);
+    if !state.updated_branches.is_empty() {
+        let updated = state.updated_branches.iter().map(|branch| format!("'{branch}'")).collect::<Vec<_>>().join(", ");
+        println!("Updated child base branches: {updated}.");
+    }
     println!("You are now on branch '{landing_branch}'");
     hooks::run_post(repo, state, &config.remote);
     notice::after_finish(repo);

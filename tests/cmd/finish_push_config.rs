@@ -7,7 +7,7 @@ use super::{
     support::{git, git_flow},
 };
 
-const PUSH_HEADER: &str = "Pushing to remote 'origin'...";
+const PUSH_HEADER: &str = "Pushing branch";
 
 // Per-branch config controls branch pushes, `pushtag` overrides the derived
 // tag default, and an explicit CLI tag flag can re-enable a suppressed tag
@@ -106,7 +106,7 @@ fn push_without_remote_is_skipped_after_local_finish() {
     let output = output_text(&finished);
 
     assert!(finished.status.success(), "local finish should survive a missing remote: {output}");
-    assert!(output.contains("skipping push"));
+    assert!(output.contains("Skipping push: remote 'origin' is not configured."));
     assert!(git(directory.path(), &["show", "main:login.txt"]).status.success());
     assert!(!output.contains("Error:"));
 }

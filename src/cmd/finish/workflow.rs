@@ -159,6 +159,7 @@ pub(super) fn perform_finish(repo: &Repo, config: &Config, target: FinishTarget<
             .has_note_anchor_candidate(&full_name, &branch_config.parent)
             .map_err(|error| FlowError::git("find branch note anchor", error))?
     {
+        println!("Fetching notes from '{}'...", config.remote);
         repo.fetch_notes(&config.remote).map_err(|error| FlowError::git("synchronize branch notes", error))?;
     }
     let note_anchor = repo

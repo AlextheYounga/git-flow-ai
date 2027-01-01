@@ -63,7 +63,7 @@ fn no_fetch_still_checks_cached_parent_tracking_state() {
         "expected cached parent sync validation failure: {}",
         output_text(&finished)
     );
-    assert!(!output_text(&finished).contains("Fetching from remote"));
+    assert!(!output_text(&finished).contains("Fetching branches"));
     assert!(output_text(&finished).contains("base branch 'develop'"));
     assert_eq!(branch_tip(directory.path(), "develop"), parent_before);
     assert!(branch_exists(directory.path(), "feature/cached-parent"));
@@ -82,7 +82,10 @@ fn missing_remote_parent_ref_skips_sync_check() {
     let finished = git_flow(directory.path(), &["feature", "finish", "missing-parent"]);
 
     assert!(finished.status.success(), "missing parent ref should not block finish: {}", output_text(&finished));
-    assert!(output_text(&finished).contains("Remote branch for base 'develop' not found; skipping parent sync check"));
+    assert!(
+        output_text(&finished)
+            .contains("Remote branch 'develop' does not exist on 'origin'; skipping parent sync check.")
+    );
     assert!(!branch_exists(directory.path(), "feature/missing-parent"));
 }
 

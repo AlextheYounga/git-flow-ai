@@ -189,6 +189,11 @@ pub(in crate::cmd) fn run(
                 .map_err(|error| FlowError::git(format!("checkout branch '{}'", target.branch_name), error))?;
         }
 
+        match strategy {
+            "rebase" => println!("Rebasing '{}' onto '{}'...", state.full_branch_name, state.parent_branch),
+            "squash" => println!("Squashing '{}' into '{}'...", state.parent_branch, state.full_branch_name),
+            _ => println!("Merging '{}' into '{}'...", state.parent_branch, state.full_branch_name),
+        }
         let result = match strategy {
             "rebase" => repo.rebase_branch(&state.parent_branch),
             "squash" => repo.squash_merge_branch(&state.parent_branch),
@@ -218,7 +223,7 @@ pub(in crate::cmd) fn run(
             preserve_rebased_note(&repo, &mut state)?;
         }
 
-        println!("Successfully updated branch '{}' from '{}'", state.full_branch_name, state.parent_branch);
+        print_updated_branch(&state);
         Ok(())
     };
     if let Some(hook_context) = hook_context {
@@ -308,7 +313,7 @@ fn continue_update(repo: &Repo, state: MergeState) -> Result<(), FlowError> {
         repo.copy_note_anchor(&state.note_anchor, &state.note_destination)
             .map_err(|error| FlowError::git("preserve branch note", error))?;
         state::clear(repo).map_err(|error| FlowError::git("clear merge state", error))?;
-        println!("Successfully updated branch '{}' from '{}'", state.full_branch_name, state.parent_branch);
+        print_updated_branch(&state);
         return Ok(());
     }
     if repo.has_unmerged_paths().map_err(|error| FlowError::git("inspect merge conflicts", error))? {
@@ -345,8 +350,12 @@ fn continue_update(repo: &Repo, state: MergeState) -> Result<(), FlowError> {
         state::clear(repo).map_err(|error| FlowError::git("clear merge state", error))?;
     }
 
-    println!("Successfully updated branch '{}' from '{}'", state.full_branch_name, state.parent_branch);
+    print_updated_branch(&state);
     Ok(())
+}
+
+fn print_updated_branch(state: &MergeState) {
+    println!("Updated '{}' from '{}' using {}.", state.full_branch_name, state.parent_branch, state.merge_strategy);
 }
 
 fn record_prompts_after_rebase(repo: &Repo, state: &MergeState) {

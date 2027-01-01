@@ -102,9 +102,9 @@ fn run_with_branch_type(requested_type: Option<&str>, matches: &ArgMatches) -> R
         &config.remote,
     );
     hooks::with_hooks(&repo, HookAction::Publish, &hook_context, || {
-        println!("Fetching from '{}'...", config.remote);
+        println!("Fetching remote branches from '{}'...", config.remote);
         if let Err(error) = repo.fetch(&config.remote) {
-            eprintln!("Warning: Could not fetch from '{}': {error}", config.remote);
+            eprintln!("Warning: Could not fetch remote branches from '{}': {error}", config.remote);
         }
 
         let remote_ref = format!("refs/remotes/{}/{full_branch_name}", config.remote);
@@ -119,6 +119,7 @@ fn run_with_branch_type(requested_type: Option<&str>, matches: &ArgMatches) -> R
             .has_note_anchor_candidate(&full_branch_name, &branch_config.parent)
             .map_err(|error| FlowError::git("find branch note anchor", error))?;
         let has_note_anchor = if has_note_candidate {
+            println!("Fetching notes from '{}'...", config.remote);
             repo.fetch_notes(&config.remote)
                 .map_err(|error| FlowError::git("synchronize notes before publishing branch", error))?;
             !repo
@@ -129,18 +130,27 @@ fn run_with_branch_type(requested_type: Option<&str>, matches: &ArgMatches) -> R
             false
         };
 
-        println!("Publishing '{}' to '{}'...", full_branch_name, config.remote);
+        println!("Pushing branch '{}' to '{}/{}'...", full_branch_name, config.remote, full_branch_name);
         repo.push_branch(&config.remote, &full_branch_name, &push_options).map_err(|error| {
             FlowError::git(format!("push branch '{}' to '{}'", full_branch_name, config.remote), error)
         })?;
+        println!("Pushed branch '{}' to '{}/{}'.", full_branch_name, config.remote, full_branch_name);
         let _ = capture_branch(&repo, &branch_config.parent, &full_branch_name);
         let _ = authorship::capture_branch(&repo, &branch_config.parent, &full_branch_name);
         if has_note_anchor {
-            repo.push_notes(&config.remote).map_err(|error| {
+            println!("Synchronizing notes with '{}'...", config.remote);
+            let pushed = repo.push_notes(&config.remote).map_err(|error| {
                 FlowError::External(format!("branch published, but notes synchronization failed: {error}"))
             })?;
+            if pushed.is_empty() {
+                println!("  No local refs/notes/commits to push.");
+            } else {
+                for reference in pushed {
+                    println!("  Pushed {reference}");
+                }
+            }
         }
-        println!("Successfully published '{}' to '{}/{}'", full_branch_name, config.remote, full_branch_name);
+        println!("Published '{}' to '{}/{}'.", full_branch_name, config.remote, full_branch_name);
         println!("Other team members can now track this branch with:");
         println!("    git flow {branch_type} track {short_name}");
         Ok(())

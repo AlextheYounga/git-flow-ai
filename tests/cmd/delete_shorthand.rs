@@ -16,6 +16,6 @@ fn delete_shorthand_deletes_named_prefixed_topic_branch() {
     let output = output_text(&deleted);
 
     assert!(deleted.status.success(), "shorthand delete failed: {output}");
-    assert!(output.contains("Deleted branch feature/test-delete"));
+    assert!(output.contains("Deleted local branch 'feature/test-delete'."));
     assert!(!branch_exists(directory.path(), "feature/test-delete"));
 }

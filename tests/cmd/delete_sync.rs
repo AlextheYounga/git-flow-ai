@@ -73,7 +73,7 @@ fn no_fetch_still_rejects_cached_behind_topic() {
     let deleted = git_flow(directory.path(), &["feature", "delete", "cached-behind", "--no-fetch"]);
 
     assert_eq!(deleted.status.code(), Some(6), "expected cached sync validation failure: {}", output_text(&deleted));
-    assert!(!output_text(&deleted).contains("Fetching from remote"));
+    assert!(!output_text(&deleted).contains("Fetching branches"));
     assert!(output_text(&deleted).contains("behind"));
     assert!(branch_exists(directory.path(), "feature/cached-behind"));
 }
@@ -106,7 +106,7 @@ fn fetch_failure_is_nonfatal_when_cached_topic_is_in_sync() {
     let deleted = git_flow(directory.path(), &["feature", "delete", "fetch-failure", "--fetch"]);
 
     assert!(deleted.status.success(), "fetch failure should not block local delete: {}", output_text(&deleted));
-    assert!(output_text(&deleted).contains("Could not fetch topic branch"));
+    assert!(output_text(&deleted).contains("could not fetch branch 'feature/fetch-failure' from 'origin'"));
     assert!(!branch_exists(directory.path(), "feature/fetch-failure"));
 }
 
@@ -140,7 +140,7 @@ fn fetch_fast_forwards_parent_for_remotely_merged_topic() {
         "remote-merged topic should be deletable after parent fast-forward: {}",
         output_text(&deleted)
     );
-    assert!(output_text(&deleted).contains("Fetching from remote"));
+    assert!(output_text(&deleted).contains("Fetching branches 'develop' and 'feature/remote-merged' from 'origin'"));
     assert_ne!(parent_before, remote_parent);
     assert_eq!(branch_tip(directory.path(), "develop"), remote_parent);
     assert!(!branch_exists(directory.path(), "feature/remote-merged"));

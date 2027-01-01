@@ -192,21 +192,21 @@ fn fetch_before_integrate(
         return;
     }
 
-    println!("Fetching from remote '{}'...", config.remote);
+    println!("Fetching branches '{}' and '{}' from '{}'...", branch.parent, source, config.remote);
     let parent_refspec = format!("{}:{}", branch.parent, branch.parent);
-    let parent_fetched = match repo.fetch_refspec(&config.remote, &parent_refspec) {
-        Ok(()) => true,
+    match repo.fetch_refspec(&config.remote, &parent_refspec) {
+        Ok(()) => println!("Fetched '{}' from '{}'.", branch.parent, config.remote),
         Err(error) => {
-            println!("Warning: could not fetch parent branch '{}': {error}", branch.parent);
-            println!("Warning: integrating against the local '{}', which may be behind the remote", branch.parent);
-            false
+            println!("Warning: could not fetch parent branch '{}' from '{}': {error}", branch.parent, config.remote);
+            println!(
+                "Warning: integrating against local '{}', which may be behind '{}'.",
+                branch.parent, config.remote
+            );
         }
-    };
-    if let Err(error) = repo.fetch_refspec(&config.remote, source) {
-        println!("Note: could not fetch branch '{source}': {error}");
     }
-    if parent_fetched {
-        println!("Fetch completed");
+    match repo.fetch_refspec(&config.remote, source) {
+        Ok(()) => println!("Fetched '{}' from '{}'.", source, config.remote),
+        Err(error) => println!("Warning: could not fetch branch '{}' from '{}': {error}", source, config.remote),
     }
 }
 

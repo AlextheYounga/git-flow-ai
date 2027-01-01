@@ -38,21 +38,30 @@ pub(crate) fn run(repo: &Repo, request: SyncPreflightRequest<'_>) -> Result<(), 
     let mut parent_ref_found = true;
 
     if should_fetch && repo.remote_exists(remote).map_err(|error| FlowError::git("check configured remote", error))? {
-        println!("Fetching from remote '{remote}'...");
+        let mut branches = Vec::new();
+        if !parent_branch.is_empty() {
+            branches.push(parent_branch);
+        }
+        if !topic_branch.is_empty() && !branches.contains(&topic_branch) {
+            branches.push(topic_branch);
+        }
+        println!("Fetching {} from '{remote}'...", describe_branches(&branches));
 
         if !parent_branch.is_empty() {
             match repo.fetch_branch(remote, parent_branch) {
                 Err(FetchBranchError::MissingRemoteRef) if check_parent_sync => {
-                    println!("Note: Remote branch for base '{parent_branch}' not found; skipping parent sync check");
+                    println!(
+                        "Remote branch '{parent_branch}' does not exist on '{remote}'; skipping parent sync check."
+                    );
                     parent_ref_found = false;
                     prune_tracking_ref(repo, remote, parent_branch);
                 }
                 Err(FetchBranchError::MissingRemoteRef) => {
-                    println!("Note: Could not fetch base branch '{parent_branch}': remote ref not found");
+                    println!("Could not fetch base branch '{parent_branch}': remote branch not found on '{remote}'.");
                     prune_tracking_ref(repo, remote, parent_branch);
                 }
                 Err(FetchBranchError::Failed(error)) => {
-                    println!("Note: Could not fetch base branch '{parent_branch}': {error}");
+                    println!("Warning: could not fetch base branch '{parent_branch}' from '{remote}': {error}");
                 }
                 Ok(()) if fast_forward_parent => {
                     if repo.current_branch().ok().flatten().as_deref() == Some(parent_branch) {
@@ -69,15 +78,15 @@ pub(crate) fn run(repo: &Repo, request: SyncPreflightRequest<'_>) -> Result<(), 
         match repo.fetch_branch(remote, topic_branch) {
             Ok(()) => {}
             Err(FetchBranchError::MissingRemoteRef) => {
-                println!("Note: Remote branch for '{topic_branch}' not found; skipping sync check");
+                println!("Remote branch '{topic_branch}' does not exist on '{remote}'; skipping its sync check.");
                 topic_ref_found = false;
                 prune_tracking_ref(repo, remote, topic_branch);
             }
             Err(FetchBranchError::Failed(detail)) if fetch_failure_nonfatal => {
-                println!("Note: Could not fetch topic branch '{topic_branch}': {detail}");
+                println!("Warning: could not fetch branch '{topic_branch}' from '{remote}': {detail}");
             }
             Err(FetchBranchError::Failed(detail)) if force => {
-                eprintln!("Warning: Could not fetch topic branch '{topic_branch}': {detail}");
+                eprintln!("Warning: Could not fetch branch '{topic_branch}' from '{remote}': {detail}");
             }
             Err(FetchBranchError::Failed(detail)) => {
                 return Err(SyncPreflightError::FetchFailed {
@@ -140,8 +149,21 @@ pub(crate) fn run(repo: &Repo, request: SyncPreflightRequest<'_>) -> Result<(), 
     Ok(())
 }
 
+fn describe_branches(branches: &[&str]) -> String {
+    match branches {
+        [] => "branches".to_owned(),
+        [branch] => format!("branch '{branch}'"),
+        [first, second] => format!("branches '{first}' and '{second}'"),
+        many => {
+            let (last, rest) = many.split_last().expect("non-empty branch list");
+            let quoted = rest.iter().map(|branch| format!("'{branch}'")).collect::<Vec<_>>().join(", ");
+            format!("branches {quoted}, and '{last}'")
+        }
+    }
+}
+
 fn prune_tracking_ref(repo: &Repo, remote: &str, branch: &str) {
     if let Err(error) = repo.delete_remote_tracking_ref(remote, branch) {
-        println!("Note: Could not prune stale tracking ref for '{branch}': {error}");
+        println!("Warning: could not prune stale tracking ref for '{branch}': {error}");
     }
 }
