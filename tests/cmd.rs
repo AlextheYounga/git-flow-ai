@@ -6,6 +6,8 @@ mod checkout_worktree;
 mod checkout_worktree_paths;
 #[path = "cmd/config.rs"]
 mod config;
+#[path = "cmd/coordination_activity.rs"]
+mod coordination_activity;
 #[path = "cmd/coordination_agents.rs"]
 mod coordination_agents;
 #[path = "cmd/coordination_messages.rs"]

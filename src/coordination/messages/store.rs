@@ -10,10 +10,10 @@ use crate::{
 
 use super::{EXTERNAL_NOTES_REF, Handling, LOCAL_NOTES_REF, Message, MessageRecord};
 
-struct LoadedNote {
-    commit: String,
-    external: bool,
-    records: Vec<MessageRecord>,
+pub(super) struct LoadedNote {
+    pub(super) commit: String,
+    pub(super) external: bool,
+    pub(super) records: Vec<MessageRecord>,
 }
 
 pub(super) fn with_lock<T>(repo: &Repo, operation: impl FnOnce() -> Result<T, String>) -> Result<T, String> {
@@ -71,10 +71,7 @@ pub(super) fn branch_commit(repo: &Repo, branch: &str) -> Result<String, String>
     }
 }
 
-pub(super) fn messages_for_branch(repo: &Repo, branch: &str) -> Result<Vec<Message>, String> {
-    if !repo.branch_exists(branch).map_err(|error| format!("check branch '{branch}': {error}"))? {
-        return Err(format!("local branch '{branch}' does not exist"));
-    }
+pub(super) fn load_all_notes(repo: &Repo) -> Result<Vec<LoadedNote>, String> {
     let mut loaded = Vec::new();
     for (notes_ref, external) in [(LOCAL_NOTES_REF, false), (EXTERNAL_NOTES_REF, true)] {
         if !repo.ref_exists(notes_ref).map_err(|error| format!("check message notes {notes_ref}: {error}"))? {
@@ -88,7 +85,14 @@ pub(super) fn messages_for_branch(repo: &Repo, branch: &str) -> Result<Vec<Messa
             }
         }
     }
+    Ok(loaded)
+}
 
+pub(super) fn messages_for_branch(repo: &Repo, branch: &str) -> Result<Vec<Message>, String> {
+    if !repo.branch_exists(branch).map_err(|error| format!("check branch '{branch}': {error}"))? {
+        return Err(format!("local branch '{branch}' does not exist"));
+    }
+    let loaded = load_all_notes(repo)?;
     let mut handled = BTreeMap::new();
     for note in &loaded {
         for record in &note.records {

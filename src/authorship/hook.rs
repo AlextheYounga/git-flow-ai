@@ -133,7 +133,8 @@ pub(crate) fn apply_commit_msg_hook(message_file: &Path) -> Result<(), String> {
 }
 
 /// Record commit-level authorship for the commit just created. Notes mode stores
-/// model records in the local-only `refs/notes/authorship` ref; coauthor and
+/// model records in the local-only `refs/notes/authorship` ref, using only a
+/// participant report matched to the caller's session environment. Coauthor and
 /// none modes are handled elsewhere or stay unattributed.
 pub(crate) fn record_commit_hook() -> Result<(), String> {
     if env::var_os(SKIP_HOOK_ENV).is_some() {

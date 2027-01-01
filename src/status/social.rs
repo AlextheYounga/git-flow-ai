@@ -105,7 +105,8 @@ pub(super) fn read_participants(repo: &Repo) -> (ParticipantsSection, Vec<Partic
     )
 }
 
-fn participant_entry(participant: &agents::AgentRecord) -> ParticipantEntry {
+fn participant_entry(report: &agents::AgentReport) -> ParticipantEntry {
+    let participant = &report.participant;
     ParticipantEntry {
         id: participant.id.clone(),
         name: participant.name.clone(),
@@ -120,6 +121,7 @@ fn participant_entry(participant: &agents::AgentRecord) -> ParticipantEntry {
             .collect(),
         registered_at: participant.registered_at,
         updated_at: participant.updated_at,
+        last_observed_activity: report.last_observed_activity.clone(),
     }
 }
 

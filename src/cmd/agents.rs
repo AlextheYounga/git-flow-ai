@@ -15,17 +15,17 @@ use crate::{
 
 pub(super) fn command() -> Command {
     Command::new("agents")
-        .about("Manage local participant registrations and inspect observed work")
+        .about("Manage persistent local participant reports and inspect observed work")
         .subcommand_required(true)
         .arg_required_else_help(true)
         .subcommand(
             Command::new("list")
-                .about("Show local participant registrations and observed Git worktrees, including configured message identities")
+                .about("Show local participant reports, last observed activity, and observed Git worktrees")
                 .arg(Arg::new("json").long("json").action(ArgAction::SetTrue).help("Emit JSON")),
         )
         .subcommand(
             Command::new("register")
-                .about("Register this participant locally")
+                .about("Record this participant locally; reports persist for the clone")
                 .arg(Arg::new("task").long("task").value_name("TASK").required(true).help("Reported task summary"))
                 .arg(Arg::new("id").long("id").value_name("ID").help("Update an existing participant id"))
                 .arg(
@@ -40,24 +40,14 @@ pub(super) fn command() -> Command {
                         .action(ArgAction::Append)
                         .help("Reported worktree path; repeat for one participant across several worktrees"),
                 )
-                .arg(
-                    Arg::new("identity").long("identity").value_name("IDENTITY").help(
-                        "Message identity others can send to; shared by anyone using it; defaults to \
+                .arg(Arg::new("identity").long("identity").value_name("IDENTITY").help(
+                    "Message identity others can send to; shared by anyone using it; defaults to \
                          gitflow.messages.identity or user.email",
-                    ),
-                )
-                .arg(
-                    Arg::new("model")
-                        .long("model")
-                        .value_name("MODEL")
-                        .help("Model name reported by this participant; recorded as commit authorship"),
-                )
+                ))
+                .arg(Arg::new("model").long("model").value_name("MODEL").help(
+                    "Model name reported by this participant; required unless updating a report that already has one",
+                ))
                 .arg(Arg::new("session").long("session").value_name("SESSION").help("Optional session id")),
-        )
-        .subcommand(
-            Command::new("unregister")
-                .about("Remove a local participant registration")
-                .arg(Arg::new("id").required(true).value_name("ID")),
         )
         .subcommand(
             Command::new("hook")
@@ -78,7 +68,6 @@ pub(super) fn run(matches: &ArgMatches) -> Result<(), FlowError> {
     match matches.subcommand() {
         Some(("list", arguments)) => list(&repo, arguments),
         Some(("register", arguments)) => register(&repo, &directory, arguments),
-        Some(("unregister", arguments)) => unregister(&repo, arguments),
         Some(("hook", arguments)) => manage_hook(&repo, arguments),
         None => Ok(()),
         Some((name, _)) => Err(FlowError::InvalidInput(format!("unregistered agents command: {name}"))),
@@ -101,8 +90,9 @@ fn print_agent_list(listed: &AgentList) {
     if listed.participants.is_empty() {
         println!("No local participants registered.");
     } else {
-        println!("Registered participants (local to this clone)");
-        for participant in &listed.participants {
+        println!("Registered participants (persistent local reports)");
+        for report in &listed.participants {
+            let participant = &report.participant;
             if let Some(name) = participant.name.as_deref() {
                 println!("  {name}");
                 println!("    Participant: {}", participant.id);
@@ -113,8 +103,9 @@ fn print_agent_list(listed: &AgentList) {
             if let Some(identity) = participant.identity.as_deref() {
                 println!("    Contact: {identity}");
             }
-            if let Some(model) = participant.model.as_deref() {
-                println!("    Model: {model}");
+            match participant.model.as_deref() {
+                Some(model) => println!("    Model: {model}"),
+                None => println!("    Model: not reported"),
             }
             if let Some(session) = participant.session_id.as_deref() {
                 println!("    Session: {session}");
@@ -132,6 +123,9 @@ fn print_agent_list(listed: &AgentList) {
                     .collect::<Vec<_>>()
                     .join(", ");
                 println!("    Reported locations: {locations}");
+            }
+            if let Some(activity) = report.last_observed_activity.as_ref() {
+                println!("    Last observed activity: {}", activity.describe());
             }
             println!("    Registered: {}", format_timestamp(participant.registered_at));
             println!("    Updated: {}", format_timestamp(participant.updated_at));
@@ -185,13 +179,6 @@ fn register(repo: &Repo, directory: &Path, arguments: &ArgMatches) -> Result<(),
     if let Some(session) = record.session_id.as_deref() {
         println!("Session: {session}");
     }
-    Ok(())
-}
-
-fn unregister(repo: &Repo, arguments: &ArgMatches) -> Result<(), FlowError> {
-    let id = arguments.get_one::<String>("id").map_or("", String::as_str);
-    let removed = agents::unregister(repo, id).map_err(FlowError::External)?;
-    println!("Unregistered participant '{removed}'.");
     Ok(())
 }
 

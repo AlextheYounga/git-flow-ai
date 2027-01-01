@@ -13,6 +13,10 @@ use crate::git::{Repo, same_path};
 
 use super::{messages, now_seconds};
 
+mod activity;
+
+pub(crate) use activity::ObservedActivity;
+
 const SESSION_ENV_VARS: [&str; 3] = ["GIT_FLOW_SESSION_ID", "OPENCODE_SESSION_ID", "CLAUDE_CODE_SESSION_ID"];
 static NEXT_ID: AtomicU64 = AtomicU64::new(0);
 
@@ -31,7 +35,7 @@ pub(crate) struct AgentRecord {
     pub task: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub identity: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub model: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub session_id: Option<String>,
@@ -55,9 +59,17 @@ pub(crate) struct ObservedWorktree {
     pub message_identity: Option<String>,
 }
 
+#[derive(Clone, Debug, Serialize)]
+pub(crate) struct AgentReport {
+    #[serde(flatten)]
+    pub participant: AgentRecord,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub last_observed_activity: Option<ObservedActivity>,
+}
+
 #[derive(Serialize)]
 pub(crate) struct AgentList {
-    pub participants: Vec<AgentRecord>,
+    pub participants: Vec<AgentReport>,
     pub worktrees: Vec<ObservedWorktree>,
 }
 
@@ -113,7 +125,8 @@ pub(crate) fn register(repo: &Repo, directory: &Path, request: RegisterRequest<'
         .map(str::trim)
         .filter(|value| !value.is_empty())
         .map(str::to_owned)
-        .or_else(session_from_environment);
+        .or_else(session_from_environment)
+        .or_else(|| existing.as_ref().and_then(|record| record.session_id.clone()));
     let identity = match request.identity {
         Some(identity) => Some(messages::validate_identity(identity)?),
         None => match &existing {
@@ -122,8 +135,11 @@ pub(crate) fn register(repo: &Repo, directory: &Path, request: RegisterRequest<'
         },
     };
     let model = match request.model {
-        Some(model) => Some(validate_model(model)?),
-        None => existing.as_ref().and_then(|record| record.model.clone()),
+        Some(model) => validate_model(model)?,
+        None => existing
+            .as_ref()
+            .and_then(|record| record.model.clone())
+            .ok_or_else(|| "agent model is required; pass --model <MODEL>".to_owned())?,
     };
     let now = now_seconds();
     let record = AgentRecord {
@@ -131,7 +147,7 @@ pub(crate) fn register(repo: &Repo, directory: &Path, request: RegisterRequest<'
         name: Some(name),
         task: task.to_owned(),
         identity,
-        model,
+        model: Some(model),
         session_id,
         locations,
         registered_at: existing.as_ref().map_or(now, |record| record.registered_at),
@@ -141,20 +157,26 @@ pub(crate) fn register(repo: &Repo, directory: &Path, request: RegisterRequest<'
     Ok(record)
 }
 
-pub(crate) fn unregister(repo: &Repo, id: &str) -> Result<String, String> {
-    validate_id(id)?;
-    let path = record_path(repo, id)?;
-    match fs::remove_file(&path) {
-        Ok(()) => Ok(id.to_owned()),
-        Err(error) if error.kind() == ErrorKind::NotFound => {
-            Err(format!("participant '{id}' is not registered locally"))
-        }
-        Err(error) => Err(format!("remove registration for '{id}': {error}")),
-    }
-}
-
 pub(crate) fn list(repo: &Repo) -> Result<AgentList, String> {
-    let participants = load_records(repo)?;
+    let records = load_records(repo)?;
+    let message_activity = messages::latest_activity_by_identity(repo)?;
+    let mut participants = records
+        .into_iter()
+        .map(|participant| {
+            let last_observed_activity = activity::latest_activity(repo, &participant, &message_activity);
+            AgentReport { participant, last_observed_activity }
+        })
+        .collect::<Vec<_>>();
+    participants.sort_by(|left, right| {
+        let left_at =
+            left.last_observed_activity.as_ref().map_or(left.participant.updated_at, |activity| activity.observed_at);
+        let right_at =
+            right.last_observed_activity.as_ref().map_or(right.participant.updated_at, |activity| activity.observed_at);
+        right_at
+            .cmp(&left_at)
+            .then_with(|| right.participant.updated_at.cmp(&left.participant.updated_at))
+            .then_with(|| left.participant.id.cmp(&right.participant.id))
+    });
     let mut worktrees = Vec::new();
     for entry in repo.list_worktrees()? {
         let changed_files = repo.worktree_change_count(&entry.path).ok();
@@ -295,24 +317,17 @@ pub(crate) fn validate_model(value: &str) -> Result<String, String> {
 }
 
 /// Return the model reported by the most recently updated local participant
-/// that matches this worktree, falling back to the configured message
-/// identity when no registration reports this path.
+/// whose recorded session id matches the caller's session environment.
+/// Worktree and identity matches alone are not enough because checkouts and
+/// identities can be reused by later callers.
 pub(crate) fn registered_model(repo: &Repo) -> Option<(String, Option<String>, Option<String>)> {
+    let session_id = session_from_environment()?;
     let records = load_records(repo).ok()?;
-    let work_tree = repo.work_tree();
-    let identity = messages::configured_identity(repo).ok().flatten();
-    let by_location = records.iter().filter(|record| {
-        record.model.is_some()
-            && record.locations.iter().any(|location| same_path(Path::new(&location.path), work_tree))
-    });
-    let by_identity = records.iter().filter(|record| {
-        record.model.is_some()
-            && identity.as_deref().is_some_and(|identity| record.identity.as_deref() == Some(identity))
-    });
-    let selected = by_location
-        .max_by_key(|record| record.updated_at)
-        .or_else(|| by_identity.max_by_key(|record| record.updated_at))?;
-    Some((selected.model.clone()?, selected.name.clone(), selected.session_id.clone()))
+    let selected = records
+        .into_iter()
+        .filter(|record| record.model.is_some() && record.session_id.as_deref() == Some(session_id.as_str()))
+        .max_by(|left, right| left.updated_at.cmp(&right.updated_at).then_with(|| left.id.cmp(&right.id)))?;
+    Some((selected.model?, selected.name, selected.session_id))
 }
 
 fn validate_id(id: &str) -> Result<(), String> {

@@ -154,7 +154,7 @@ pub(super) fn command() -> Command {
                authorship trailers only in coauthor mode, prints an agent-only branch\n\
                note reminder when a planning note exists, and prints advisory\n\
                coordination notices; post-commit records commit-level model authorship\n\
-               in notes mode from the participant's reported model; pre-push refuses\n\
+               in notes mode from the session-matched participant model; pre-push refuses\n\
                accidental pushes of the local coordination messages notes ref.\n\n\
              Outside a git repository, --init creates one in the current directory and then\n\
              initializes git-flow in it; without --init an interactive run asks first, and a\n\

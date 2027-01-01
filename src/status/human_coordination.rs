@@ -77,7 +77,10 @@ pub(super) fn render_participants(text: &mut String, participants: &Participants
             .as_deref()
             .filter(|identity| !label.eq_ignore_ascii_case(identity))
             .map_or_default(|identity| format!(" · contact: {identity}"));
-        let model = participant.model.as_deref().map_or_default(|model| format!(" · model: {model}"));
+        let model = participant
+            .model
+            .as_deref()
+            .map_or_else(|| " · model: not reported".to_owned(), |model| format!(" · model: {model}"));
         let _ = writeln!(text, "  {label}{contact}{model}");
         let _ = writeln!(text, "    task: {}", participant.task);
         if !participant.locations.is_empty() {
@@ -91,6 +94,9 @@ pub(super) fn render_participants(text: &mut String, participants: &Participants
                 .collect::<Vec<_>>()
                 .join(", ");
             let _ = writeln!(text, "    reported: {locations}");
+        }
+        if let Some(activity) = participant.last_observed_activity.as_ref() {
+            let _ = writeln!(text, "    last observed activity: {}", activity.describe());
         }
         let _ = writeln!(text, "    updated: {}", format_timestamp(participant.updated_at));
     }

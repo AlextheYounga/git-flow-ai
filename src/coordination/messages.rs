@@ -1,4 +1,5 @@
 use std::{
+    collections::BTreeMap,
     path::Path,
     process,
     sync::atomic::{AtomicU64, Ordering},
@@ -91,6 +92,15 @@ pub(crate) struct Handling {
     pub at: i64,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub reply_id: Option<String>,
+}
+
+#[derive(Clone, Debug)]
+pub(crate) struct MessageActivity {
+    pub observed_at: i64,
+    pub actor: String,
+    pub action: String,
+    pub branch: String,
+    pub message_id: String,
 }
 
 pub(crate) struct ReplyOutcome {
@@ -277,6 +287,52 @@ pub(crate) fn list_for_branch(repo: &Repo, branch: &str, include_handled: bool) 
     } else {
         messages.into_iter().filter(|message| message.handled.is_none()).collect()
     })
+}
+
+pub(crate) fn latest_activity_by_identity(repo: &Repo) -> Result<BTreeMap<String, MessageActivity>, String> {
+    let loaded = store::load_all_notes(repo)?;
+    let mut branches = BTreeMap::new();
+    for note in &loaded {
+        for record in &note.records {
+            if let MessageRecord::Message { id, branch, .. } = record {
+                branches.entry(id.clone()).or_insert_with(|| branch.clone());
+            }
+        }
+    }
+    let mut latest: BTreeMap<String, MessageActivity> = BTreeMap::new();
+    for note in loaded {
+        for record in note.records {
+            let candidate = match record {
+                MessageRecord::Message { id, branch, from, created_at, in_reply_to, .. } => Some(MessageActivity {
+                    observed_at: created_at,
+                    actor: from,
+                    action: if in_reply_to.is_some() { "replied" } else { "sent" }.to_owned(),
+                    branch,
+                    message_id: id,
+                }),
+                MessageRecord::Handled { message_id, by, action, at, .. } if action == "deleted" => {
+                    let branch = branches.get(&message_id).cloned().unwrap_or_default();
+                    Some(MessageActivity {
+                        observed_at: at,
+                        actor: by,
+                        action: "deleted".to_owned(),
+                        branch,
+                        message_id,
+                    })
+                }
+                _ => None,
+            };
+            let Some(candidate) = candidate else {
+                continue;
+            };
+            let replace =
+                latest.get(&candidate.actor).is_none_or(|current| candidate.observed_at > current.observed_at);
+            if replace {
+                latest.insert(candidate.actor.clone(), candidate);
+            }
+        }
+    }
+    Ok(latest)
 }
 
 fn find_message_for_branch(repo: &Repo, branch: &str, reference: &str) -> Result<Message, String> {

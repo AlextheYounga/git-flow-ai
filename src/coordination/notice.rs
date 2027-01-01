@@ -11,8 +11,8 @@ const MAX_OVERLAP_FILES: usize = 5;
 pub(crate) fn after_start(repo: &Repo) {
     println!(
         "Coordination: if you are an agent, register with 'git flow agents register --name \"<name>\" \
-         --task \"<description>\"', find collaborators with 'git flow agents list', and check \
-         'git flow status' or 'git flow recall' for branch messages."
+         --task \"<description>\" --model \"<model name>\"', find collaborators with \
+         'git flow agents list', and check 'git flow status' or 'git flow recall' for branch messages."
     );
     print_pending(repo);
 }

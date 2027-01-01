@@ -1,5 +1,7 @@
 use serde::Serialize;
 
+use crate::coordination::agents::ObservedActivity;
+
 pub(crate) const SCHEMA_VERSION: u32 = 1;
 
 #[derive(Clone, Debug, Serialize)]
@@ -215,13 +217,14 @@ pub(crate) struct ParticipantEntry {
     pub id: String,
     pub name: Option<String>,
     pub identity: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub model: Option<String>,
     pub task: String,
     pub session_id: Option<String>,
     pub locations: Vec<ParticipantLocation>,
     pub registered_at: i64,
     pub updated_at: i64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub last_observed_activity: Option<ObservedActivity>,
 }
 
 #[derive(Clone, Debug, Serialize)]

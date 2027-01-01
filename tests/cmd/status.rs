@@ -104,7 +104,16 @@ fn status_reports_named_participants_and_pending_messages_without_mutation() {
     git(directory.path(), &["config", "user.email", "bob@example.org"]);
     ok(&git_flow(
         directory.path(),
-        &["agents", "register", "--name", "Review agent", "--task", "Review status output"],
+        &[
+            "agents",
+            "register",
+            "--name",
+            "Review agent",
+            "--task",
+            "Review status output",
+            "--model",
+            "openai/gpt-5.6-sol",
+        ],
     ));
     ok(&git_flow(
         directory.path(),
@@ -128,7 +137,9 @@ fn status_reports_named_participants_and_pending_messages_without_mutation() {
     let participant = &value["participants"]["entries"][0];
     assert_eq!(participant["name"], "Review agent");
     assert_eq!(participant["identity"], "bob@example.org");
+    assert_eq!(participant["model"], "openai/gpt-5.6-sol");
     assert_eq!(participant["task"], "Review status output");
+    assert_eq!(participant["last_observed_activity"]["kind"], "message");
     let participant_id = participant["id"].as_str().expect("participant id");
     let worktree = &value["worktrees"]["entries"][0];
     assert_eq!(worktree["reported_participant_ids"][0], participant_id);
@@ -136,6 +147,8 @@ fn status_reports_named_participants_and_pending_messages_without_mutation() {
     let human = ok(&git_flow(directory.path(), &["status"]));
     assert!(human.contains("Review agent"), "participant name should be primary: {human}");
     assert!(human.contains("contact: bob@example.org"), "participant contact should be shown: {human}");
+    assert!(human.contains("model: openai/gpt-5.6-sol"), "participant model should be shown: {human}");
+    assert!(human.contains("last observed activity:"), "participant observed activity should be shown: {human}");
     assert!(human.contains("Please check the branch relationship."), "message body should be readable: {human}");
     assert!(human.contains("reported there: Review agent"), "worktree report cross-reference: {human}");
     assert!(human.contains("1 pending"), "human status should report pending messages: {human}");
