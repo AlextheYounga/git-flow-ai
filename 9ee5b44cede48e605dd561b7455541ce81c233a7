@@ -1,0 +1,9 @@
+# Synchronous agent provenance
+
+intent: Capture reliable agent and prompt context as ordinary commits are made, without relying on agent self-registration when passive evidence suffices or on a running harness daemon.
+
+decision: Follow the decisions recorded on `61e4d2f`: synchronous and fast introspection; configurable commit enforcement with `block` as the default and `warn` as the alternative; prompt capture enabled by default and disabled without hiding existing records; and configured prompt/authorship data included by default in recall. Status remains read-only and only provenance-related commands refresh provenance.
+
+constraint: Unknown or human callers must not be blocked merely because no agent is detected. Agent identity and commit-to-session relationships must not be guessed from a shared worktree or timestamps alone. Preserve existing hook chains, Git Flow configuration, private provenance ref policies, and disabled collection settings.
+
+constraint: Put hook behavior in Rust where practical; retain any required shell as readable native script files embedded in the binary, not scripts assembled as Rust strings. Verify behavior through functional CLI and Git-hook execution, not isolated unit tests.
