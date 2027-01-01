@@ -7,7 +7,7 @@ use crate::{
 };
 
 use super::model::{
-    ChangeEntry, ChangesSection, CommitEntry, CommitList, ContextSection, NoteSection, OperationSection,
+    ChangeEntry, ChangesSection, CommitEntry, CommitList, ContextSection, DiffStat, NoteSection, OperationSection,
     RelationSection,
 };
 
@@ -167,6 +167,37 @@ pub(super) fn read_changes(path: &Path) -> Result<ChangesSection, String> {
         section.state = "dirty".to_owned();
     }
     Ok(section)
+}
+
+/// Summarize tracked changes versus HEAD from machine-readable numstat
+/// output (binary files count as files with no line changes). A repository
+/// with no commits yet diffs against the empty tree, matching prompt tools.
+pub(super) fn read_diff_stat(path: &Path) -> Result<DiffStat, String> {
+    let repo = Repo::open(path)?;
+    let base = if repo.has_commits()? {
+        "HEAD".to_owned()
+    } else {
+        let output = repo.output(["hash-object", "-t", "tree", "/dev/null"])?;
+        if !output.status.success() {
+            return Err(output_detail(&output));
+        }
+        String::from_utf8_lossy(&output.stdout).trim().to_owned()
+    };
+    let output = repo.output(["diff", "--numstat", "--no-ext-diff", &base])?;
+    if !output.status.success() {
+        return Err(output_detail(&output));
+    }
+    let mut stat = DiffStat::default();
+    for line in String::from_utf8_lossy(&output.stdout).lines() {
+        let mut fields = line.split('\t');
+        let (Some(insertions), Some(deletions)) = (fields.next(), fields.next()) else {
+            continue;
+        };
+        stat.files += 1;
+        stat.insertions += insertions.parse::<usize>().unwrap_or_default();
+        stat.deletions += deletions.parse::<usize>().unwrap_or_default();
+    }
+    Ok(stat)
 }
 
 pub(super) fn read_operation(repo: &Repo) -> OperationSection {

@@ -255,12 +255,24 @@ pub(crate) struct WorktreeEntry {
     pub managed: bool,
     pub present: Option<bool>,
     pub changed_files: Option<usize>,
+    pub diff_stat: Option<DiffStat>,
+    pub untracked_files: Option<usize>,
     pub last_commit_subject: Option<String>,
     pub last_commit_at: Option<i64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub message_identity: Option<String>,
     pub reported_participant_ids: Vec<String>,
     pub detail: Option<String>,
+}
+
+/// Tracked working-tree changes versus HEAD (staged and unstaged), mirroring
+/// the `git diff` summary the user's prompt shows per worktree. Untracked
+/// files are reported separately because diff never counts them.
+#[derive(Clone, Debug, Default, Serialize)]
+pub(crate) struct DiffStat {
+    pub files: usize,
+    pub insertions: usize,
+    pub deletions: usize,
 }
 
 #[derive(Clone, Debug, Default, Serialize)]

@@ -144,18 +144,19 @@ pub(super) fn read_worktrees(repo: &Repo, participants: &[ParticipantEntry]) -> 
     for entry in listed.iter() {
         let branch = (!entry.branch.is_empty()).then(|| entry.branch.clone());
         let present = worktree::is_present(&entry.path).ok();
-        let (changed_files, last_commit, detail) = match present {
+        let (changed_files, diff_stat, untracked_files, last_commit, detail) = match present {
             Some(true) => {
                 let changes = super::git_info::read_changes(&entry.path);
-                let (changed_files, detail) = match changes {
-                    Ok(changes) => (Some(changes.total), None),
-                    Err(_) => (None, Some("could not read worktree changes".to_owned())),
+                let (changed_files, untracked_files, detail) = match changes {
+                    Ok(changes) => (Some(changes.total), Some(changes.untracked), None),
+                    Err(_) => (None, None, Some("could not read worktree changes".to_owned())),
                 };
+                let diff_stat = super::git_info::read_diff_stat(&entry.path).ok();
                 let commit = repo.worktree_last_commit(&entry.path).ok().flatten();
-                (changed_files, commit, detail)
+                (changed_files, diff_stat, untracked_files, commit, detail)
             }
-            Some(false) => (None, None, Some("worktree directory is missing".to_owned())),
-            None => (None, None, Some("could not inspect worktree directory".to_owned())),
+            Some(false) => (None, None, None, None, Some("worktree directory is missing".to_owned())),
+            None => (None, None, None, None, Some("could not inspect worktree directory".to_owned())),
         };
         let reported_participant_ids = participants
             .iter()
@@ -173,6 +174,8 @@ pub(super) fn read_worktrees(repo: &Repo, participants: &[ParticipantEntry]) -> 
             managed: branch.as_ref().is_some_and(|branch| managed.contains(branch)),
             present,
             changed_files,
+            diff_stat,
+            untracked_files,
             last_commit_at: last_commit.as_ref().map(|commit| commit.timestamp),
             last_commit_subject: last_commit.map(|commit| commit.subject),
             message_identity,

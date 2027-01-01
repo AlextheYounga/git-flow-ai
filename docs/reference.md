@@ -110,14 +110,15 @@ Run `git flow <command> --help` for the full option set of any command.
 
 ## Status
 
-`git flow status [BRANCH] [--json]` prints a read-only briefing for the current branch or another local branch. Human output is summary-first: a header naming the branch, its Git Flow kind and parent, and its HEAD commit and subject, then the actionable facts — attention exceptions, any paused update, integrate, or finish operation with its continue/abort commands, plain-language ahead/behind/diverged relations against the configured parent (local history and, separately, the parent's last-fetched upstream) and the tracking branch, uncommitted change counts, and pending message counts. Detail sections follow only where there is content:
+`git flow status [BRANCH] [--json]` prints a read-only briefing for the current branch or another local branch. Human output mirrors `git status` in shape but only reports what git cannot: it deliberately does not restate working-tree changes, upstream relations, or history, which remain available from `git status` and `git log`. It shows:
 
-- the branch planning note, with its last update time, anchor, and truncation state, and a bounded view that preserves both the beginning and latest end of long notes, plus recent commits after its note anchor newest-first with timestamps;
-- changed paths grouped as conflicts, staged, unstaged, and untracked;
-- pending branch messages from local notes and any fetched external notes, newest-first with send times; bounded lists keep the newest messages;
-- persistent local participant reports with names, reported models, contact identities, tasks, locations, and last observed activity from reported-branch reflogs and coordination messages, cross-referenced with observed worktrees;
-- observed worktrees led by branch name, with the inspected branch's worktree first; a lone unremarkable current worktree is omitted because the header already identifies it;
-- installed skill status in global and local scopes; and
+- a header naming the branch and its configured parent;
+- warnings first: attention exceptions, any paused flow-managed update, integrate, or finish operation with its continue/abort commands, and the configured-parent relationship only when `git status` would not already convey it — behind or diverged from the parent (with a `git flow update` hint), a missing or unavailable parent, or an ahead/up-to-date relation when no upstream is configured;
+- where the branch is checked out when that is not the current worktree, or that it is not checked out anywhere;
+- the planning note anchor hash with its last update time and truncation state — the note body and post-anchor history are not restated in human output (use `--json`, `git flow notes view <hash>`, or `git flow recall`);
+- pending branch messages from local notes and any fetched external notes, newest-first with send times and a reply command hint; bounded lists keep the newest messages;
+- one repo-wide worktree view: branch-led entries with the current checkout marked, a diff summary versus HEAD (`⇣<files> +<adds> -<dels>`, with `?` when untracked files exist, or `clean`), the latest commit for other worktrees, and participants reported in each worktree nested underneath with task, model, contact identity, and last observed activity. Participants with no matching worktree follow as single lines, and a lone clean current worktree with no participants is omitted;
+- installed skill status only when something is wrong (unavailable inspection, differing content, or a partially installed scope); and
 - facts that are merely empty — no planning note, no pending messages, no registered participants — collapsed into one closing line instead of separate sections.
 
 Status never fetches, publishes, synchronizes messages or notes, installs skills, or modifies the index, worktree, refs, or registrations. Remote-tracking facts are labeled as last fetched; external message notes appear only as fresh as the last explicit `git flow messages pull` or `sync`. Missing checkouts or failed optional inspections are explicit unavailable states, not clean or empty values.

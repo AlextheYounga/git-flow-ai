@@ -3,38 +3,26 @@ use std::fmt::Write as _;
 use crate::chronology::format_timestamp;
 
 use super::{
-    model::{
-        BranchSection, MessagesSection, ParticipantEntry, ParticipantsSection, SkillScopeSection, SkillsSection,
-        StatusOutput, WorktreeEntry,
-    },
-    render::{short_id, truncate},
+    model::{MessagesSection, ParticipantEntry, SkillScopeSection, SkillsSection, StatusOutput, WorktreeEntry},
+    render::truncate,
 };
 
-/// Pending messages are expanded; an empty inbox is reported once by the
-/// closing quiet line in the caller, not repeated here.
+/// Pending branch messages are git-flow-only information that `git status`
+/// cannot show. An empty inbox is left to the caller's closing quiet line.
 pub(super) fn render_messages(text: &mut String, messages: &MessagesSection) {
     match messages.state.as_str() {
         "available" if messages.pending.total == 0 => {}
         "available" => {
-            let total = messages.pending.total;
-            let noun = if total == 1 { "message" } else { "messages" };
-            let _ = writeln!(text, "\nMessages ({total} pending {noun})");
+            let _ = writeln!(text, "\nMessages ({} pending):", messages.pending.total);
             for message in &messages.pending.entries {
-                let scope = if message.external { "external" } else { "local" };
-                let _ = writeln!(
-                    text,
-                    "  * {} from {} [{scope}] · on commit {} · {}",
-                    short_message_id(&message.id),
-                    message.from,
-                    short_id(&message.commit),
-                    format_timestamp(message.created_at)
-                );
+                let _ = writeln!(text, "  {} · {}", message.from, format_timestamp(message.created_at));
                 for line in message.body.lines() {
                     let _ = writeln!(text, "    {line}");
                 }
                 if message.body_truncated {
                     let _ = writeln!(text, "    … message truncated");
                 }
+                let _ = writeln!(text, "    Reply: git flow messages reply {} \"...\"", short_message_id(&message.id));
             }
             if messages.pending.truncated {
                 let omitted = messages.pending.total.saturating_sub(messages.pending.returned);
@@ -51,61 +39,13 @@ fn short_message_id(id: &str) -> &str {
     &id[..id.len().min(16)]
 }
 
-pub(super) fn render_participants(text: &mut String, participants: &ParticipantsSection) {
-    if participants.state != "available" {
-        let _ =
-            writeln!(text, "\nParticipants unavailable: {}", participants.detail.as_deref().unwrap_or("unknown error"));
-        return;
-    }
-    if participants.total == 0 {
-        return;
-    }
-    let _ = writeln!(text, "\nParticipants");
-    for participant in &participants.entries {
-        let label = participant_label(participant);
-        let contact = participant
-            .identity
-            .as_deref()
-            .filter(|identity| !label.eq_ignore_ascii_case(identity))
-            .map_or_default(|identity| format!(" · contact: {identity}"));
-        let model = participant
-            .model
-            .as_deref()
-            .map_or_else(|| " · model: not reported".to_owned(), |model| format!(" · model: {model}"));
-        let _ = writeln!(text, "  {label}{contact}{model}");
-        let _ = writeln!(text, "    task: {}", participant.task);
-        if !participant.locations.is_empty() {
-            let locations = participant
-                .locations
-                .iter()
-                .map(|location| match location.branch.as_deref() {
-                    Some(branch) => format!("{} [{branch}]", location.path),
-                    None => location.path.clone(),
-                })
-                .collect::<Vec<_>>()
-                .join(", ");
-            let _ = writeln!(text, "    reported: {locations}");
-        }
-        if let Some(activity) = participant.last_observed_activity.as_ref() {
-            let _ = writeln!(text, "    last observed activity: {}", truncate(&activity.describe(), 120));
-        }
-        let _ = writeln!(text, "    updated: {}", format_timestamp(participant.updated_at));
-    }
-    if participants.truncated {
-        let omitted = participants.total.saturating_sub(participants.returned);
-        let _ = writeln!(text, "  … {omitted} more participants");
-    }
-}
-
-fn participant_label(participant: &ParticipantEntry) -> String {
-    participant.name.clone().or_else(|| participant.identity.clone()).unwrap_or_else(|| participant.id.clone())
-}
-
-/// Worktrees lead with the branch, not the absolute path. The inspected
-/// branch's own worktree comes first and omits the last-commit facts the
-/// header already showed; the repeated message identity line is printed only
-/// when it differs from the reader's own identity. A lone, unremarkable
-/// current worktree adds nothing beyond the header and is omitted.
+/// One repo-wide view of parallel work: every observed worktree with its
+/// diff summary versus HEAD (`⇣files +adds -dels`, `?` when untracked files
+/// exist, nothing but `clean` when untouched), its latest commit, and the
+/// participants reported there nested underneath. Participants with no
+/// matching worktree follow as single lines. The inspected branch's own
+/// worktree omits its last-commit facts, which its branch context already
+/// conveys through other commands.
 pub(super) fn render_worktrees(text: &mut String, output: &StatusOutput) {
     let worktrees = &output.worktrees;
     if worktrees.state != "available" {
@@ -113,14 +53,26 @@ pub(super) fn render_worktrees(text: &mut String, output: &StatusOutput) {
         return;
     }
     let branch = &output.branch;
-    let own_identity = output.messages.identity.as_deref();
-    let entries = ordered_worktrees(worktrees, branch);
-    if !worth_showing(&entries, branch, own_identity) {
+    let own_path = branch.checkout.path.as_deref();
+    let entries = ordered_worktrees(worktrees, own_path);
+    let orphans =
+        output.participants.entries.iter().filter(|participant| !is_nested(participant, &entries)).collect::<Vec<_>>();
+    if !worth_showing(&entries, own_path, &orphans) {
         return;
     }
-    let _ = writeln!(text, "\nWorktrees");
+    let _ = writeln!(text, "\nWorktrees:");
     for entry in &entries {
         render_worktree(text, entry, output);
+    }
+    for participant in &orphans {
+        render_orphan_participant(text, participant);
+    }
+    if output.participants.state != "available" {
+        let _ = writeln!(
+            text,
+            "  participants unavailable: {}",
+            output.participants.detail.as_deref().unwrap_or("unknown error")
+        );
     }
     if worktrees.truncated {
         let omitted = worktrees.total.saturating_sub(worktrees.returned);
@@ -128,46 +80,46 @@ pub(super) fn render_worktrees(text: &mut String, output: &StatusOutput) {
     }
 }
 
+fn is_nested(participant: &ParticipantEntry, entries: &[&WorktreeEntry]) -> bool {
+    entries.iter().any(|entry| entry.reported_participant_ids.contains(&participant.id))
+}
+
 fn ordered_worktrees<'a>(
     worktrees: &'a super::model::WorktreesSection,
-    branch: &BranchSection,
+    own_path: Option<&str>,
 ) -> Vec<&'a WorktreeEntry> {
-    let own_path = branch.checkout.path.as_deref();
     let mut entries: Vec<&WorktreeEntry> = worktrees.entries.iter().collect();
     entries.sort_by_key(|entry| own_path.is_none_or(|path| entry.path != path));
     entries
 }
 
-fn worth_showing(entries: &[&WorktreeEntry], branch: &BranchSection, own_identity: Option<&str>) -> bool {
-    if entries.len() != 1 {
+fn worth_showing(entries: &[&WorktreeEntry], own_path: Option<&str>, orphans: &[&ParticipantEntry]) -> bool {
+    if !orphans.is_empty() || entries.len() != 1 {
         return true;
     }
     let only = entries[0];
-    let is_own = branch.checkout.path.as_deref() == Some(only.path.as_str());
-    let identity_differs = only.message_identity.as_deref().is_some_and(|identity| Some(identity) != own_identity);
-    !is_own || identity_differs || !only.reported_participant_ids.is_empty() || only.detail.is_some()
+    let is_own = own_path == Some(only.path.as_str());
+    let dirty = only.diff_stat.as_ref().is_some_and(|stat| stat.files > 0)
+        || only.untracked_files.is_some_and(|count| count > 0);
+    !is_own || dirty || !only.reported_participant_ids.is_empty() || only.detail.is_some()
 }
 
 fn render_worktree(text: &mut String, entry: &WorktreeEntry, output: &StatusOutput) {
     let branch = &output.branch;
     let is_own = branch.checkout.path.as_deref() == Some(entry.path.as_str());
-    let glyph = if is_own { "●" } else { "○" };
-    let label = entry.branch.as_deref().unwrap_or("(detached)");
-    let mut markers = Vec::new();
-    if is_own {
-        markers.push(if branch.checkout.state == "current" { "this checkout" } else { "inspected branch" });
-    }
-    if entry.main && !is_own {
-        markers.push("main worktree");
-    }
-    if entry.detached && entry.branch.is_none() {
-        markers.push("detached");
-    }
-    let marker = if markers.is_empty() { String::new() } else { format!(" ({})", markers.join(", ")) };
-    let changes = entry.changed_files.map_or_else(
-        || entry.detail.clone().unwrap_or_else(|| "changes unavailable".to_owned()),
-        |count| if count == 0 { "clean".to_owned() } else { format!("{count} changed") },
-    );
+    let is_current = is_own && branch.checkout.state == "current";
+    let marker = if is_current { "*" } else { " " };
+    let label = entry.branch.as_deref().unwrap_or(entry.path.as_str());
+    let suffix = if is_current {
+        " (this checkout)"
+    } else if is_own {
+        " (inspected branch)"
+    } else if entry.main {
+        " (main worktree)"
+    } else {
+        ""
+    };
+    let changes = changes_segment(entry);
     let commit = if is_own {
         String::new()
     } else {
@@ -176,31 +128,90 @@ fn render_worktree(text: &mut String, entry: &WorktreeEntry, output: &StatusOutp
             _ => String::new(),
         }
     };
-    let shown_label = if entry.branch.is_none() { entry.path.as_str() } else { label };
-    let _ = writeln!(text, "  {glyph} {shown_label}{marker} · {changes}{commit}");
+    let _ = writeln!(text, "{marker} {label}{suffix} · {changes}{commit}");
+    for participant_id in &entry.reported_participant_ids {
+        if let Some(participant) =
+            output.participants.entries.iter().find(|participant| &participant.id == participant_id)
+        {
+            render_participant(text, participant);
+        }
+    }
     let own_identity = output.messages.identity.as_deref();
     if let Some(identity) = entry.message_identity.as_deref()
         && Some(identity) != own_identity
     {
-        let _ = writeln!(text, "    message identity: {identity}");
-    }
-    if !entry.reported_participant_ids.is_empty() {
-        let labels = entry
-            .reported_participant_ids
-            .iter()
-            .filter_map(|id| output.participants.entries.iter().find(|participant| participant.id == *id))
-            .map(participant_label)
-            .collect::<Vec<_>>();
-        if !labels.is_empty() {
-            let _ = writeln!(text, "    reported there: {}", labels.join(", "));
-        }
+        let _ = writeln!(text, "      message identity: {identity}");
     }
 }
 
+fn changes_segment(entry: &WorktreeEntry) -> String {
+    let untracked = entry.untracked_files.is_some_and(|count| count > 0);
+    let Some(stat) = entry.diff_stat.as_ref() else {
+        return entry.detail.clone().unwrap_or_else(|| "changes unavailable".to_owned());
+    };
+    if stat.files > 0 {
+        let marker = if untracked { " ?" } else { "" };
+        return format!("⇣{} +{} -{}{marker}", stat.files, stat.insertions, stat.deletions);
+    }
+    if untracked {
+        return "untracked".to_owned();
+    }
+    "clean".to_owned()
+}
+
+fn render_participant(text: &mut String, participant: &ParticipantEntry) {
+    let label = participant_label(participant);
+    let contact = participant
+        .identity
+        .as_deref()
+        .filter(|identity| !label.eq_ignore_ascii_case(identity))
+        .map_or_default(|identity| format!(" · contact: {identity}"));
+    let task = if participant.task.is_empty() { String::new() } else { format!(" — {}", participant.task) };
+    let model = participant
+        .model
+        .as_deref()
+        .map_or_else(|| " · model: not reported".to_owned(), |model| format!(" · model: {model}"));
+    let _ = writeln!(text, "      {label}{task}{model}{contact}");
+    if let Some(activity) = participant.last_observed_activity.as_ref() {
+        let _ = writeln!(text, "        last observed activity: {}", truncate(&activity.describe(), 120));
+    }
+}
+
+fn render_orphan_participant(text: &mut String, participant: &ParticipantEntry) {
+    let label = participant_label(participant);
+    let reported = participant.locations.first().map_or_default(|location| {
+        let whereabouts = location.branch.as_deref().unwrap_or(&location.path);
+        format!(" · reported on {whereabouts}")
+    });
+    let task = if participant.task.is_empty() { String::new() } else { format!(" — {}", participant.task) };
+    let model = participant
+        .model
+        .as_deref()
+        .map_or_else(|| " · model: not reported".to_owned(), |model| format!(" · model: {model}"));
+    let _ = writeln!(text, "  participant: {label}{task}{model}{reported}");
+}
+
+fn participant_label(participant: &ParticipantEntry) -> String {
+    participant.name.clone().or_else(|| participant.identity.clone()).unwrap_or_else(|| participant.id.clone())
+}
+
+/// Skill state is ambient setup, not branch information: it prints only when
+/// something is actually wrong (unavailable inspection, differing content, or
+/// a partially installed scope), never for the normal current/missing mix.
 pub(super) fn render_skills(text: &mut String, skills: &SkillsSection) {
+    let notable =
+        [&skills.global, &skills.local].into_iter().any(|scope| scope.state != "available" || scope_notable(scope));
+    if !notable {
+        return;
+    }
     let global = skill_scope_summary(&skills.global);
     let local = skill_scope_summary(&skills.local);
     let _ = writeln!(text, "\nSkills: global {global} · local {local}");
+}
+
+fn scope_notable(scope: &SkillScopeSection) -> bool {
+    let mixed = scope.skills.first().is_some_and(|first| scope.skills.iter().any(|skill| skill.status != first.status));
+    mixed || scope.skills.iter().any(|skill| skill.status == "differs")
 }
 
 fn skill_scope_summary(scope: &SkillScopeSection) -> String {

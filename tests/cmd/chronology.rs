@@ -218,8 +218,10 @@ fn recall_orders_commits_by_latest_evidence_change() {
     assert_eq!(after["commits"][1]["updated_at"], 1_700_001_200);
 }
 
-// Status must report post-anchor commits newest-first, preserve both the start
-// and latest end of a long planning note, and expose the note's update time.
+// Status JSON must report post-anchor commits newest-first, preserve both the
+// start and latest end of a long planning note, and expose the note's update
+// time. Human output references the note by anchor hash only; the body and
+// history stay available through JSON, recall, and git log.
 #[test]
 fn status_orders_context_and_preserves_late_note_updates() {
     let directory = repository();
@@ -244,10 +246,12 @@ fn status_orders_context_and_preserves_late_note_updates() {
     assert!(content.contains("EARLY-MARKER"), "{content}");
     assert!(content.contains("LATE-UPDATE-MARKER"), "{content}");
     let human = ok(&git_flow(directory.path(), &["status"]));
-    assert!(human.contains("EARLY-MARKER"), "{human}");
-    assert!(human.contains("LATE-UPDATE-MARKER"), "{human}");
+    assert!(human.contains("Planning note: "), "human output references the note by hash: {human}");
+    assert!(human.contains("truncated"), "human output flags truncation without restating the note: {human}");
     assert!(human.contains("updated "), "{human}");
-    assert!(human.find("newer work") < human.find("older work"), "{human}");
+    assert!(!human.contains("EARLY-MARKER"), "note body belongs to JSON/recall: {human}");
+    assert!(!human.contains("LATE-UPDATE-MARKER"), "note body belongs to JSON/recall: {human}");
+    assert!(!human.contains("newer work"), "post-anchor history belongs to git log/JSON: {human}");
 }
 
 // Branch and worktree inventories are chronological too: topic lists and

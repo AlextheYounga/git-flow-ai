@@ -26,11 +26,12 @@ fn commit(directory: &Path, file: &str, contents: &str, message: &str) {
     assert!(committed.status.success(), "git commit failed: {}", text(&committed));
 }
 
-// The branch briefing combines live checkout facts, configured flow relationships,
+// The JSON briefing combines live checkout facts, configured flow relationships,
 // recorded planning context, and coordination state. It must report an ahead
 // topic with staged and untracked changes as reportable success, preserve the
 // note and post-anchor commit history, and distinguish local history from
-// last-fetched remote history.
+// last-fetched remote history. Human output references the note by anchor hash
+// and leaves change paths and history to git status and git log.
 #[test]
 fn status_reports_current_branch_relationships_context_and_changes() {
     let directory = repository();
@@ -82,19 +83,25 @@ fn status_reports_current_branch_relationships_context_and_changes() {
     assert_eq!(value["messages"]["pending"]["total"], 0);
     assert_eq!(value["participants"]["total"], 0);
     assert_eq!(value["worktrees"]["entries"][0]["branch"], "feature/brief");
+    let worktree = &value["worktrees"]["entries"][0];
+    assert_eq!(worktree["diff_stat"]["files"], 1);
+    assert_eq!(worktree["diff_stat"]["insertions"], 1);
+    assert_eq!(worktree["diff_stat"]["deletions"], 0);
+    assert_eq!(worktree["untracked_files"], 1);
     assert_eq!(value["attention"].as_array().map(Vec::len), Some(0));
 
     let human = ok(&git_flow(directory.path(), &["status"]));
-    assert!(human.contains("feature/brief (feature → develop)"), "human branch header: {human}");
-    assert!(human.contains("uncommitted changes: 1 staged, 1 untracked"), "human change summary: {human}");
-    assert!(human.contains("2 ahead of develop"), "human base relation: {human}");
-    assert!(!human.contains("includes all"), "human relations use plain ahead/behind phrasing: {human}");
-    assert!(human.contains("planning note · anchor"), "human context anchor: {human}");
-    assert!(human.contains("Ship a reliable branch briefing."), "human context note: {human}");
-    assert!(human.contains("upstream not configured"), "human upstream: {human}");
-    let summary_at = human.find("uncommitted changes").expect("summary change counts");
-    let detail_at = human.find("\nChanges").expect("change detail section");
-    assert!(summary_at < detail_at, "summary must precede detail sections: {human}");
+    assert!(human.starts_with("feature/brief → develop"), "human branch header: {human}");
+    assert!(human.contains("2 ahead of develop"), "parent relation shows when no upstream conveys it: {human}");
+    assert!(human.contains("Planning note: "), "human references the note by anchor hash: {human}");
+    assert!(
+        !human.contains("Ship a reliable branch briefing."),
+        "human output must not restate the note body; JSON and recall carry it: {human}"
+    );
+    assert!(!human.contains("staged.txt"), "change paths belong to git status, not human status: {human}");
+    assert!(!human.contains("untracked.txt"), "change paths belong to git status, not human status: {human}");
+    assert!(!human.contains("upstream not configured"), "unconfigured upstream is not human-status news: {human}");
+    assert!(human.contains("⇣1 +1 -0 ?"), "worktree diff summary mirrors prompt diffstats plus untracked: {human}");
 }
 
 // Registrations and messages are actionable coordination context. Status shows
@@ -154,8 +161,11 @@ fn status_reports_named_participants_and_pending_messages_without_mutation() {
     assert!(human.contains("model: openai/gpt-5.6-sol"), "participant model should be shown: {human}");
     assert!(human.contains("last observed activity:"), "participant observed activity should be shown: {human}");
     assert!(human.contains("Please check the branch relationship."), "message body should be readable: {human}");
-    assert!(human.contains("reported there: Review agent"), "worktree report cross-reference: {human}");
-    assert!(human.contains("1 pending"), "human status should report pending messages: {human}");
+    assert!(human.contains("(1 pending)"), "human status should report pending messages: {human}");
+    assert!(human.contains("git flow messages reply"), "reply command hint should be shown: {human}");
+    let worktrees_at = human.find("\nWorktrees:").expect("merged worktrees view");
+    let agent_at = human.find("Review agent").expect("nested participant");
+    assert!(worktrees_at < agent_at, "participant must nest under its worktree: {human}");
 
     let notes_after =
         String::from_utf8_lossy(&git(directory.path(), &["rev-parse", "refs/notes/messages/local"]).stdout)
@@ -195,7 +205,8 @@ fn status_handles_an_unchecked_out_branch_and_rejects_unknown_branches() {
     let human = ok(&git_flow(directory.path(), &["status", "feature/other"]));
     assert!(human.contains("not checked out in any worktree"), "human checkout state: {human}");
     assert!(!human.contains("working tree clean"), "unavailable changes must not claim clean: {human}");
-    assert!(human.contains("diverged"), "human base divergence: {human}");
+    assert!(human.contains("diverged from develop"), "human base divergence: {human}");
+    assert!(human.contains("git flow update"), "sync hint for a diverged branch: {human}");
 
     let missing = git_flow(directory.path(), &["status", "feature/missing"]);
     assert!(!missing.status.success(), "unknown branch must fail");
@@ -203,8 +214,9 @@ fn status_handles_an_unchecked_out_branch_and_rejects_unknown_branches() {
 }
 
 // A paused update leaves Git merge state and git-flow continuation state. The
-// status briefing must recover the exact action, step, target, conflict paths,
-// and continue/abort commands so a returning agent knows how to resume safely.
+// status briefing must recover the exact action, step, target, and
+// continue/abort commands so a returning agent knows how to resume safely.
+// Conflict paths themselves belong to git status in the worktree.
 #[test]
 fn status_reports_paused_operations_and_conflicts() {
     let directory = setup_topic_update_conflict("merge");
@@ -221,15 +233,14 @@ fn status_reports_paused_operations_and_conflicts() {
 
     let human = ok(&git_flow(directory.path(), &["status"]));
     assert!(
-        human.contains("⚠ Operation in progress: update · step merge · target develop"),
-        "paused operation leads the summary: {human}"
+        human.contains("⚠ update in progress (step merge → develop)"),
+        "paused flow operation leads the warnings: {human}"
     );
     assert!(
         human.contains("continue: git flow update --continue · abort: git flow update --abort"),
         "resume commands: {human}"
     );
-    assert!(human.contains("uncommitted changes: 1 conflict"), "conflict count in summary: {human}");
-    assert!(human.contains("conflict.txt"), "conflict path should be identified: {human}");
+    assert!(!human.contains("conflict.txt"), "conflict paths belong to git status, not human status: {human}");
 }
 
 // A detached HEAD has live checkout and change facts but no branch identity,
@@ -254,7 +265,7 @@ fn status_reports_detached_head_with_explicit_unavailability() {
     assert_eq!(value["complete"], false);
 
     let human = ok(&git_flow(directory.path(), &["status"]));
-    assert!(human.contains("detached HEAD ·"), "detached heading: {human}");
+    assert!(human.starts_with("detached HEAD"), "detached heading: {human}");
     assert!(human.contains("base unavailable"), "detached base state: {human}");
 }
 
@@ -287,6 +298,6 @@ fn status_surfaces_shared_config_drift_in_attention() {
 
     let human = ok(&git_flow(directory.path(), &["status"]));
     let drift_at = human.find("gitflow.branch.feature.parent").expect("human drift attention");
-    let skills_at = human.find("\nSkills:").expect("human skills line");
-    assert!(drift_at < skills_at, "attention must lead the briefing, not trail it: {human}");
+    let quiet_at = human.find("no pending messages").expect("closing quiet line");
+    assert!(drift_at < quiet_at, "attention must lead the briefing, not trail it: {human}");
 }
