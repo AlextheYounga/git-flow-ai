@@ -1,0 +1,42 @@
+# Coordination messages as Git notes on recipient branches
+
+intent: Make agent coordination lightweight by attaching messages to the work they concern, so agents encounter them through recall and existing Git Flow checkpoints without an inbox or a separate message service. Keep internal coordination local, avoid changing branch history, and expose messages to external participants only through deliberate publication.
+
+decision: Replace the `git-flow/messages` branch trunk and its message, reply, resolve, sync, notice, and status machinery with Git notes under dedicated message refs. The message trunk has never been used and this project is pre-release, so remove the old implementation entirely without migration, compatibility layers, or message retention.
+
+## Storage and discovery
+
+decision: Attach each message to an existing commit on the recipient's branch rather than creating a message commit or moving the branch. Record the intended branch with the message so Git Flow can distinguish messages for a branch when multiple branches point at the same commit. Attaching a message must not change a commit ID, branch ref, worktree, or index.
+
+decision: Keep internal and external messages in separate notes refs under the messages namespace, working names `refs/notes/messages/local` and `refs/notes/messages/external`. Git transfers a notes ref as a whole, so the separate external ref lets Git Flow publish only messages explicitly selected as external without exposing unrelated internal messages. Keep both refs separate from `refs/notes/commits`, which holds project reasoning.
+
+constraint: Notes attach to commits, not moving branch names. Recall and coordination checkpoints must find messages attached to earlier commits in the recipient branch's history, preserve branch targeting across Git Flow's own rebases and renames, and avoid showing a message on unrelated branches that share a commit. Concurrent message updates must not overwrite unrelated messages attached to the same commit.
+
+## Recipient behavior
+
+decision: A recipient handles a pending message by replying or deleting it. Replying acknowledges the message and sends a response or follow-up to the sender; deleting removes that message from the recipient's active view without sending a reply. A follow-up question is sent as a reply, so the recipient does not need a separate acknowledgement action. Deleting one message must not affect other messages attached to the same commit.
+
+## External sharing
+
+decision: Internal messages remain local and are never published automatically. An agent explicitly marks an external message when creating it; it is stored in the external notes ref, attaches to an existing commit on the recipient's branch with the intended branch recorded, and does not create a branch commit or advance any branch. Publication is left to an explicit push or command issued after sending; hooks do not perform network access.
+
+constraint: An ordinary branch fetch does not fetch Git notes, so external recipients need to explicitly synchronize the external notes ref before recall or local checkpoints can show those messages. Anyone with access to the shared ref can read published messages; branch targeting controls presentation, not privacy or authentication. Deleting or replacing a message does not guarantee erasure from remote history or clones that already fetched it.
+
+constraint: Guard against accidental publication of the local messages ref, including mirror pushes, while keeping external publication deliberate. A local pre-push guard is advisory and bypassable rather than an access control.
+
+## Rejected alternatives
+
+rejected: Continuing the separate `git-flow/messages` branch trunk, because empty message commits require custom synchronization and merge-history handling and mix messaging machinery with branch history.
+
+rejected: Putting message commits on the sender's branch, because the recipient would not know to fetch them and the sender's work would own the message. Putting message commits on the recipient's branch would advance that branch or require rewriting commit IDs and filtering history; notes attach without changing either branch or commit identity.
+
+rejected: Storing coordination messages in `refs/notes/commits`, because that ref carries project reasoning and is transferred by existing notes workflows rather than serving as the internal message channel.
+
+rejected: Publishing internal messages or exposing them externally automatically, because internal coordination context must not silently become visible to external participants.
+
+## Open questions
+
+- Exact command names and flags for sending, replying, deleting, addressing branches, marking messages external, and pushing or fetching message notes remain to be designed. `--external` is the established concept for selecting an externally shareable message.
+- The representation for acknowledgements, replies, and deletions across clones must safely merge concurrent note updates without losing messages or resurrecting handled ones.
+- The mechanics for preserving branch-targeted notes through Git Flow rebases, renames, squash, and finish operations need detailed design.
+- Whether replies and acknowledgements to external messages share the explicit publication step or are published separately is not yet settled.
