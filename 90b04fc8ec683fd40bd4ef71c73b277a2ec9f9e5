@@ -1,0 +1,15 @@
+# Persistent agent reports and observed activity
+
+intent: Agent registration should not require an unregister step that agents reliably forget. Treat registration as a persistent local report of an agent and its work, and show last observed activity from Git and coordination history instead of claiming whether an agent is currently running. Require every registration to state its model so model attribution and reporting are explicit.
+
+decision: Remove `git flow agents unregister` and all instructions to unregister. Registrations remain clone-local reports shared by linked worktrees, are never synchronized or automatically expired, and accumulate as history. Existing records remain readable; a legacy record without a model displays that the model was not reported. New registrations require `--name`, `--task`, and `--model`; updates preserve the reported model when omitted and require it if a legacy record has none.
+
+decision: `git flow agents list` and `git flow status` attach the last observed activity for each reported participant. Candidate observations are the latest reflog update for a reported branch (time, Git actor, commit, reflog subject) and coordination message activity by the reported identity. Participants are sorted by latest observed activity with report timestamps as fallback. These are labeled observations related to the reported work, not proof that the registered agent performed every update or is still active; current worktree state remains separate observed Git state.
+
+decision: Commit authorship uses a participant registration's model only when the current caller's session environment (`GIT_FLOW_SESSION_ID`, `OPENCODE_SESSION_ID`, or `CLAUDE_CODE_SESSION_ID`) matches the registration's session id. Fallback order remains session-matched registration, `gitflow.authorship.model`, then OpenCode active-author lookup. Matching by worktree or message identity alone no longer selects a model, so persistent or stale registrations cannot attribute another caller's commit. Existing authorship notes remain readable.
+
+rejected: Keeping unregister for manual cleanup, automatic registration expiry, heartbeats, or claiming live active/inactive state, because they add bookkeeping without trustworthy evidence and reports may remain useful after work ends.
+
+rejected: Selecting a model from the newest registration sharing a worktree or email, because checkouts, identities, and sessions can be reused and that would silently misattribute later commits.
+
+constraint: Reflogs are local and may expire or be absent; missing observations mean not observed rather than inactive. Registered names, models, identities, and message senders are self-reported attribution, not authentication. Activity reporting and status remain read-only and perform no network access.
