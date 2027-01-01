@@ -1,1 +1,3 @@
 intent: Let agents record dated review notes on branch anchors separately from planning decisions and commit context.
+
+decision: Reviews share refs/notes/commits and use a structural marker so recall exposes them as review/context without parsing findings as planning kinds.
