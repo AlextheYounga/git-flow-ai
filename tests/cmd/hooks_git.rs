@@ -187,9 +187,9 @@ fn post_commit_hook_chains_existing_hook_before_authorship_record() {
     assert!(note_text.contains("\"model\":\"model\""), "authorship note: {note_text}");
 }
 
-// The opt-in coordination pre-commit hook must preserve an existing hook's
-// authority: its stdout/stderr and exact exit status survive, and its failure
-// stops the commit without running the coordination notice.
+// The unified pre-commit hook must preserve an existing hook's authority: its
+// stdout/stderr and exact exit status survive, and its failure stops the commit
+// without running git-flow's notice or capture work.
 #[cfg(unix)]
 #[test]
 fn coordination_pre_commit_chains_original_failure_without_running_notice() {
@@ -205,7 +205,7 @@ fn coordination_pre_commit_chains_original_failure_without_running_notice() {
     );
     ok(&git_flow(repo, &["init", "--defaults", "--no-skills"]));
     ok(&git_flow(repo, &["agents", "hook", "install"]));
-    assert!(repo.join(".git/hooks/pre-commit.pre-git-flow-coordination").is_file());
+    assert!(repo.join(".git/hooks/pre-commit.pre-git-flow").is_file());
     ok(&git_flow(repo, &["messages", "send", "--branch", "develop", "Should not print after failure"]));
     let before = head(repo);
     fs::write(repo.join("blocked.txt"), "blocked\n").expect("write blocked change");
@@ -241,7 +241,7 @@ fn hooks_use_custom_core_hooks_path_in_main_repository_and_linked_worktree() {
     let custom_hooks = custom_parent.path().join("custom hooks");
     git(repo, &["config", "core.hooksPath", custom_hooks.to_str().expect("UTF-8 custom hooks path")]);
     ok(&git_flow(repo, &["init", "--defaults", "--no-skills"]));
-    for hook in ["commit-msg", "post-commit", "pre-push"] {
+    for hook in ["pre-commit", "prepare-commit-msg", "commit-msg", "post-commit", "pre-push"] {
         assert!(custom_hooks.join(hook).is_file(), "missing custom hook {hook}");
         assert!(custom_hooks.join(format!("{hook}.git-flow-executable")).is_file(), "missing record for {hook}");
     }
@@ -269,9 +269,50 @@ fn hooks_use_custom_core_hooks_path_in_main_repository_and_linked_worktree() {
     assert!(note_text.contains("\"model\":\"model\""), "authorship note: {note_text}");
 
     ok(&git_flow(repo, &["agents", "hook", "install"]));
-    assert!(custom_hooks.join("pre-commit").is_file(), "coordination hook must use custom hooksPath");
+    assert!(custom_hooks.join("pre-commit").is_file(), "pre-commit hook must use custom hooksPath");
     assert!(custom_hooks.join("pre-commit.git-flow-executable").is_file());
     ok(&git_flow(repo, &["agents", "hook", "uninstall"]));
     assert!(!custom_hooks.join("pre-commit").exists());
     assert!(!custom_hooks.join("pre-commit.git-flow-executable").exists());
+}
+
+// Repositories initialized before the unified hook used the opt-in
+// coordination launcher with its own backup name. Re-running init must migrate
+// that original user hook to the canonical backup, run it once (never
+// recursively through the legacy launcher), and remove the legacy backup name.
+#[cfg(unix)]
+#[test]
+fn init_migrates_legacy_coordination_pre_commit_and_runs_original_once() {
+    let directory = repository();
+    let repo = directory.path();
+    let existing = install_existing_hook(
+        repo,
+        "pre-commit",
+        "#!/bin/sh\nprintf 'legacy-original-ran\\n'\nprintf 'legacy-original-ran\\n' >> \"$(git rev-parse --show-toplevel)/legacy-count\"\n",
+    );
+    let hooks = repo.join(".git/hooks");
+    let legacy_backup = hooks.join("pre-commit.pre-git-flow-coordination");
+    fs::rename(&existing, &legacy_backup).expect("move original to legacy backup");
+    let legacy_script = "#!/bin/sh\n\
+        # git-flow coordination hook (managed by 'git flow agents hook install')\n\
+        exec \"$(dirname \"$0\")/../..\"/fake-git-flow hook pre-commit-coordination pre-commit.pre-git-flow-coordination \"$0\" \"$@\"\n";
+    fs::write(&existing, legacy_script).expect("write legacy managed hook");
+    make_executable(&existing);
+
+    ok(&git_flow(repo, &["init", "--defaults", "--no-skills"]));
+    assert!(hooks.join("pre-commit.pre-git-flow").is_file(), "original hook must use canonical backup");
+    assert!(!legacy_backup.exists(), "legacy backup must be migrated");
+    let installed = fs::read_to_string(&existing).expect("read installed pre-commit hook");
+    assert!(installed.contains("# git-flow provenance hook"));
+
+    fs::write(repo.join("legacy.txt"), "legacy\n").expect("write change");
+    ok(&git(repo, &["add", "legacy.txt"]));
+    let committed = git_attempt(repo, &["commit", "-m", "feat: migrated legacy hook"], &[]);
+    let output = text(&committed);
+    assert!(committed.status.success(), "commit failed: {output}");
+    assert_eq!(
+        fs::read_to_string(repo.join("legacy-count")).expect("read original hook count").lines().count(),
+        1,
+        "migrated original hook must run exactly once: {output}"
+    );
 }

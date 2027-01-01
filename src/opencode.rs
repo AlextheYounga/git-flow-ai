@@ -64,16 +64,6 @@ pub(crate) fn derive(
     Ok(derive_from_connection(repo, &connection, commits, want_prompts, want_authors))
 }
 
-/// Find the model belonging to the OpenCode shell call currently running a
-/// commit-producing command in this repository. Requires the exact
-/// `OPENCODE_SESSION_ID`; never falls back to another session or to raw
-/// repo/worktree timestamps.
-pub(crate) fn active_author(repo: &Repo, now_ms: i64) -> Option<AuthorRecord> {
-    let session_id =
-        env::var("OPENCODE_SESSION_ID").ok().map(|value| value.trim().to_owned()).filter(|value| !value.is_empty())?;
-    exact_session_capture(repo, &session_id, now_ms, false, true).and_then(|capture| capture.author)
-}
-
 fn call_is_active(call: &ShellCall, now_ms: i64) -> bool {
     match call.status.as_deref() {
         Some("completed" | "error" | "aborted") => call.end_ms >= now_ms.saturating_sub(CLOCK_TOLERANCE_MS),

@@ -27,6 +27,14 @@ fn enforcement_blocks_unidentified_agent_and_warn_allows_without_changing_captur
         "blocked commit must not create a commit"
     );
 
+    let unregistered =
+        commit_env(repo, &[("CLAUDECODE", "1"), ("GIT_FLOW_SESSION_ID", "claude-session-1")], "unregistered session");
+    assert!(
+        !unregistered.status.success(),
+        "an arbitrary session token must not bypass registration: {}",
+        output_text(&unregistered)
+    );
+
     register_agent(repo, "claude-session-1", "openai/gpt-5.6-sol");
     let retried =
         commit_env(repo, &[("CLAUDECODE", "1"), ("GIT_FLOW_SESSION_ID", "claude-session-1")], "blocked change");
@@ -209,10 +217,13 @@ fn amend_captures_own_context_and_preserves_original_notes() {
         ("PI_MODEL", "second-model"),
     ];
     stage_file(repo, "amend.txt", "second\n");
-    let amended = commit_env(repo, &second_envs, "amended message");
+    let amended = command_with_env("git", repo, &["commit", "--amend", "-q", "-m", "amended message"], &second_envs);
     assert!(amended.status.success(), "{}", output_text(&amended));
     let replacement = head(repo);
     assert_ne!(replacement, original);
+    let original_parents = git_ok(repo, &["show", "-s", "--format=%P", &original]).stdout;
+    let replacement_parents = git_ok(repo, &["show", "-s", "--format=%P", &replacement]).stdout;
+    assert_eq!(replacement_parents, original_parents, "amend must replace, not follow, the original commit");
     let prompts = prompt_note(repo, &replacement).expect("amended prompt note");
     assert!(prompts.contains("second prompt"), "{prompts}");
     assert!(!prompts.contains("first prompt"), "{prompts}");
@@ -332,6 +343,56 @@ fn concurrent_worktree_commits_do_not_cross_attribute_or_lose_notes() {
     assert!(prompts_b.contains("\"message_id\":\"pi:pi-b:u1\""), "{prompts_b}");
     assert_eq!(model_text(&author_note(repo, &commit_a).expect("author A")), vec!["openai/model-a".to_owned()]);
     assert_eq!(model_text(&author_note(repo, &commit_b).expect("author B")), vec!["openai/model-b".to_owned()]);
+}
+
+// `git flow init` installs the unified pre-commit, prepare-commit-msg,
+// commit-msg, and post-commit hooks. Through those installed launchers a real
+// commit enforces agent identity and attaches the exact session's prompt and
+// model without any hidden command invocation.
+#[test]
+fn init_installed_hooks_enforce_and_capture_commit_provenance() {
+    let directory = repository();
+    let repo = directory.path();
+    let data_home = temp_dir();
+    flow_ok(repo, data_home.path(), &["init", "--defaults", "--no-skills"]);
+    git_ok(repo, &["config", "gitflow.notes.enabled", "true"]);
+    git_ok(repo, &["config", "gitflow.authorship.mode", "notes"]);
+    let hooks = repo.join(".git/hooks");
+    for hook in ["pre-commit", "prepare-commit-msg", "commit-msg", "post-commit", "pre-push"] {
+        assert!(hooks.join(hook).is_file(), "init must install {hook}");
+        assert!(hooks.join(format!("{hook}.git-flow-executable")).is_file(), "init must record executable for {hook}");
+    }
+
+    stage_file(repo, "blocked.txt", "blocked\n");
+    let before = git_at(repo, &["rev-parse", "--verify", "HEAD"], &[]).status.success();
+    let blocked = commit_env(repo, &[("CLAUDECODE", "1")], "blocked by init hook");
+    assert!(!blocked.status.success(), "init pre-commit hook must enforce agent identity: {}", output_text(&blocked));
+    assert_eq!(
+        git_at(repo, &["rev-parse", "--verify", "HEAD"], &[]).status.success(),
+        before,
+        "blocked commit must not create a commit"
+    );
+
+    let session_file =
+        pi_session_file(repo, "init-session.jsonl", "pi-init", &[("u1", now_ms() - 10_000, "init prompt")]);
+    let file = session_file.to_string_lossy().into_owned();
+    let committed = commit_env(
+        repo,
+        &[
+            ("PI_SESSION_ID", "pi-init"),
+            ("PI_SESSION_FILE", &file),
+            ("PI_PROVIDER", "openai"),
+            ("PI_MODEL", "init-model"),
+        ],
+        "init-captured change",
+    );
+    assert!(committed.status.success(), "identified commit failed: {}", output_text(&committed));
+    let commit = head(repo);
+    assert!(prompt_note(repo, &commit).expect("init hook prompt note").contains("init prompt"));
+    assert_eq!(
+        model_text(&author_note(repo, &commit).expect("init hook authorship note")),
+        vec!["openai/init-model".to_owned()]
+    );
 }
 
 // Provenance notes stay local: hooks write only local notes refs and never

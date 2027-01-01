@@ -9,7 +9,7 @@ use std::{
 };
 
 use crate::{
-    authorship,
+    commit_capture,
     coordination::{messages, notice},
     errors::FlowError,
     git::Repo,
@@ -17,6 +17,7 @@ use crate::{
 };
 
 pub(crate) const AUTHORSHIP_MARKER: &str = "# git-flow authorship hook";
+pub(crate) const PROVENANCE_MARKER: &str = "# git-flow provenance hook";
 pub(crate) const COORDINATION_MARKER: &str = "# git-flow coordination hook";
 
 #[derive(Clone, Copy)]
@@ -25,13 +26,35 @@ pub(crate) struct HookSpec {
     pub backup_name: &'static str,
     pub marker: &'static str,
     pub script: &'static str,
+    pub legacy_marker: Option<&'static str>,
+    pub legacy_backup_name: Option<&'static str>,
 }
+
+pub(crate) const PRE_COMMIT: HookSpec = HookSpec {
+    name: "pre-commit",
+    backup_name: "pre-commit.pre-git-flow",
+    marker: PROVENANCE_MARKER,
+    script: include_str!("git_hooks/pre-commit.sh"),
+    legacy_marker: Some(COORDINATION_MARKER),
+    legacy_backup_name: Some("pre-commit.pre-git-flow-coordination"),
+};
+
+pub(crate) const PREPARE_COMMIT_MSG: HookSpec = HookSpec {
+    name: "prepare-commit-msg",
+    backup_name: "prepare-commit-msg.pre-git-flow",
+    marker: PROVENANCE_MARKER,
+    script: include_str!("git_hooks/prepare-commit-msg.sh"),
+    legacy_marker: None,
+    legacy_backup_name: None,
+};
 
 pub(crate) const COMMIT_MSG: HookSpec = HookSpec {
     name: "commit-msg",
     backup_name: "commit-msg.pre-git-flow",
     marker: AUTHORSHIP_MARKER,
     script: include_str!("git_hooks/commit-msg.sh"),
+    legacy_marker: None,
+    legacy_backup_name: None,
 };
 
 pub(crate) const POST_COMMIT: HookSpec = HookSpec {
@@ -39,6 +62,8 @@ pub(crate) const POST_COMMIT: HookSpec = HookSpec {
     backup_name: "post-commit.pre-git-flow",
     marker: AUTHORSHIP_MARKER,
     script: include_str!("git_hooks/post-commit.sh"),
+    legacy_marker: None,
+    legacy_backup_name: None,
 };
 
 pub(crate) const PRE_PUSH: HookSpec = HookSpec {
@@ -46,16 +71,11 @@ pub(crate) const PRE_PUSH: HookSpec = HookSpec {
     backup_name: "pre-push.pre-git-flow",
     marker: AUTHORSHIP_MARKER,
     script: include_str!("git_hooks/pre-push.sh"),
+    legacy_marker: None,
+    legacy_backup_name: None,
 };
 
-pub(crate) const COORDINATION_PRE_COMMIT: HookSpec = HookSpec {
-    name: "pre-commit",
-    backup_name: "pre-commit.pre-git-flow-coordination",
-    marker: COORDINATION_MARKER,
-    script: include_str!("git_hooks/pre-commit-coordination.sh"),
-};
-
-pub(crate) const AUTHORSHIP_HOOKS: [HookSpec; 3] = [COMMIT_MSG, POST_COMMIT, PRE_PUSH];
+pub(crate) const MANAGED_HOOKS: [HookSpec; 5] = [PRE_COMMIT, PREPARE_COMMIT_MSG, COMMIT_MSG, POST_COMMIT, PRE_PUSH];
 
 pub(crate) fn executable_record_path(hook_path: &Path) -> PathBuf {
     let mut path = hook_path.as_os_str().to_os_string();
@@ -68,9 +88,13 @@ pub(crate) fn install_hook(hooks_dir: &Path, spec: &HookSpec, executable: &Path)
     let hook_path = hooks_dir.join(spec.name);
     let existing = if hook_path.exists() { fs::read_to_string(&hook_path).unwrap_or_default() } else { String::new() };
     let managed = hook_path.exists() && existing.contains(spec.marker);
+    let legacy_managed = hook_path.exists() && spec.legacy_marker.is_some_and(|marker| existing.contains(marker));
     let record = executable_record_path(&hook_path);
-    validate_executable_record(&record, managed, spec.name)?;
-    if hook_path.exists() && !managed {
+    validate_executable_record(&record, managed || legacy_managed, spec.name)?;
+    if let Some(legacy_backup_name) = spec.legacy_backup_name {
+        migrate_legacy_backup(hooks_dir, spec, legacy_backup_name)?;
+    }
+    if hook_path.exists() && !managed && !legacy_managed {
         let backup = hooks_dir.join(spec.backup_name);
         if backup.exists() {
             return Err(format!("cannot preserve existing {} hook: {} already exists", spec.name, backup.display()));
@@ -83,6 +107,28 @@ pub(crate) fn install_hook(hooks_dir: &Path, spec: &HookSpec, executable: &Path)
         .map_err(|error| format!("record git-flow executable for {} hook: {error}", spec.name))?;
     fs::write(&hook_path, spec.script).map_err(|error| format!("write {} hook: {error}", spec.name))?;
     set_executable(&hook_path, spec.name)
+}
+
+/// The old opt-in coordination hook preserved user hooks under a separate
+/// backup name. Move that original hook to the canonical backup before
+/// installing the unified pre-commit launcher so the user hook keeps running
+/// once, under the single managed owner.
+fn migrate_legacy_backup(hooks_dir: &Path, spec: &HookSpec, legacy_backup_name: &str) -> Result<(), String> {
+    let legacy = hooks_dir.join(legacy_backup_name);
+    if !legacy.exists() {
+        return Ok(());
+    }
+    let canonical = hooks_dir.join(spec.backup_name);
+    if canonical.exists() {
+        return Err(format!(
+            "cannot install {} hook: both legacy backup {} and current backup {} exist",
+            spec.name,
+            legacy.display(),
+            canonical.display()
+        ));
+    }
+    fs::rename(&legacy, &canonical)
+        .map_err(|error| format!("migrate legacy {} backup {}: {error}", spec.name, legacy.display()))
 }
 
 fn validate_executable_record(record: &Path, managed: bool, name: &str) -> Result<(), String> {
@@ -128,12 +174,36 @@ fn set_executable(path: &Path, name: &str) -> Result<(), String> {
 /// arm here.
 pub(crate) fn run(kind: &str, backup_name: &str, hook_path: &Path, args: &[OsString]) -> Result<u8, FlowError> {
     match kind {
+        "pre-commit" | "pre-commit-coordination" => Ok(run_pre_commit(backup_name, hook_path, args)),
+        "prepare-commit-msg" => Ok(run_prepare_commit_msg(backup_name, hook_path, args)),
         "commit-msg" => Ok(run_commit_msg(backup_name, hook_path, args)),
         "post-commit" => Ok(run_post_commit(backup_name, hook_path, args)),
-        "pre-commit-coordination" => Ok(run_pre_commit_coordination(backup_name, hook_path, args)),
         "pre-push" => run_pre_push(backup_name, hook_path, args),
         _ => Err(FlowError::InvalidInput(format!("unknown Git hook: {kind}"))),
     }
+}
+
+fn run_pre_commit(backup_name: &str, hook_path: &Path, args: &[OsString]) -> u8 {
+    if let Some(code) = chain_original(&original_hook_path(backup_name, hook_path), args, None) {
+        return code;
+    }
+    if let Err(error) = commit_capture::pre_commit() {
+        eprintln!("{error}");
+        return 1;
+    }
+    0
+}
+
+fn run_prepare_commit_msg(backup_name: &str, hook_path: &Path, args: &[OsString]) -> u8 {
+    if let Some(code) = chain_original(&original_hook_path(backup_name, hook_path), args, None) {
+        return code;
+    }
+    if let Some(message_file) = args.first() {
+        let source = args.get(1).and_then(|value| value.to_str());
+        let sha = args.get(2).and_then(|value| value.to_str());
+        let _ = commit_capture::prepare_commit_msg(Path::new(message_file), source, sha);
+    }
+    0
 }
 
 fn run_commit_msg(backup_name: &str, hook_path: &Path, args: &[OsString]) -> u8 {
@@ -141,7 +211,7 @@ fn run_commit_msg(backup_name: &str, hook_path: &Path, args: &[OsString]) -> u8 
         return code;
     }
     if let Some(message_file) = args.first() {
-        let _ = authorship::apply_commit_msg_hook(Path::new(message_file));
+        let _ = commit_capture::commit_msg(Path::new(message_file));
     }
     if let Some(reminder) = note_reminders::commit_hook_reminder() {
         println!("{reminder}");
@@ -154,15 +224,7 @@ fn run_post_commit(backup_name: &str, hook_path: &Path, args: &[OsString]) -> u8
     if let Some(code) = chain_original(&original_hook_path(backup_name, hook_path), args, None) {
         return code;
     }
-    let _ = authorship::record_commit_hook();
-    0
-}
-
-fn run_pre_commit_coordination(backup_name: &str, hook_path: &Path, args: &[OsString]) -> u8 {
-    if let Some(code) = chain_original(&original_hook_path(backup_name, hook_path), args, None) {
-        return code;
-    }
-    notify_after_commit();
+    let _ = commit_capture::post_commit();
     0
 }
 

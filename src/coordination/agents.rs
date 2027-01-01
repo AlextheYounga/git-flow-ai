@@ -322,15 +322,6 @@ pub(crate) fn validate_model(value: &str) -> Result<String, String> {
 }
 
 /// Return the model reported by the most recently updated local participant
-/// whose recorded session id matches the caller's session environment.
-/// Worktree and identity matches alone are not enough because checkouts and
-/// identities can be reused by later callers.
-pub(crate) fn registered_model(repo: &Repo) -> Option<(String, Option<String>, Option<String>)> {
-    let session_id = session_from_environment()?;
-    registered_model_for_session(repo, &session_id)
-}
-
-/// Return the model reported by the most recently updated local participant
 /// whose recorded session id exactly matches `session_id`.
 pub(crate) fn registered_model_for_session(
     repo: &Repo,
