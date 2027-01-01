@@ -287,20 +287,21 @@ fn commit_hook_shows_pending_message_bodies_and_overlapping_branch_files() {
     assert!(!quiet_output.contains("Coordination:"), "quiet commit should not repeat notices: {quiet_output}");
 }
 
-// The Git pre-commit notice hook is opt-in and local-only. Installing it
-// preserves and chains any existing pre-commit hook, reports pending messages
-// with their bodies without blocking the commit, and uninstalling restores the
-// original hook while the default commit-msg hook still delivers notices.
+// The Git pre-commit hook is installed locally by init and by the explicit
+// hook install command. It preserves and chains any existing pre-commit hook,
+// reports pending messages with their bodies without blocking the commit, and
+// uninstalling restores the original hook while the default commit-msg hook
+// still delivers notices.
 #[test]
 fn opt_in_commit_hook_chains_existing_hook_and_reports_pending_mail() {
     let directory = repository();
+    let existing = "#!/bin/sh\necho ran > \"$(git rev-parse --show-toplevel)/existing-hook-ran\"\n";
+    super::hooks_support::install_hook(directory.path(), "pre-commit", existing);
     initialize(directory.path());
     git(directory.path(), &["config", "user.email", "test@example.com"]);
     ok(&git_flow(directory.path(), &["messages", "send", "--branch", "develop", "Pending commit notice"]));
-    let existing = "#!/bin/sh\necho ran > \"$(git rev-parse --show-toplevel)/existing-hook-ran\"\n";
-    super::hooks_support::install_hook(directory.path(), "pre-commit", existing);
     ok(&git_flow(directory.path(), &["agents", "hook", "install"]));
-    assert!(directory.path().join(".git/hooks/pre-commit.pre-git-flow-coordination").is_file());
+    assert!(directory.path().join(".git/hooks/pre-commit.pre-git-flow").is_file());
 
     fs::write(directory.path().join("hook.txt"), "changed\n").expect("write commit file");
     let added = git(directory.path(), &["add", "hook.txt"]);
@@ -317,7 +318,7 @@ fn opt_in_commit_hook_chains_existing_hook_and_reports_pending_mail() {
     ok(&git_flow(directory.path(), &["agents", "hook", "uninstall"]));
     let restored = fs::read_to_string(directory.path().join(".git/hooks/pre-commit")).expect("restored hook");
     assert_eq!(restored, existing, "uninstall must restore the original pre-commit hook");
-    assert!(!directory.path().join(".git/hooks/pre-commit.pre-git-flow-coordination").exists());
+    assert!(!directory.path().join(".git/hooks/pre-commit.pre-git-flow").exists());
 
     fs::write(directory.path().join("second.txt"), "again\n").expect("write second file");
     let added = git(directory.path(), &["add", "second.txt"]);

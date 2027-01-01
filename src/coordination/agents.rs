@@ -1,5 +1,5 @@
 use std::{
-    env, fs,
+    fs,
     io::ErrorKind,
     path::{Path, PathBuf},
     process,
@@ -12,6 +12,7 @@ use serde::{Deserialize, Serialize};
 use crate::{
     chronology::newest_first,
     git::{Repo, same_path},
+    harness,
 };
 
 use super::{messages, now_seconds};
@@ -20,7 +21,6 @@ mod activity;
 
 pub(crate) use activity::ObservedActivity;
 
-const SESSION_ENV_VARS: [&str; 3] = ["GIT_FLOW_SESSION_ID", "OPENCODE_SESSION_ID", "CLAUDE_CODE_SESSION_ID"];
 static NEXT_ID: AtomicU64 = AtomicU64::new(0);
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
@@ -203,9 +203,7 @@ pub(crate) fn list(repo: &Repo) -> Result<AgentList, String> {
 }
 
 fn session_from_environment() -> Option<String> {
-    SESSION_ENV_VARS
-        .iter()
-        .find_map(|name| env::var(name).ok().map(|value| value.trim().to_owned()).filter(|value| !value.is_empty()))
+    harness::session_from_environment()
 }
 
 fn resolve_location_path(directory: &Path, location: &str) -> PathBuf {
@@ -324,15 +322,15 @@ pub(crate) fn validate_model(value: &str) -> Result<String, String> {
 }
 
 /// Return the model reported by the most recently updated local participant
-/// whose recorded session id matches the caller's session environment.
-/// Worktree and identity matches alone are not enough because checkouts and
-/// identities can be reused by later callers.
-pub(crate) fn registered_model(repo: &Repo) -> Option<(String, Option<String>, Option<String>)> {
-    let session_id = session_from_environment()?;
+/// whose recorded session id exactly matches `session_id`.
+pub(crate) fn registered_model_for_session(
+    repo: &Repo,
+    session_id: &str,
+) -> Option<(String, Option<String>, Option<String>)> {
     let records = load_records(repo).ok()?;
     let selected = records
         .into_iter()
-        .filter(|record| record.model.is_some() && record.session_id.as_deref() == Some(session_id.as_str()))
+        .filter(|record| record.model.is_some() && record.session_id.as_deref() == Some(session_id))
         .max_by(|left, right| left.updated_at.cmp(&right.updated_at).then_with(|| left.id.cmp(&right.id)))?;
     Some((selected.model?, selected.name, selected.session_id))
 }

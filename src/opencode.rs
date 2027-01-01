@@ -1,4 +1,5 @@
 mod calls;
+mod exact;
 mod sessions;
 
 use std::{
@@ -17,10 +18,13 @@ use crate::{
     provenance::CommitInfo,
 };
 
-use calls::{ShellCall, command_may_create_commit, load_shell_calls, part_output_contains, previous_commit_call_start};
+use crate::harness::command_may_create_commit;
+use calls::{ShellCall, load_shell_calls, part_output_contains, previous_commit_call_start};
+
+pub(crate) use exact::exact_session_capture;
 use sessions::{load_sessions, project_ids, root_session_id, session_user_messages, worktree_paths};
 
-const BUSY_TIMEOUT: Duration = Duration::from_millis(1500);
+const BUSY_TIMEOUT: Duration = Duration::from_millis(100);
 const CLOCK_TOLERANCE_MS: i64 = 1_000;
 const ACTIVE_LOOKBACK_MS: i64 = 30 * 60 * 1_000;
 
@@ -58,72 +62,6 @@ pub(crate) fn derive(
         return Ok(BTreeMap::new());
     }
     Ok(derive_from_connection(repo, &connection, commits, want_prompts, want_authors))
-}
-
-/// Find the model belonging to the OpenCode shell call currently running a
-/// commit-producing command in this repository. Used by the commit-msg hook.
-pub(crate) fn active_author(repo: &Repo, now_ms: i64) -> Option<AuthorRecord> {
-    let path = database_path()?;
-    if !path.is_file() {
-        return None;
-    }
-    let connection = open_read_only(&path).ok()?;
-    if !has_required_tables(&connection) {
-        return None;
-    }
-    active_author_from_connection(repo, &connection, now_ms)
-}
-
-fn active_author_from_connection(repo: &Repo, connection: &Connection, now_ms: i64) -> Option<AuthorRecord> {
-    let worktrees = worktree_paths(repo);
-    if worktrees.is_empty() {
-        return None;
-    }
-    let project_ids = project_ids(connection, &worktrees);
-    let sessions = load_sessions(connection, &project_ids, &worktrees);
-    if sessions.is_empty() {
-        return None;
-    }
-    let session_ids: Vec<&String> = sessions.keys().collect();
-    let calls = load_shell_calls(
-        connection,
-        &session_ids,
-        &sessions,
-        &worktrees,
-        now_ms.saturating_sub(ACTIVE_LOOKBACK_MS),
-        now_ms.saturating_add(CLOCK_TOLERANCE_MS),
-    );
-    let root_of: BTreeMap<String, String> =
-        sessions.keys().map(|id| (id.clone(), root_session_id(&sessions, id))).collect();
-    let env_session = env::var("OPENCODE_SESSION_ID").ok().filter(|value| !value.is_empty());
-    let env_root = env_session.as_deref().and_then(|id| root_of.get(id).cloned());
-    let mut candidates: Vec<&ShellCall> = calls
-        .iter()
-        .filter(|call| {
-            command_may_create_commit(&call.command)
-                && call.start_ms <= now_ms.saturating_add(CLOCK_TOLERANCE_MS)
-                && call.start_ms >= now_ms.saturating_sub(ACTIVE_LOOKBACK_MS)
-                && call_is_active(call, now_ms)
-        })
-        .collect();
-    if let (Some(env_session), Some(env_root)) = (env_session.as_deref(), env_root.as_deref()) {
-        let preferred: Vec<&ShellCall> = candidates
-            .iter()
-            .copied()
-            .filter(|call| {
-                call.session_id == env_session
-                    || call.session_id == env_root
-                    || root_of.get(&call.session_id).is_some_and(|root| root == env_root)
-            })
-            .collect();
-        if !preferred.is_empty() {
-            candidates = preferred;
-        }
-    }
-    let call = candidates
-        .into_iter()
-        .max_by(|left, right| left.start_ms.cmp(&right.start_ms).then_with(|| left.ordinal.cmp(&right.ordinal)))?;
-    call.author_record()
 }
 
 fn call_is_active(call: &ShellCall, now_ms: i64) -> bool {
@@ -210,27 +148,28 @@ fn derive_from_connection(
                 call.succeeded && call.start_ms <= commit_ms + CLOCK_TOLERANCE_MS && call.end_ms >= commit_ms
             })
             .collect();
-        // Exact output evidence (the commit's abbreviated id printed by git)
-        // disambiguates overlapping tool calls; otherwise prefer the earliest
-        // command that may have created a commit.
+        // Historical derivation requires exact output evidence (the commit's
+        // abbreviated id printed by git). Time overlap across a shared
+        // repository or worktree is never sufficient, and exact evidence that
+        // points at multiple session trees is treated as ambiguous.
         let output_matches: Vec<&ShellCall> = candidates
             .iter()
             .filter(|call| part_output_contains(connection, call, &commit.short_id).unwrap_or(false))
             .copied()
             .collect();
+        let roots: BTreeSet<&str> = output_matches
+            .iter()
+            .map(|call| root_of.get(&call.session_id).map_or(call.session_id.as_str(), String::as_str))
+            .collect();
+        if roots.len() != 1 {
+            continue;
+        }
         let matched = output_matches
             .iter()
             .filter(|call| command_may_create_commit(&call.command))
             .min_by_key(|call| call.start_ms)
             .copied()
-            .or_else(|| output_matches.iter().min_by_key(|call| call.start_ms).copied())
-            .or_else(|| {
-                candidates
-                    .iter()
-                    .filter(|call| command_may_create_commit(&call.command))
-                    .min_by_key(|call| call.start_ms)
-                    .copied()
-            });
+            .or_else(|| output_matches.iter().min_by_key(|call| call.start_ms).copied());
         let Some(call) = matched else {
             continue;
         };

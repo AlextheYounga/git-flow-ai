@@ -2,7 +2,7 @@ use std::path::Path;
 
 use clap::{Arg, ArgMatches, Command};
 
-use crate::{authorship, errors::FlowError};
+use crate::{commit_capture, errors::FlowError};
 
 pub(in crate::cmd) fn command() -> Command {
     Command::new("authorship")
@@ -15,9 +15,9 @@ pub(in crate::cmd) fn run(matches: &ArgMatches) -> Result<(), FlowError> {
     match matches.subcommand() {
         Some(("hook", arguments)) => {
             let file = arguments.get_one::<String>("file").map_or_default(String::as_str);
-            authorship::apply_commit_msg_hook(Path::new(file)).map_err(FlowError::External)
+            commit_capture::commit_msg(Path::new(file)).map_err(FlowError::External)
         }
-        Some(("post-commit", _)) => authorship::record_commit_hook().map_err(FlowError::External),
+        Some(("post-commit", _)) => commit_capture::post_commit().map_err(FlowError::External),
         _ => Ok(()),
     }
 }

@@ -52,12 +52,12 @@ pub(super) fn command() -> Command {
         )
         .subcommand(
             Command::new("hook")
-                .about("Install or remove the opt-in local coordination pre-commit hook")
+                .about("Install or remove the local git-flow pre-commit hook")
                 .subcommand_required(true)
                 .arg_required_else_help(true)
-                .subcommand(Command::new("install").about("Install a chained local pre-commit notice hook"))
+                .subcommand(Command::new("install").about("Install the chained local pre-commit hook"))
                 .subcommand(
-                    Command::new("uninstall").about("Remove the coordination hook and restore any chained hook"),
+                    Command::new("uninstall").about("Remove the git-flow pre-commit hook and restore any chained hook"),
                 ),
         )
 }
@@ -191,12 +191,12 @@ fn manage_hook(repo: &Repo, arguments: &ArgMatches) -> Result<(), FlowError> {
     match arguments.subcommand() {
         Some(("install", _)) => {
             hook::install(repo).map_err(FlowError::External)?;
-            println!("Installed local coordination pre-commit hook.");
+            println!("Installed local git-flow pre-commit hook.");
             Ok(())
         }
         Some(("uninstall", _)) => {
             hook::uninstall(repo).map_err(FlowError::External)?;
-            println!("Removed coordination pre-commit hook.");
+            println!("Removed git-flow pre-commit hook.");
             Ok(())
         }
         None => Ok(()),

@@ -1,4 +1,4 @@
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 
 use serde::{Deserialize, Serialize};
 
@@ -9,8 +9,6 @@ use crate::{
 };
 
 mod hook;
-
-pub(crate) use hook::{apply_commit_msg_hook, record_commit_hook};
 
 pub(crate) const AUTHORSHIP_NOTES_REF: &str = "refs/notes/authorship";
 pub(crate) const AUTHORSHIP_MODE_KEY: &str = "gitflow.authorship.mode";
@@ -249,40 +247,6 @@ fn capture_notes_branch(repo: &Repo, parent: &str, branch: &str) -> Result<Vec<S
         }
     }
     Ok(commits.iter().filter(|commit| present.contains(&commit.id)).map(|commit| commit.id.clone()).collect())
-}
-
-pub(crate) fn records_for_commits(
-    repo: &Repo,
-    commits: &[CommitInfo],
-    allow_derive: bool,
-) -> BTreeMap<String, Vec<AuthorRecord>> {
-    let mut result = BTreeMap::new();
-    let mut missing = Vec::new();
-    for commit in commits {
-        match provenance::read_records::<AuthorRecord>(repo, AUTHORSHIP_NOTES_REF, &commit.id) {
-            Ok(records) if !records.is_empty() => {
-                result.insert(commit.id.clone(), records);
-            }
-            _ if is_release_bump_subject(&commit.subject) => {}
-            _ => missing.push(commit.clone()),
-        }
-    }
-    if missing.is_empty() || !allow_derive || mode(repo) != AuthorshipMode::Notes {
-        return result;
-    }
-    let derived = opencode::derive(repo, &missing, false, true).unwrap_or_default();
-    for commit in &missing {
-        let Some(entry) = derived.get(&commit.id) else {
-            continue;
-        };
-        if entry.authors.is_empty() {
-            continue;
-        }
-        if provenance::persist_records(repo, AUTHORSHIP_NOTES_REF, &commit.id, &entry.authors).is_ok() {
-            result.insert(commit.id.clone(), entry.authors.clone());
-        }
-    }
-    result
 }
 
 pub(crate) fn consolidate_onto(repo: &Repo, destination: &str, sources: &[String]) -> Result<bool, String> {

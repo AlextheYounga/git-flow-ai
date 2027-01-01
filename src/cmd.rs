@@ -3,11 +3,13 @@ mod authorship;
 mod config;
 mod delete;
 mod finish;
+mod hook;
 mod init;
 mod integrate;
 mod messages;
 mod notes;
 mod overview;
+mod provenance;
 mod publish;
 mod recall;
 mod rename;
@@ -17,11 +19,17 @@ mod topic;
 mod update;
 pub mod version;
 mod worktree;
-use std::process::ExitCode;
+use std::{env, ffi::OsStr, process::ExitCode};
 
 use clap::Command;
 
 pub fn execute() -> ExitCode {
+    let mut raw_arguments = env::args_os();
+    let _program = raw_arguments.next();
+    if raw_arguments.next().is_some_and(|command| command == OsStr::new("hook")) {
+        let arguments = raw_arguments.collect::<Vec<_>>();
+        return hook::run(&arguments);
+    }
     let mut root = root_command();
     let matches = root.clone().get_matches();
 
@@ -34,6 +42,7 @@ pub fn execute() -> ExitCode {
         Some(("delete", arguments)) => delete::run_shorthand(arguments),
         Some(("integrate", arguments)) => integrate::run(arguments),
         Some(("notes", arguments)) => notes::run(arguments),
+        Some(("provenance", arguments)) => provenance::run(arguments),
         Some(("overview", _)) => overview::run(),
         Some(("publish", arguments)) => publish::run_shorthand(arguments),
         Some(("recall", arguments)) => recall::run(arguments),
@@ -81,6 +90,7 @@ fn root_command() -> Command {
         .subcommand(delete::shorthand_command())
         .subcommand(integrate::command())
         .subcommand(notes::command())
+        .subcommand(provenance::command())
         .subcommand(finish::shorthand_command())
         .subcommand(overview::command())
         .subcommand(publish::shorthand_command())

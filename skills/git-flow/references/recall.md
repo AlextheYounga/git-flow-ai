@@ -1,10 +1,12 @@
 # Context Recall
 
-Run `git flow recall` and synthesize what it reports. Without `--prompts` or
-`--authorship` the command is read-only: it collects relevant commit messages
-and `refs/notes/commits` evidence without changing refs, notes, the index, or
-the working tree. If the command is not installed or the repository has no
-history, say so when relevant and continue from available project context.
+Run `git flow recall` and synthesize what it reports. Plain recall follows the
+configured provenance defaults and may update local prompt and authorship note
+refs; it never changes branch history, `refs/notes/commits`, the index, or the
+working tree. Git Flow does not automatically fetch or push those provenance
+refs, but ordinary Git can publish or retrieve them explicitly. If the command
+is not installed or the repository has no history, say so when relevant and
+continue from available project context.
 
 ## Invocation Mapping
 
@@ -29,19 +31,23 @@ Refine any query with:
   and note.
 - `--locality exact|nearest|directory` — how far `--path` and `--changed`
   widen (default `exact`).
-- `--prompts` — also report the recorded user prompts that led to each
-  commit. Missing prompt provenance is then recorded in the local-only
-  `refs/notes/prompts` ref, which git-flow never pushes or fetches
-  automatically; without `--prompts`, recall never writes anything. Prompt
-  output is capped per prompt; `--commit <rev> --prompts --full` lifts the
-  cap.
-- `--authorship` — also report the AI models recorded for each commit as
-  `model:` lines. In the default `notes` mode, missing model records are
-  lazily recorded in the local-only `refs/notes/authorship` ref; in `coauthor`
-  mode public `Co-authored-by` trailers are reported without writing notes;
-  in `none` mode only already-stored records are shown. Commit models come
-  from a participant registration whose session matches the caller,
-  `gitflow.authorship.model`, or OpenCode sessions.
+- `--prompts` — explicitly report the recorded user prompts that led to each
+  commit. Plain recall includes them automatically when
+  `gitflow.prompts.enabled=true` (the default). When enabled, either form
+  lazily records missing prompt provenance in `refs/notes/prompts`; when
+  disabled, plain recall omits prompts and this explicit flag only reads
+  already-stored notes without deriving new records. Prompt output is capped
+  per prompt; `--commit <rev> --prompts --full` lifts the cap.
+- `--authorship` — explicitly report the AI models recorded for each commit as
+  `model:` lines. Plain recall includes authorship automatically when
+  `gitflow.authorship.mode=notes` (the default) or `coauthor`. In `notes` mode,
+  either form lazily records missing model records in `refs/notes/authorship`;
+  in `coauthor` mode public `Co-authored-by` trailers are reported without
+  writing notes. With `gitflow.authorship.mode=none`, plain recall omits
+  authorship and this explicit flag only reads already-stored notes or trailers
+  without deriving new records. Commit models come from a participant
+  registration whose session matches the caller, `gitflow.authorship.model`, or
+  OpenCode sessions.
 - `--format json` — structured records with `matched_by` provenance,
   reachability, evidence source and kind, and a coverage object. Check
   `coverage.truncated` and the omitted counts instead of assuming a complete

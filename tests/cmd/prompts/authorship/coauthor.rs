@@ -2,8 +2,9 @@ use super::*;
 use crate::support;
 
 // In coauthor mode the init-installed commit-msg hook adds the model's
-// Co-authored-by trailer to an ordinary agent commit, recall surfaces it as a
-// model line instead of body evidence, and no authorship note is written.
+// Co-authored-by trailer to an ordinary agent commit, plain recall and
+// --authorship surface it as a model line (not body evidence), and no
+// authorship note is written.
 #[test]
 fn coauthor_hook_attributes_ordinary_commit_without_notes() {
     let directory = repository();
@@ -22,7 +23,7 @@ fn coauthor_hook_attributes_ordinary_commit_without_notes() {
         "git",
         repo,
         &["commit", "-q", "-m", "coauthored change"],
-        &[("XDG_DATA_HOME", data_home.as_str())],
+        &[("XDG_DATA_HOME", data_home.as_str()), ("OPENCODE_SESSION_ID", "ses_root")],
     );
     assert!(committed.status.success(), "git commit failed: {}", output_text(&committed));
     let commit = head(repo);
@@ -47,8 +48,9 @@ fn coauthor_hook_attributes_ordinary_commit_without_notes() {
     );
     let plain_output = flow_ok(repo, home.path(), &["recall", "--format", "json", "--max-bytes", "0"]);
     let plain = json_output(&plain_output);
-    assert!(models(record(&plain, &commit)).is_empty());
+    assert_eq!(models(record(&plain, &commit)), vec!["openai/gpt-5.6-sol".to_owned()]);
     assert!(!output_text(&plain_output).contains("Co-authored-by"));
+    assert!(!notes_ref_exists(repo, "refs/notes/authorship"));
 }
 
 // Init preserves an existing commit-msg hook by chaining it, and re-running
@@ -96,7 +98,7 @@ fn coauthor_squash_finish_carries_union_of_topic_trailers() {
         "git",
         repo,
         &["commit", "-q", "-m", "first change"],
-        &[("XDG_DATA_HOME", data_home.as_str())],
+        &[("XDG_DATA_HOME", data_home.as_str()), ("OPENCODE_SESSION_ID", "ses_root")],
     );
     assert!(first_commit.status.success(), "{}", output_text(&first_commit));
 
@@ -108,7 +110,7 @@ fn coauthor_squash_finish_carries_union_of_topic_trailers() {
         "git",
         repo,
         &["commit", "-q", "-m", "second change"],
-        &[("XDG_DATA_HOME", data_home.as_str())],
+        &[("XDG_DATA_HOME", data_home.as_str()), ("OPENCODE_SESSION_ID", "ses_root")],
     );
     assert!(second_commit.status.success(), "{}", output_text(&second_commit));
 
@@ -147,7 +149,7 @@ fn coauthor_merge_finish_carries_union_of_topic_trailers() {
         "git",
         repo,
         &["commit", "-q", "-m", "first change"],
-        &[("XDG_DATA_HOME", data_home.as_str())],
+        &[("XDG_DATA_HOME", data_home.as_str()), ("OPENCODE_SESSION_ID", "ses_root")],
     );
     assert!(first_commit.status.success(), "{}", output_text(&first_commit));
     add_assistant_for_shell(&db, "ses_root", "msg_second", "anthropic", "claude-4");
@@ -158,7 +160,7 @@ fn coauthor_merge_finish_carries_union_of_topic_trailers() {
         "git",
         repo,
         &["commit", "-q", "-m", "second change"],
-        &[("XDG_DATA_HOME", data_home.as_str())],
+        &[("XDG_DATA_HOME", data_home.as_str()), ("OPENCODE_SESSION_ID", "ses_root")],
     );
     assert!(second_commit.status.success(), "{}", output_text(&second_commit));
 
