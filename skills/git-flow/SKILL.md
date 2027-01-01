@@ -15,7 +15,8 @@ license: MIT
 Git Flow keeps development changes out of `develop` and the
 production branch except for small, self-contained edits (see "Choose a branch
 and checkout" below). An implementation request authorizes creating a local
-topic branch when it is safe; it does not authorize publishing or finishing it.
+topic branch when it is safe; operations that publish or retire refs wait for
+the user to ask for them (see "Authorization and effects").
 
 git-flow is implemented by git-flow-ai. Its defaults are AI-first: topic
 branches start with an empty note-anchor commit for durable planning notes,
@@ -27,6 +28,28 @@ use `main`. Neither name is preferred or morally superior; follow the project's
 configured production branch and do not rename it to match a preference.
 
 When writing commits, please refer to the `contextual-commits` skill.
+
+## Authorization and effects
+
+Approval selects the operation; it does not need to be repeated for each of
+the operation's normal effects.
+
+- Implementation work (starting a topic branch, committing, syncing the topic
+  from its parent) follows from the request itself. Operations that publish or
+  retire refs (finish, publish, delete, push) run when the user asks for that
+  operation.
+- Finishing is destructive by design: it merges the topic into its parent and
+  retires the topic branch, its worktree, and any configured remote refs. That
+  cleanup is the purpose of finish, not a side effect to minimize. Retaining
+  the branch or suppressing publication with flags such as `--keep` and
+  `--no-push` is a different outcome, not a safer finish.
+- When the user asks to finish, merge, or land a branch, run the normal finish
+  with the repository's configured defaults. Do not add opt-out or force flags
+  on your own initiative; report what the operation changed once it completes.
+- Stop and ask before finishing when the user only asked to implement or
+  review, before force-deleting unmerged work, before rewriting published
+  history, before overriding conflict safety (`gitflow.merge.allowUnsafe`),
+  and before changing configuration to make an operation succeed.
 
 ## Planning and recall
 
@@ -154,9 +177,10 @@ Match the setup to the work before writing anything:
   on the currently checked-out topic without repeating its type.
 - Finishing can merge into multiple branches, create tags, delete local or
   remote branches, update worktrees, and push depending on type and
-  configuration. Inspect the applicable help and configuration, explain the
-  expected effects, and obtain explicit approval before finishing. Follow
-  branch protection and PR requirements rather than merging around them.
+  configuration. Inspect the applicable help and configuration so you know the
+  effects, then run the configured finish; a request to finish is the
+  authorization for its normal effects (see "Authorization and effects").
+  Follow branch protection and PR requirements rather than merging around them.
 - `git flow release ship` runs a complete release: it starts the release
   branch, bumps tracked manifest versions, commits the bump, and finishes
   through the normal release merge, tag, and auto-update flow. It requires a
@@ -168,9 +192,10 @@ Match the setup to the work before writing anything:
   `filter-flow-<type>-finish-tag-message`. Hooks are located through
   `gitflow.path.hooks`, then `core.hooksPath`, then the repository's hooks
   directory. A failing pre-hook stops the operation.
-- Do not push, publish, tag, delete branches, force operations, or modify a
-  shared remote without explicit authorization. A request to start a branch
-  alone does not authorize finishing or publishing it.
+- Publish or retire refs only when the user asked for that operation: a
+  request to implement or start a branch does not ask for finish, publish, or
+  push. Once the user asks, run the operation with its configured defaults
+  instead of adding opt-out flags (see "Authorization and effects").
 - Write commit messages following the `contextual-commits` skill.
 
 ## Conflicts and recovery
