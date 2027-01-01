@@ -3,9 +3,9 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use crate::chronology::newest_first;
 
-use crate::authorship;
+use crate::authorship::{self, AuthorshipMode};
 use crate::coordination::messages;
-use crate::prompts::{display_text, prompts_for_commits};
+use crate::prompts::{display_text, prompts_enabled, prompts_for_commits};
 use crate::provenance::CommitInfo;
 
 use anyhow::{Context, Result, bail};
@@ -26,6 +26,12 @@ pub(crate) fn run(options: &RecallOptions) -> Result<RecallOutput> {
     }
 
     let git = GitRepository::discover()?;
+    // Plain recall follows the configured defaults: prompts are included when
+    // recording is enabled, and authorship when the mode is not `none`.
+    // Explicit flags always include the field; the read helpers still skip
+    // derivation when the corresponding setting is disabled.
+    let include_prompts = options.prompts || prompts_enabled(git.repo());
+    let include_authorship = options.authorship || authorship::mode(git.repo()) != AuthorshipMode::None;
     let branch = git.branch_name();
     let head = git.head();
     let branch_mode = options.path.is_empty()
@@ -58,7 +64,8 @@ pub(crate) fn run(options: &RecallOptions) -> Result<RecallOutput> {
     let mut records = Vec::new();
     for (oid, reasons) in &candidates {
         let data = git.read_commit(oid)?;
-        let record = make_record(options, data, reasons.iter().cloned().collect(), reachability.label(oid))?;
+        let record =
+            make_record(options, data, reasons.iter().cloned().collect(), reachability.label(oid), include_authorship)?;
         if let Some(record) = record {
             records.push(record);
         }
@@ -69,10 +76,10 @@ pub(crate) fn run(options: &RecallOptions) -> Result<RecallOutput> {
     if let Some(limit) = options.limit {
         records.truncate(limit);
     }
-    if options.prompts {
+    if include_prompts {
         attach_prompts(&git, &mut records, options.full);
     }
-    if options.authorship {
+    if include_authorship {
         attach_authorship(&git, &mut records);
     }
 
@@ -209,6 +216,7 @@ fn make_record(
     data: model::CommitData,
     matched_by: Vec<String>,
     reachability: Reachability,
+    include_authorship: bool,
 ) -> Result<Option<CommitRecord>> {
     let mut evidence = if options.full {
         vec![Evidence { source: EvidenceSource::Commit, kind: None, text: data.message.clone() }]
@@ -266,7 +274,7 @@ fn make_record(
         reachability,
         evidence,
         prompts: Vec::new(),
-        models: if options.authorship { data.model_trailers } else { Vec::new() },
+        models: if include_authorship { data.model_trailers } else { Vec::new() },
     }))
 }
 

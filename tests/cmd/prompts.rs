@@ -10,6 +10,8 @@ use tempfile::TempDir;
 
 #[path = "prompts/authorship.rs"]
 mod authorship;
+#[path = "prompts/defaults.rs"]
+mod defaults;
 #[path = "prompts/recall.rs"]
 mod recall;
 #[path = "prompts/workflows.rs"]
@@ -243,9 +245,9 @@ impl PromptDb {
     }
 }
 
-// Prompt notes are local-only provenance: plain recall must not show prompts,
-// call OpenCode, or write notes; --prompts derives and stores full text, caps
-// display at 4 KiB, and --full lifts the display cap.
+// Prompt notes are local-only provenance: plain recall derives and shows
+// prompts when recording is enabled, --prompts also reads stored notes when it
+// is disabled, display is capped at 4 KiB, and --full lifts the display cap.
 fn temp_dir() -> TempDir {
     tempfile::tempdir().expect("create temporary directory")
 }

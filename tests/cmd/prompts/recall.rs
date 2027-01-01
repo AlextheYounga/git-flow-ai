@@ -2,6 +2,8 @@ use super::*;
 use crate::integrate_support;
 use std::fs;
 
+// Plain recall derives and displays prompts by default, caps display at 4 KiB
+// while storing complete text, and --full lifts the per-prompt display cap.
 #[test]
 fn recall_prompts_stores_full_prompt_and_bounds_display() {
     let directory = repository();
@@ -28,19 +30,13 @@ fn recall_prompts_stores_full_prompt_and_bounds_display() {
 
     let plain = flow_ok(repo, home.path(), &["recall", "--format", "json", "--max-bytes", "0"]);
     let plain_json = json_output(&plain);
-    assert!(record(&plain_json, &commit).get("prompts").is_none(), "plain recall must not show prompts: {plain_json}");
-    assert!(!output_text(&plain).contains("END-MARKER"));
-    assert!(prompt_note(repo, &commit).is_none());
-    assert!(!notes_ref_exists(repo, "refs/notes/prompts"));
-    assert_eq!(git_ok(repo, &["status", "--porcelain"]).stdout, before_status);
-
-    let prompted = flow_ok(repo, home.path(), &["recall", "--prompts", "--format", "json", "--max-bytes", "0"]);
-    let prompted_json = json_output(&prompted);
-    let displayed = record(&prompted_json, &commit)["prompts"][0].as_str().expect("prompt string");
+    let displayed = record(&plain_json, &commit)["prompts"][0].as_str().expect("prompt string");
     assert!(displayed.len() <= 4096, "displayed prompt was {}", displayed.len());
     assert!(displayed.ends_with("… [truncated]"));
     assert!(!displayed.contains("END-MARKER"));
+    assert!(!output_text(&plain).contains("END-MARKER"));
     assert!(!notes_ref_exists(repo, "refs/notes/commits"));
+    assert_eq!(git_ok(repo, &["status", "--porcelain"]).stdout, before_status);
 
     let stored = prompt_note(repo, &commit).expect("prompt note must be stored");
     assert!(stored.contains(&long_prompt), "stored note must keep full text");
@@ -210,9 +206,10 @@ fn recall_prompts_for_single_commit_uses_previous_commit_boundary() {
     assert!(prompt_note(repo, &first).is_none());
 }
 
-// Prompt recording respects gitflow.prompts.enabled, never fabricates prompts
-// for unmatched commits, and still displays already-stored local notes when
-// disabled or when OpenCode's database is unavailable.
+// Prompt recording respects gitflow.prompts.enabled: plain recall hides prompts
+// and does not derive when disabled, explicit --prompts still reads
+// already-stored local notes without new capture, unmatched commits never get
+// fabricated prompts, and display keeps working when OpenCode is unavailable.
 #[test]
 fn recall_prompts_honors_config_and_omits_missing_prompts() {
     let directory = repository();
@@ -236,6 +233,10 @@ fn recall_prompts_honors_config_and_omits_missing_prompts() {
     let home = db.close();
 
     git_ok(repo, &["config", "gitflow.prompts.enabled", "false"]);
+    let plain_disabled = json_output(&flow_ok(repo, home.path(), &["recall", "--format", "json", "--max-bytes", "0"]));
+    assert!(record(&plain_disabled, &prompted).get("prompts").is_none());
+    assert!(record(&plain_disabled, &human).get("prompts").is_none());
+    assert!(!notes_ref_exists(repo, "refs/notes/prompts"));
     let disabled =
         json_output(&flow_ok(repo, home.path(), &["recall", "--prompts", "--format", "json", "--max-bytes", "0"]));
     assert!(record(&disabled, &prompted).get("prompts").is_none());
@@ -244,6 +245,10 @@ fn recall_prompts_honors_config_and_omits_missing_prompts() {
 
     git_ok(repo, &["config", "--unset", "gitflow.prompts.enabled"]);
     git_ok(repo, &["config", "--file", ".gitflow", "gitflow.prompts.enabled", "false"]);
+    let plain_shared_disabled =
+        json_output(&flow_ok(repo, home.path(), &["recall", "--format", "json", "--max-bytes", "0"]));
+    assert!(record(&plain_shared_disabled, &prompted).get("prompts").is_none());
+    assert!(!notes_ref_exists(repo, "refs/notes/prompts"));
     let shared_disabled =
         json_output(&flow_ok(repo, home.path(), &["recall", "--prompts", "--format", "json", "--max-bytes", "0"]));
     assert!(record(&shared_disabled, &prompted).get("prompts").is_none());
@@ -260,6 +265,9 @@ fn recall_prompts_honors_config_and_omits_missing_prompts() {
     );
     assert!(added.status.success());
 
+    let plain_stored_disabled =
+        json_output(&flow_ok(repo, home.path(), &["recall", "--format", "json", "--max-bytes", "0"]));
+    assert!(record(&plain_stored_disabled, &prompted).get("prompts").is_none());
     let stored_disabled =
         json_output(&flow_ok(repo, home.path(), &["recall", "--prompts", "--format", "json", "--max-bytes", "0"]));
     assert_eq!(record(&stored_disabled, &prompted)["prompts"], json!(["saved prompt"]));
@@ -271,10 +279,14 @@ fn recall_prompts_honors_config_and_omits_missing_prompts() {
     let offline_json = json_output(&offline);
     assert_eq!(record(&offline_json, &prompted)["prompts"], json!(["saved prompt"]));
     assert!(record(&offline_json, &human).get("prompts").is_none());
+    let plain_offline = flow_ok(repo, empty_home.path(), &["recall", "--format", "json", "--max-bytes", "0"]);
+    let plain_offline_json = json_output(&plain_offline);
+    assert_eq!(record(&plain_offline_json, &prompted)["prompts"], json!(["saved prompt"]));
+    assert!(record(&plain_offline_json, &human).get("prompts").is_none());
 }
 
-// Publishing records prompt notes locally without ever pushing the prompt
-// notes ref to the remote.
+// The output budget applies to prompts included by default as well as to
+// explicit --prompts, omitting whole prompts and reporting the omission.
 #[test]
 fn recall_prompts_respects_the_output_budget() {
     let directory = repository();
@@ -299,13 +311,15 @@ fn recall_prompts_respects_the_output_budget() {
     );
     let home = db.close();
 
-    flow_ok(repo, home.path(), &["recall", "--prompts", "--format", "json"]);
+    flow_ok(repo, home.path(), &["recall", "--format", "json", "--max-bytes", "0"]);
+    git_ok(repo, &["config", "gitflow.prompts.enabled", "false"]);
     let base = flow_ok(repo, home.path(), &["recall", "--format", "json", "--max-bytes", "0"]);
-    let full = flow_ok(repo, home.path(), &["recall", "--prompts", "--format", "json", "--max-bytes", "0"]);
+    git_ok(repo, &["config", "--unset", "gitflow.prompts.enabled"]);
+    let full = flow_ok(repo, home.path(), &["recall", "--format", "json", "--max-bytes", "0"]);
     assert!(full.stdout.len() > base.stdout.len());
     let budget = base.stdout.len() + 320;
     let budget_arg = budget.to_string();
-    let limited = flow_ok(repo, home.path(), &["recall", "--prompts", "--format", "json", "--max-bytes", &budget_arg]);
+    let limited = flow_ok(repo, home.path(), &["recall", "--format", "json", "--max-bytes", &budget_arg]);
     assert!(limited.stdout.len() <= budget);
     let limited_json = json_output(&limited);
     assert_eq!(limited_json["coverage"]["truncated"], true);

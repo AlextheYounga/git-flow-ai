@@ -34,8 +34,8 @@ fn add_assistant_for_shell(db: &PromptDb, session: &str, message_id: &str, provi
 }
 
 // Default authorship mode records private model notes at publish without
-// pushing the local-only refinement ref, and recall exposes them only under
-// --authorship while plain recall stays read-only.
+// pushing the local-only refinement ref, and plain recall includes those
+// stored models by default just like --authorship.
 #[test]
 fn publish_records_private_model_notes_without_pushing_them() {
     let (directory, remote) = support::repository_with_remote("origin");
@@ -75,7 +75,7 @@ fn publish_records_private_model_notes_without_pushing_them() {
         home.path(),
         &["recall", "--commit", &commit, "--format", "json", "--max-bytes", "0"],
     ));
-    assert!(models(&plain["commits"][0]).is_empty(), "plain recall must not show models: {plain}");
+    assert_eq!(models(&plain["commits"][0]), vec!["openai/gpt-5.6-sol".to_owned()]);
 
     let authored = json_output(&flow_ok(
         repo,
@@ -138,8 +138,9 @@ fn squash_finish_unions_topic_models_in_notes() {
     assert_eq!(models(&recalled["commits"][0]), vec!["anthropic/claude-4".to_owned(), "openai/gpt-5.6-sol".to_owned()]);
 }
 
-// Mode none disables capture and lazy derivation everywhere while leaving
-// plain recall and stored-note reads untouched.
+// Mode none disables capture, lazy derivation, and automatic display in plain
+// recall, while explicit --authorship still reads already-stored notes without
+// deriving new ones.
 #[test]
 fn mode_none_disables_capture_and_derivation() {
     let (directory, _remote) = support::repository_with_remote("origin");
@@ -167,17 +168,21 @@ fn mode_none_disables_capture_and_derivation() {
     assert!(authorship_note(repo, &commit).is_none());
     assert!(!notes_ref_exists(repo, "refs/notes/authorship"));
 
+    let plain = json_output(&flow_ok(repo, home.path(), &["recall", "--format", "json", "--max-bytes", "0"]));
+    assert!(models(&plain["commits"][0]).is_empty());
     let recalled =
         json_output(&flow_ok(repo, home.path(), &["recall", "--authorship", "--format", "json", "--max-bytes", "0"]));
     assert!(models(&recalled["commits"][0]).is_empty());
     assert!(!notes_ref_exists(repo, "refs/notes/authorship"));
 }
 
-// Existing private notes remain readable after switching to coauthor or none
-// mode; neither read path derives new authorship notes.
+// Plain recall derives missing authorship notes in the default notes mode
+// without pushing them, and existing private notes remain readable after
+// switching to coauthor or none mode; no mode-switched read path derives new
+// authorship notes.
 #[test]
 fn stored_authorship_remains_readable_when_mode_changes() {
-    let (directory, _remote) = support::repository_with_remote("origin");
+    let (directory, remote) = support::repository_with_remote("origin");
     let repo = directory.path();
     flow_ok(repo, temp_dir().path(), &["feature", "start", "x", "--no-note", "--no-fetch"]);
     let first = commit_at_time(repo, "a.txt", "a\n", "first", BASE_TIME);
@@ -212,12 +217,20 @@ fn stored_authorship_remains_readable_when_mode_changes() {
     let first_recall = json_output(&flow_ok(
         repo,
         home.path(),
-        &["recall", "--authorship", "--commit", &first, "--format", "json", "--max-bytes", "0"],
+        &["recall", "--commit", &first, "--format", "json", "--max-bytes", "0"],
     ));
     assert_eq!(models(&first_recall["commits"][0]), vec!["openai/gpt-5.6-sol".to_owned()]);
     let stored = authorship_note(repo, &first).expect("first note stored");
+    let remote_authorship = git_ok(remote.path(), &["for-each-ref", "refs/notes/authorship"]).stdout;
+    assert_eq!(String::from_utf8_lossy(&remote_authorship).trim(), "", "recall must never push authorship notes");
 
     git_ok(repo, &["config", "gitflow.authorship.mode", "coauthor"]);
+    let first_coauthor = json_output(&flow_ok(
+        repo,
+        home.path(),
+        &["recall", "--commit", &first, "--format", "json", "--max-bytes", "0"],
+    ));
+    assert_eq!(models(&first_coauthor["commits"][0]), vec!["openai/gpt-5.6-sol".to_owned()]);
     let second_coauthor = json_output(&flow_ok(
         repo,
         home.path(),
@@ -227,6 +240,12 @@ fn stored_authorship_remains_readable_when_mode_changes() {
     assert!(authorship_note(repo, &second).is_none());
 
     git_ok(repo, &["config", "gitflow.authorship.mode", "none"]);
+    let first_none_plain = json_output(&flow_ok(
+        repo,
+        home.path(),
+        &["recall", "--commit", &first, "--format", "json", "--max-bytes", "0"],
+    ));
+    assert!(models(&first_none_plain["commits"][0]).is_empty());
     let first_none = json_output(&flow_ok(
         repo,
         home.path(),

@@ -3,8 +3,8 @@ use super::*;
 // In the default notes mode the post-commit hook records the model reported by
 // the participant registration whose session matches the caller, then falls
 // back to `gitflow.authorship.model`; a stale registration sharing the
-// worktree and identity does not override either. Plain recall never exposes
-// the recorded model.
+// worktree and identity does not override either. Plain recall and
+// --authorship both report the recorded model.
 #[test]
 fn commit_hook_records_registered_model_authorship_per_commit() {
     let directory = repository();
@@ -92,7 +92,7 @@ fn commit_hook_records_registered_model_authorship_per_commit() {
             temp_dir().path(),
             &["recall", "--commit", commit, "--format", "json", "--max-bytes", "0"],
         ));
-        assert!(models(&plain["commits"][0]).is_empty(), "plain recall must not expose models: {plain}");
+        assert_eq!(models(&plain["commits"][0]), vec![model.clone()]);
         let authored = json_output(&flow_ok(
             repo,
             temp_dir().path(),

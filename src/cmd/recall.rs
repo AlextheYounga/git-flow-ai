@@ -13,11 +13,16 @@ const LONG_ABOUT: &str = "Find relevant project reasoning in Git commit messages
     refs/notes/commits.\n\n\
     With no selectors or filters, recall reports the current branch's commits after its \
     branch-note anchor, or up to its latest 20 first-parent commits when no anchor exists. \
-    It is read-only unless --prompts or --authorship is given: without them it does not change \
-    refs, notes, the index, or the working tree. With --prompts, recall may record missing \
-    prompt provenance in the local-only refs/notes/prompts ref (never pushed or fetched \
-    automatically). With --authorship in notes mode, recall may record missing model \
-    authorship in the local-only refs/notes/authorship ref.";
+    Plain recall includes user prompts when gitflow.prompts.enabled is true (the default) and \
+    model authorship when gitflow.authorship.mode is notes or coauthor (notes is the default). \
+    When those settings enable it, recall may lazily record missing prompt provenance in the \
+    local-only refs/notes/prompts ref and missing model authorship in the local-only \
+    refs/notes/authorship ref; neither ref is pushed or fetched automatically. With \
+    gitflow.prompts.enabled=false plain recall omits prompts, and with \
+    gitflow.authorship.mode=none plain recall omits model authorship; explicit --prompts or \
+    --authorship still reads already-stored notes or trailers without deriving new records when \
+    its setting is disabled. Recall never changes refs/notes/commits, the index, or the working \
+    tree.";
 
 #[derive(Debug, Parser)]
 #[command(name = "recall", version, about = ABOUT, long_about = LONG_ABOUT)]
@@ -58,11 +63,11 @@ struct Cli {
     #[arg(long, value_name = "COUNT", value_parser = parse_limit)]
     limit: Option<usize>,
 
-    /// Include recorded user prompts for each commit, recording missing ones in refs/notes/prompts.
+    /// Include recorded user prompts (automatic when gitflow.prompts.enabled is true).
     #[arg(long)]
     prompts: bool,
 
-    /// Include recorded model authorship for each commit.
+    /// Include recorded model authorship (automatic when gitflow.authorship.mode is notes or coauthor).
     #[arg(long)]
     authorship: bool,
 
