@@ -87,6 +87,7 @@ lifecycle: `start`, `publish`, `track`, `checkout`, `list`, `rename`, `delete`,
 | `git flow worktree add/remove/list/prune/path` | Linked worktrees for any branch |
 | `git flow update`, `git flow integrate` | Sync a branch from its parent; integrate a base branch upward |
 | `git flow overview` | Show workflow configuration and active topics |
+| `git flow status` | Brief a branch, checkout, base and upstream, context, coordination, worktrees, and skills |
 | `git flow notes` | List, view, push, pull, and sync Git notes |
 | `git flow agents` | List local participants and worktrees, register, unregister, and install the opt-in notice hook |
 | `git flow messages` | Send, read, reply, resolve, and explicitly sync coordination messages |
@@ -97,6 +98,23 @@ lifecycle: `start`, `publish`, `track`, `checkout`, `list`, `rename`, `delete`,
 `git flow worktree remove <branch>` removes a branch's linked checkout while keeping the branch; add `--all` to delete the branch too.
 
 Run `git flow <command> --help` for the full option set of any command.
+
+## Status
+
+`git flow status [BRANCH] [--json]` prints a compact, read-only briefing for the current branch or another local branch. It combines:
+
+- branch identity, Git Flow role, current worktree, staged/unstaged/untracked/conflicted changes, and any paused update, integrate, or finish operation;
+- the configured parent and start point, ahead/behind and ancestry against local history, and separate comparison with the parent's last-fetched upstream;
+- tracking-branch state against its last-fetched remote ref;
+- the branch planning note and recent commits after its note anchor;
+- the current message identity, unresolved messages, and local message-trunk state;
+- locally registered participant names, contact identities, tasks, and reported locations, cross-referenced with observed worktrees;
+- installed skill status in global and local scopes; and
+- actionable configuration, worktree, section-availability, and coordination exceptions.
+
+Status never fetches, publishes, synchronizes messages or notes, installs skills, or modifies the index, worktree, refs, or registrations. Remote-tracking facts are labeled as last fetched; message-trunk network sync is reported as not checked. Missing checkouts or failed optional inspections are explicit unavailable states, not clean or empty values.
+
+Human output is compact. `--json` returns all sections with `schema_version`, `complete`, explicit state/detail fields, bounded collections with totals and truncation flags, and an `attention` list. Exit status is successful whenever the requested status is reportable, including dirty, diverged, conflicted, or message-bearing branches; invalid usage or a missing requested branch is an error.
 
 ## Ship a release
 

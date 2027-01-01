@@ -47,11 +47,15 @@ pub(crate) fn identity(repo: &Repo) -> Result<String, String> {
 }
 
 pub(crate) fn configured_identity(repo: &Repo) -> Result<Option<String>, String> {
-    for key in [IDENTITY_KEY, "user.email"] {
+    Ok(configured_identity_with_source(repo)?.map(|(identity, _)| identity))
+}
+
+pub(crate) fn configured_identity_with_source(repo: &Repo) -> Result<Option<(String, &'static str)>, String> {
+    for (key, source) in [(IDENTITY_KEY, IDENTITY_KEY), ("user.email", "user.email")] {
         let configured = read_config(repo.work_tree(), key, &ConfigScope::Default)
             .map_err(|error| format!("read message identity from {key}: {error}"))?;
         if let Some(value) = configured.map(|value| value.trim().to_owned()).filter(|value| !value.is_empty()) {
-            return validate_identity(&value).map(Some);
+            return validate_identity(&value).map(|identity| Some((identity, source)));
         }
     }
     Ok(None)

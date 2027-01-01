@@ -3,9 +3,9 @@ name: git-flow
 description: >-
   Work with the project's git-flow workflow: feature, fix, refactor, release,
   hotfix, and support branches, worktrees, publishing, updating,
-  finishing, hooks, and conflict recovery. Also covers recording durable
-  planning notes in Git notes and recalling project intent, decisions,
-  constraints, and learnings with `git flow recall`.
+  finishing, hooks, and conflict recovery. Also covers branch status,
+  recording durable planning notes in Git notes, and recalling project intent,
+  decisions, constraints, and learnings with `git flow recall`.
 license: MIT
 ---
 
@@ -40,6 +40,10 @@ The workflow's durable-memory guidance lives in two supporting documents:
   intent, decisions, constraints, rejected alternatives, or learnings in
   `refs/notes/commits` instead of planning files, and when resuming from an
   existing planning note.
+
+## Status
+
+Run `git flow status` to understand a branch before starting or resuming work; use `git flow status --json` in agent harnesses when you need the complete structured contract. Status is read-only. It reports branch and checkout state, changes and paused operations, base and upstream relationships, planning context, unresolved messages, named participants with contact identities, observed worktrees, skill status, and explicit `attention` exceptions. Remote-tracking relationships are only as fresh as the last fetch, message synchronization is not checked, and an unavailable checkout or section is not equivalent to clean or empty. Status never fetches, synchronizes, installs skills, or resolves messages.
 
 ## Coordination
 

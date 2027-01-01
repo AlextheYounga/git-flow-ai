@@ -13,6 +13,7 @@ mod provenance;
 mod recall;
 mod reviews;
 pub(crate) mod skills;
+mod status;
 pub use cmd::version;
 mod workflow;
 mod workspace;
