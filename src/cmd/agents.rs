@@ -20,7 +20,7 @@ pub(super) fn command() -> Command {
         .arg_required_else_help(true)
         .subcommand(
             Command::new("list")
-                .about("Show local participant registrations and observed Git worktrees")
+                .about("Show local participant registrations and observed Git worktrees, including configured message identities")
                 .arg(Arg::new("json").long("json").action(ArgAction::SetTrue).help("Emit JSON")),
         )
         .subcommand(
@@ -42,7 +42,8 @@ pub(super) fn command() -> Command {
                 )
                 .arg(
                     Arg::new("identity").long("identity").value_name("IDENTITY").help(
-                        "Message identity others can send to; defaults to gitflow.messages.identity or user.email",
+                        "Message identity others can send to; shared by anyone using it; defaults to \
+                         gitflow.messages.identity or user.email",
                     ),
                 )
                 .arg(Arg::new("session").long("session").value_name("SESSION").help("Optional session id")),
@@ -141,6 +142,9 @@ fn print_agent_list(listed: &AgentList) {
         );
         let last_commit = worktree.last_commit.as_deref().unwrap_or("no commits");
         println!("    {changes}; last commit: {last_commit}");
+        if let Some(identity) = worktree.message_identity.as_deref() {
+            println!("    message identity: {identity}");
+        }
     }
 }
 

@@ -99,6 +99,46 @@ fn registrations_are_local_to_clone_and_list_observed_worktrees() {
     assert!(empty.contains("main"));
 }
 
+// Parallel agents need to discover where to send messages even before they
+// register. Observed worktrees therefore report each worktree's effective
+// message identity in both `agents list` and `status`, letting a coordinator
+// see distinct mailboxes or a shared one without reading Git config files.
+#[test]
+fn observed_worktrees_report_configured_message_identities() {
+    let directory = repository();
+    initialize(directory.path());
+    git(directory.path(), &["config", "extensions.worktreeConfig", "true"]);
+    ok(&git_flow(directory.path(), &["feature", "start", "topic", "--worktree", "--no-fetch", "--no-note"]));
+    let worktree = directory.path().join(".worktrees/feature/topic");
+    git(&worktree, &["config", "--worktree", "gitflow.messages.identity", "topic@example.org"]);
+
+    let listed = ok(&git_flow(directory.path(), &["agents", "list", "--json"]));
+    let value = json(&listed);
+    let worktrees = value["worktrees"].as_array().expect("worktrees array");
+    let main = worktrees.iter().find(|entry| entry["main"] == true).expect("main worktree");
+    assert_eq!(main["message_identity"], "test@example.com");
+    let linked = worktrees.iter().find(|entry| entry["branch"] == "feature/topic").expect("linked worktree");
+    assert_eq!(linked["message_identity"], "topic@example.org");
+
+    let human_list = ok(&git_flow(directory.path(), &["agents", "list"]));
+    assert!(
+        human_list.contains("message identity: topic@example.org"),
+        "list should expose the worktree mailbox: {human_list}"
+    );
+
+    let status = ok(&git_flow(directory.path(), &["status", "--json"]));
+    let status_value = json(&status);
+    let status_worktrees = status_value["worktrees"]["entries"].as_array().expect("status worktrees array");
+    let status_linked =
+        status_worktrees.iter().find(|entry| entry["branch"] == "feature/topic").expect("status linked worktree");
+    assert_eq!(status_linked["message_identity"], "topic@example.org");
+    let human_status = ok(&git_flow(directory.path(), &["status"]));
+    assert!(
+        human_status.contains("message identity: topic@example.org"),
+        "status should expose the worktree mailbox: {human_status}"
+    );
+}
+
 // A registration records a human-readable agent name so collaborators can tell
 // participants apart without relying on generated local handles. A new
 // registration must provide a nonempty single-line name; updates replace it

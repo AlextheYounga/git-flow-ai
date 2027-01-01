@@ -123,6 +123,40 @@ fn message_trunk_threads_and_per_user_resolution() {
     assert_eq!(explicit_value["commits"].as_array().map(Vec::len), Some(1));
 }
 
+// A coordinator often needs to see whether an agent that already finished has
+// received a late reply. Inspecting another identity's inbox must reveal its
+// unresolved messages without changing the caller's identity, resolving
+// anything on its behalf, or moving the message trunk.
+#[test]
+fn inbox_can_inspect_another_identity_read_only() {
+    let directory = repository();
+    initialize(directory.path());
+    git(directory.path(), &["config", "user.email", "alice@example.org"]);
+    ok(&git_flow(directory.path(), &["messages", "send", "--to", "bob@example.org", "Late reply for Bob"]));
+    let trunk_before = rev(directory.path(), "git-flow/messages");
+
+    git(directory.path(), &["config", "user.email", "carol@example.org"]);
+    let inspected = ok(&git_flow(directory.path(), &["messages", "inbox", "--identity", "bob@example.org"]));
+    assert!(inspected.contains("Unresolved messages for bob@example.org"), "inspected inbox: {inspected}");
+    assert!(inspected.contains("Late reply for Bob"), "inspected inbox body: {inspected}");
+    let json_output =
+        ok(&git_flow(directory.path(), &["messages", "inbox", "--identity", "bob@example.org", "--json"]));
+    let value: serde_json::Value = serde_json::from_str(&json_output).expect("inbox JSON");
+    assert_eq!(value["identity"], "bob@example.org");
+    assert_eq!(value["messages"][0]["body"], "Late reply for Bob");
+
+    let own = ok(&git_flow(directory.path(), &["messages", "inbox"]));
+    assert!(own.contains("No unresolved messages for carol@example.org"), "caller inbox changed: {own}");
+    assert_eq!(rev(directory.path(), "git-flow/messages"), trunk_before, "inspection must not resolve or send");
+    assert_eq!(
+        String::from_utf8_lossy(&git(directory.path(), &["config", "--get", "user.email"]).stdout).trim(),
+        "carol@example.org",
+        "inspection must not change the configured identity"
+    );
+    let invalid = git_flow(directory.path(), &["messages", "inbox", "--identity", "bad\nidentity"]);
+    assert!(!invalid.status.success(), "control characters in an inspected identity must fail: {}", text(&invalid));
+}
+
 // Reply recipients can be overridden, JSON inbox output exposes structured
 // fields for agents, and unknown or empty message targets fail without changing
 // the message trunk.

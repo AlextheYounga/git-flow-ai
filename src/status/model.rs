@@ -256,6 +256,8 @@ pub(crate) struct WorktreeEntry {
     pub present: Option<bool>,
     pub changed_files: Option<usize>,
     pub last_commit_subject: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub message_identity: Option<String>,
     pub reported_participant_ids: Vec<String>,
     pub detail: Option<String>,
 }

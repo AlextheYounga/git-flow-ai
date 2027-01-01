@@ -5,7 +5,8 @@ use super::messages;
 pub(crate) fn after_start(repo: &Repo) {
     println!(
         "Coordination: if you are an agent, register with 'git flow agents register --name \"<name>\" \
-         --task \"<description>\"' and check 'git flow messages inbox'."
+         --task \"<description>\"', find collaborators with 'git flow agents list', and check \
+         'git flow messages inbox'."
     );
     print_pending(repo);
 }
