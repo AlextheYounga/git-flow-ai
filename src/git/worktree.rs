@@ -2,7 +2,7 @@ use std::env;
 use std::ffi;
 use std::path::{Component, Path, PathBuf};
 
-use super::{Repo, output_at, output_detail};
+use super::{Repo, output_detail, output_in_worktree};
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) struct WorktreeEntry {
@@ -79,7 +79,7 @@ impl Repo {
         if same_path(path, &self.main_work_tree()?) {
             return Err(format!("refusing to detach the main worktree at {}", path.display()));
         }
-        let output = output_at(path, ["checkout", "--detach"])?;
+        let output = output_in_worktree(path, ["checkout", "--detach"])?;
         if output.status.success() {
             Ok(())
         } else {
@@ -88,7 +88,7 @@ impl Repo {
     }
 
     pub fn worktree_change_count(&self, path: &Path) -> Result<usize, String> {
-        let output = output_at(path, ["status", "--porcelain", "--untracked-files=normal"])?;
+        let output = output_in_worktree(path, ["status", "--porcelain", "--untracked-files=normal"])?;
         if !output.status.success() {
             return Err(format!(
                 "failed to check status of worktree at {}: {}",
@@ -100,7 +100,7 @@ impl Repo {
     }
 
     pub fn worktree_last_commit_subject(&self, path: &Path) -> Result<Option<String>, String> {
-        let output = output_at(path, ["log", "-1", "--format=%s"])?;
+        let output = output_in_worktree(path, ["log", "-1", "--format=%s"])?;
         if !output.status.success() {
             return Err(format!(
                 "failed to read last commit in worktree at {}: {}",
@@ -113,7 +113,7 @@ impl Repo {
     }
 
     pub fn worktree_operation_in_progress(&self, path: &Path) -> Result<Option<&'static str>, String> {
-        let output = output_at(path, ["rev-parse", "--absolute-git-dir"])?;
+        let output = output_in_worktree(path, ["rev-parse", "--absolute-git-dir"])?;
         if !output.status.success() {
             return Err(output_detail(&output));
         }

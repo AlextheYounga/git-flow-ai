@@ -336,14 +336,15 @@ fn commit_hook_shows_pending_message_bodies_and_overlapping_branch_files() {
     git(&peer, &["add", "shared.txt"]);
     git(&peer, &["commit", "-m", "feat(peer): edit shared"]);
 
-    ok(&git_flow(directory.path(), &["feature", "start", "current", "--no-fetch", "--no-note"]));
+    ok(&git_flow(directory.path(), &["feature", "start", "current", "--worktree", "--no-fetch", "--no-note"]));
+    let current = directory.path().join(".worktrees/feature/current");
     ok(&git_flow(
         &peer,
         &["messages", "send", "--to", "test@example.com", "Agree on the shared contract before merging."],
     ));
-    fs::write(directory.path().join("shared.txt"), "current\n").expect("write current file");
-    git(directory.path(), &["add", "shared.txt"]);
-    let committed = git(directory.path(), &["commit", "-m", "feat(current): edit shared"]);
+    fs::write(current.join("shared.txt"), "current\n").expect("write current file");
+    git(&current, &["add", "shared.txt"]);
+    let committed = git(&current, &["commit", "-m", "feat(current): edit shared"]);
     let output = text(&committed);
     assert!(output.contains("1 unresolved message for test@example.com"), "commit notice: {output}");
     assert!(output.contains("Agree on the shared contract before merging."), "message body: {output}");
@@ -356,9 +357,9 @@ fn commit_hook_shows_pending_message_bodies_and_overlapping_branch_files() {
     let message_id =
         String::from_utf8_lossy(&git(directory.path(), &["rev-parse", "git-flow/messages"]).stdout).trim().to_owned();
     ok(&git_flow(directory.path(), &["messages", "resolve", &message_id[..7]]));
-    fs::write(directory.path().join("other.txt"), "current\n").expect("write unrelated file");
-    git(directory.path(), &["add", "other.txt"]);
-    let quiet = git(directory.path(), &["commit", "-m", "feat(current): unrelated change"]);
+    fs::write(current.join("other.txt"), "current\n").expect("write unrelated file");
+    git(&current, &["add", "other.txt"]);
+    let quiet = git(&current, &["commit", "-m", "feat(current): unrelated change"]);
     let quiet_output = text(&quiet);
     assert!(!quiet_output.contains("Coordination:"), "quiet commit should not repeat notices: {quiet_output}");
 }

@@ -38,6 +38,31 @@ where
         .map_err(|error| format!("could not run git: {error}"))
 }
 
+/// Run Git in an explicit worktree directory without inheriting repository
+/// selection variables from the caller. Git exports `GIT_DIR` and related
+/// variables to hooks; without clearing them, `git -C <other-worktree>` would
+/// inspect the hook's repository instead of the target worktree.
+pub(crate) fn output_in_worktree<I, S>(directory: &Path, args: I) -> Result<Output, String>
+where
+    I: IntoIterator<Item = S>,
+    S: AsRef<ffi::OsStr>,
+{
+    let mut command = Command::new("git");
+    command.args(args).current_dir(directory);
+    for variable in [
+        "GIT_DIR",
+        "GIT_WORK_TREE",
+        "GIT_INDEX_FILE",
+        "GIT_PREFIX",
+        "GIT_COMMON_DIR",
+        "GIT_OBJECT_DIRECTORY",
+        "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+    ] {
+        command.env_remove(variable);
+    }
+    command.output().map_err(|error| format!("could not run git: {error}"))
+}
+
 pub(crate) fn output_detail(output: &Output) -> String {
     let stderr = String::from_utf8_lossy(&output.stderr);
     if !stderr.trim().is_empty() {

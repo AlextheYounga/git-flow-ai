@@ -5,7 +5,7 @@ use std::{
 
 use crate::{
     config::{self, BranchConfig, Config},
-    git::{Repo, output_detail},
+    git::{Repo, output_detail, output_in_worktree},
 };
 
 const MAX_OVERLAP_BRANCHES: usize = 3;
@@ -54,7 +54,7 @@ pub(crate) fn staged_overlaps(repo: &Repo) -> Result<Vec<BranchOverlap>, String>
             continue;
         }
         let worktree = worktree_entry.map(|entry| entry.path.clone());
-        let last_commit = last_commit(repo, &branch, worktree.as_deref());
+        let last_commit = last_commit(repo, &branch);
         overlaps.push(BranchOverlap { branch, files, worktree, last_commit });
         if overlaps.len() >= MAX_OVERLAP_BRANCHES {
             break;
@@ -98,18 +98,27 @@ fn changed_paths(repo: &Repo, args: &[&str]) -> Result<BTreeSet<String>, String>
 }
 
 fn worktree_changes(path: &Path) -> BTreeSet<String> {
-    let Ok(worktree) = Repo::open(path) else {
-        return BTreeSet::new();
-    };
-    changed_paths(&worktree, &["diff", "--name-only", "HEAD"]).unwrap_or_default()
+    let mut changes = isolated_paths(path, &["diff", "--name-only", "HEAD"]);
+    changes.extend(isolated_paths(path, &["ls-files", "--others", "--exclude-standard"]));
+    changes
 }
 
-fn last_commit(repo: &Repo, branch: &str, worktree: Option<&Path>) -> Option<String> {
-    if let Some(path) = worktree
-        && let Ok(Some(subject)) = repo.worktree_last_commit_subject(path)
-    {
-        return Some(subject);
+fn isolated_paths(path: &Path, args: &[&str]) -> BTreeSet<String> {
+    let Ok(output) = output_in_worktree(path, args) else {
+        return BTreeSet::new();
+    };
+    if !output.status.success() {
+        return BTreeSet::new();
     }
+    String::from_utf8_lossy(&output.stdout)
+        .lines()
+        .map(str::trim)
+        .filter(|line| !line.is_empty())
+        .map(str::to_owned)
+        .collect()
+}
+
+fn last_commit(repo: &Repo, branch: &str) -> Option<String> {
     let output = repo.output(["log", "-1", "--format=%s", branch]).ok()?;
     if !output.status.success() {
         return None;
