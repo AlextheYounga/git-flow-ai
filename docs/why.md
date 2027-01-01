@@ -131,9 +131,10 @@ branch commits when an anchor exists. Without one, it reports a bounded first-pa
 history. The incoming agent can now identify the objective, inspect the diff and ask
 about a specific decision.
 
-For concurrent work, [agent registrations and messages](reference.md#agent-coordination)
-help people and agents discover each other and flag overlap. Registrations are local
-to a clone. Messages can be synchronized separately. A message is advisory, and
+For concurrent work, [detected worktree activity and messages](reference.md#agent-coordination)
+help people and agents discover each other and flag overlap. Detection is local to a
+clone and uses recent worktree evidence plus process/session evidence, not routine
+registration. Messages can be synchronized separately. A message is advisory, and
 resolving it applies to the recipient identity across sessions. Two agents can still
 edit the same file.
 

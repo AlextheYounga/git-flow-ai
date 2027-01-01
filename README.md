@@ -35,9 +35,10 @@ story is in this repository's own history.](docs/why.md)
   and Git notes.
 - **Handoffs** — `git flow status` briefs a branch: its planning note, recent
   work, and pending messages, so the next agent resumes without archaeology.
-- **Coordination** — agents register themselves, discover each other's
-  worktrees, and exchange branch-targeted messages; you get warnings about
-  overlapping work. Everything is advisory; nothing blocks a Git operation.
+- **Coordination** — agents discover each other's active worktrees from
+  detected worktree activity and local session evidence, and exchange
+  branch-targeted messages; you get warnings about overlapping work.
+  Everything is advisory; nothing blocks a Git operation.
 - **Git Flow** — the full branch workflow: features, fixes, releases, hotfixes,
   linked worktrees, integration, and `git flow release ship` for a one-command
   release.
