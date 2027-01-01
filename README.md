@@ -1,14 +1,27 @@
 # git-flow-ai
 
-`git-flow-ai` is an AI-first Rust reimplementation of [git-flow-next](https://github.com/gittower/git-flow-next).
-It installs as `git-flow`, so it drops into Git's subcommand lookup and works as
-`git flow` in any repository.
+**Your repository was always a memory system. We just stopped writing to it.**
 
-Configuration lives in Git config and an optional committable `.gitflow` file.
-Normal `init` uses globally configured git-flow settings as defaults for the new
-repository. An AI-first orientation shows up in the workflow surface: every topic
-lifecycle command runs pre and post hooks a repository can attach policy to, and
-branch note anchors survive publish, track, rename, update, and finish.
+Every commit stores what changed and, when anyone bothers, why. Most repositories get
+"bump version" and "fix bug", written for a reviewer on a merged PR. The reader who
+shows up now is a coding agent: it reads all of the history and none of the context.
+It finds a workaround without knowing it's a workaround. It re-litigates a settled
+decision with perfect confidence.
+
+`git-flow-ai` makes the reasons findable again. Label the tradeoff while it's fresh — a
+labelled paragraph in a commit body you were writing anyway — and the next person, or
+the next agent, can ask by the file it's changing instead of by SHA.
+
+```sh
+git flow recall --path src/auth/session.rs --kind rejected
+```
+
+[See the decision this recovered from git-flow-ai's own history](docs/why.md) ·
+[Install](#install)
+
+An AI-first reimplementation of [git-flow-next](https://github.com/gittower/git-flow-next)
+in Rust, it installs as `git-flow`, so it drops into Git's subcommand lookup and works
+as `git flow` in any repository.
 
 ## Install
 
@@ -95,7 +108,12 @@ lifecycle: `start`, `publish`, `track`, `checkout`, `list`, `rename`, `delete`,
 | `git flow recall` | Find relevant project reasoning in commit messages and Git notes |
 | `git flow skills add/list` | Install the bundled agent skills globally or per repository |
 
-`git flow worktree remove <branch>` removes a branch's linked checkout while keeping the branch; add `--all` to delete the branch too.
+Every topic lifecycle command runs pre and post hooks
+(`pre-flow-<type>-<action>`, `post-flow-<type>-<action>`) that a repository can
+attach policy to; a failing pre-hook stops the operation.
+
+`git flow worktree remove <branch>` removes a branch's linked checkout while
+keeping the branch; add `--all` to delete the branch too.
 
 Run `git flow <command> --help` for the full option set of any command.
 
