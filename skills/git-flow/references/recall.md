@@ -110,9 +110,11 @@ anchor, with the anchor's note evidence included and the anchor labelled
 first-parent history. Without an anchor, the briefing covers up to the latest
 20 first-parent commits and the output says so. The briefing covers the
 current branch only; a scope or path query widens across all refs and reports
-reachability. The coordination message trunk (`git-flow/messages`) is excluded
-from ordinary recall; inspect a known message commit explicitly with
-`--commit <id>`.
+reachability. Pending coordination messages for the current branch, including
+local notes and already-fetched external notes attached to earlier branch
+commits, appear in the output's `messages` section with reply/delete commands.
+External message notes require an explicit `git flow messages pull` or `sync`
+before recall can show them; recall never fetches message notes itself.
 
 Support the briefing with:
 
