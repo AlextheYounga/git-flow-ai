@@ -15,3 +15,19 @@ rejected: Injecting a blocking commit onto the branch and removing it once the a
 ## Open questions
 
 Whether commit-time prompting warns (hook stderr notices, coordination messages) or strictly blocks (an opt-in mode failing pre-commit) is unsettled; choosing blocking would revise the recorded guarantee that hooks never block a commit. How strict mode avoids affecting human and CI committers sharing a clone with installed hooks remains open.
+
+## Updated direction
+
+decision: Provide user-configurable restriction modes, tentatively called strict and passive. Strict mode blocks a positively identified agent's commit at pre-commit when required identification remains unresolved after passive discovery and the registration fallback. Passive mode reports the issue without blocking. This replaces the earlier either/or question about warning versus blocking. It partially supersedes the `335e093` constraint that hooks never block a commit, only for the configured strict identification policy; existing advisory coordination messages remain advisory.
+
+decision: Gather available prompt context synchronously at pre-commit when enabled and associate it with the new commit only after that commit succeeds. Use synchronous and asynchronous introspection around Git Flow commands to keep context current, honor effective configuration, and do not rely on a running harness daemon.
+
+decision: Preserve the existing prompt-recording behavior: recording is enabled by default; `gitflow.prompts.enabled=false` disables new recording without making existing prompt notes unreadable. The user confirmed this is the intended behavior.
+
+constraint: Implement as much hook and introspection logic in Rust as practical. If shell is needed, keep scripts as standalone, readable native shell files embedded in the binary, rather than assembling or formatting script bodies as Rust strings. Preserve existing hooks and their chaining behavior.
+
+## Remaining questions
+
+Which restriction mode should be the default, and what exact evidence and failure conditions should trigger a strict block? Registration must offer a workable way out without confusing concurrent sessions or trapping an agent whose harness does not export a session ID.
+
+How should asynchronous introspection around all Git Flow commands coexist with the existing read-only guarantees of `git flow status` and plain `git flow recall`? Any change to those guarantees requires an explicit decision.
