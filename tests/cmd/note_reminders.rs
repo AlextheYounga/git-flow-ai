@@ -1,5 +1,5 @@
 use super::{
-    notes_support::{HARNESS_MARKERS, combined},
+    notes_support::{HARNESS_MARKERS, combined, set_note_content},
     support::{git, git_flow, initialize, repository},
 };
 use std::{
@@ -42,9 +42,10 @@ fn revision(directory: &Path, revision: &str) -> String {
     String::from_utf8_lossy(&git(directory, &["rev-parse", revision]).stdout).trim().to_owned()
 }
 
-// Starting a topic with an anchor and finishing it both remind humans and
-// agents to maintain the branch planning note. The reminder names the anchor so
-// the caller can locate the note, and it never blocks either workflow.
+// Starting a topic with an anchor reminds the caller about the planning note.
+// Finishing while that anchor still has no note (or only whitespace) reminds
+// them to update it. The reminder names the anchor so the caller can locate
+// the note, and it never blocks either workflow.
 #[test]
 fn start_and_finish_remind_about_the_branch_note_anchor() {
     let directory = repository();
@@ -66,6 +67,7 @@ fn start_and_finish_remind_about_the_branch_note_anchor() {
     assert!(finished.status.success(), "finish failed: {}", String::from_utf8_lossy(&finished.stderr));
     let finish_output = combined(&finished);
     assert!(finish_output.contains("Note reminder:"), "{finish_output}");
+    assert!(finish_output.contains("empty planning note"), "{finish_output}");
     assert!(finish_output.contains("feature/example"), "{finish_output}");
     assert!(finish_output.contains(short(&anchor)), "{finish_output}");
 }
@@ -136,6 +138,41 @@ fn finish_omits_reminder_without_a_note_anchor() {
     assert!(finished.status.success(), "finish failed: {}", String::from_utf8_lossy(&finished.stderr));
     let output = combined(&finished);
     assert!(!output.contains("Note reminder:"), "{output}");
+}
+
+// Finish should only ask for attention when the anchor note is missing or
+// empty. Populated planning notes and review-only notes are both legitimate
+// records and must not trigger the reminder again.
+#[test]
+fn finish_reminds_only_when_the_anchor_note_is_empty() {
+    for (case, note, expected) in [
+        ("whitespace note", "   \n", true),
+        ("planning note", "# Planning\n\nintent: Preserve branch context.\n", false),
+        (
+            "review note",
+            "<!-- git-flow:review -->\n## Review\n\nReviewed commit: abc\nRecorded: 2026-01-01T00:00:00Z\n\n## Findings\n\nNo issues.",
+            false,
+        ),
+    ] {
+        let directory = repository();
+        initialize(directory.path());
+        let started = git_flow(directory.path(), &["feature", "start", "example", "--no-fetch"]);
+        assert!(started.status.success(), "{case}: start failed: {}", String::from_utf8_lossy(&started.stderr));
+        let anchor = revision(directory.path(), "HEAD");
+        set_note_content(directory.path(), None, &anchor, note);
+        fs::write(directory.path().join("change.txt"), "change\n").expect("write feature change");
+        git(directory.path(), &["add", "change.txt"]);
+        git(directory.path(), &["commit", "-m", "feature change"]);
+
+        let finished = git_flow(directory.path(), &["feature", "finish", "example", "--no-fetch"]);
+        assert!(finished.status.success(), "{case}: finish failed: {}", String::from_utf8_lossy(&finished.stderr));
+        let output = combined(&finished);
+        assert_eq!(output.contains("Note reminder:"), expected, "{case}: {output}");
+        if expected {
+            assert!(output.contains("empty planning note"), "{case}: {output}");
+            assert!(output.contains(short(&anchor)), "{case}: {output}");
+        }
+    }
 }
 
 // An ordinary commit from a recognized agent harness reminds the caller about

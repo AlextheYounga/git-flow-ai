@@ -17,11 +17,15 @@ pub(crate) fn start_reminder(branch: &str, anchor: &str) -> String {
     )
 }
 
-pub(crate) fn finish_reminder(branch: &str, anchor: &str) -> String {
-    format!(
-        "Note reminder: branch '{branch}' has a planning note anchor {}. Review and update the planning note before integration.",
+pub(crate) fn finish_reminder(repo: &Repo, branch: &str, anchor: &str) -> Result<Option<String>, String> {
+    let note = repo.read_note(git::COMMIT_NOTES_REF, anchor)?;
+    if note.as_deref().is_some_and(|note| !note.trim().is_empty()) {
+        return Ok(None);
+    }
+    Ok(Some(format!(
+        "Note reminder: branch '{branch}' has an empty planning note at {}. Update the planning note before integration.",
         short_id(anchor)
-    )
+    )))
 }
 
 fn commit_reminder(branch: &str, anchor: &str) -> String {

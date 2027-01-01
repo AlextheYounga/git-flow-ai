@@ -268,7 +268,13 @@ pub(super) fn perform_finish(repo: &Repo, config: &Config, target: FinishTarget<
         ));
     }
     if !state.note_anchor.is_empty() {
-        println!("{}", note_reminders::finish_reminder(&state.full_branch_name, &state.note_anchor));
+        match note_reminders::finish_reminder(&operation_repo, &state.full_branch_name, &state.note_anchor) {
+            Ok(Some(reminder)) => println!("{reminder}"),
+            Ok(None) => {}
+            Err(error) => {
+                eprintln!("Warning: could not check planning note for branch '{}': {error}", state.full_branch_name);
+            }
+        }
     }
     state::save(&operation_repo, &state).map_err(|error| FlowError::git("save merge state", error))?;
     let state = workflow::execute(&operation_repo, config, state, "delete_branch")?;
