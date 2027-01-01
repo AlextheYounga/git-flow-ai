@@ -1,0 +1,17 @@
+# Commit-level agent identification
+
+intent: Attribute commits to the agent harness — and, where evidence allows, to the session, model, and prompts — so attribution and coordination context accumulate on every ordinary commit instead of only at workflow milestones.
+
+decision: Agent identification and any registration enforcement must happen at the commit level. Lifecycle commands (finish, publish, integrate) are too infrequent and may only ever be handled by humans; the intermittent commits agents make throughout a branch are the real stream of activity, and deferring identification to lifecycle commands loses crucial per-commit context. The user confirmed this placement is essential.
+
+constraint: Identification stays passive wherever possible: prefer OS-level and store-based evidence over asking the agent to cooperate, and never rely on a running harness daemon. Registration remains a fallback resolver, not the primary path.
+
+constraint: Actors not positively identified as harnesses — humans, editors, CI runners, dependency bots — degrade gracefully and are never gated by absence of agent evidence.
+
+rejected: Gating only the git-flow lifecycle commands. Those commands run too rarely and often involve humans, which would leave the majority of agent commits unidentified.
+
+rejected: Injecting a blocking commit onto the branch and removing it once the agent registers. That rewrites history behind participants, breaks SHA-pinned notes, invites agents to reset past the blocker, recurses through hooks, and cannot distinguish an agent commit from human or CI commits in the same clone.
+
+## Open questions
+
+Whether commit-time prompting warns (hook stderr notices, coordination messages) or strictly blocks (an opt-in mode failing pre-commit) is unsettled; choosing blocking would revise the recorded guarantee that hooks never block a commit. How strict mode avoids affecting human and CI committers sharing a clone with installed hooks remains open.
