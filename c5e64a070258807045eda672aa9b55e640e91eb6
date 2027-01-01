@@ -7,3 +7,5 @@ decision: Time-bearing inspection output is ordered newest-first by the time of 
 rejected: Preserving native hash or path iteration order, sorting messages oldest-first, ranking older direct matches ahead of newer related changes in recall, and truncating collections by dropping the newest entries. Those behaviors misled agents about time even when individual records were accurate.
 
 constraint: Inspection remains read-only. Missing or unavailable timestamps are labeled rather than inferred, raw note content and existing read-only guarantees are preserved, and the ordering contract is covered by functional CLI tests with controlled timestamps.
+
+learned: Git notes can be updated long after their annotated commit, so note recency comes from notes-ref history via git log --full-history --name-only rather than commit dates; controlled GIT_AUTHOR_DATE and GIT_COMMITTER_DATE values make the ordering tests deterministic.
