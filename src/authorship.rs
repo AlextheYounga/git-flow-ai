@@ -10,10 +10,11 @@ use crate::{
 
 mod hook;
 
-pub(crate) use hook::apply_commit_msg_hook;
+pub(crate) use hook::{apply_commit_msg_hook, record_commit_hook};
 
 pub(crate) const AUTHORSHIP_NOTES_REF: &str = "refs/notes/authorship";
 pub(crate) const AUTHORSHIP_MODE_KEY: &str = "gitflow.authorship.mode";
+pub(crate) const AUTHORSHIP_MODEL_KEY: &str = "gitflow.authorship.model";
 pub(crate) const SKIP_HOOK_ENV: &str = "GITFLOW_AUTHORSHIP_SKIP";
 const MODEL_EMAIL_DOMAIN: &str = "models.invalid";
 
@@ -78,10 +79,24 @@ impl ProvenanceRecord for AuthorRecord {
 pub(crate) fn model_identity(provider: &str, model: &str) -> Option<String> {
     let provider = provider.trim();
     let model = model.trim();
-    if provider.is_empty() || model.is_empty() {
+    if model.is_empty() {
         return None;
     }
+    if provider.is_empty() {
+        return Some(model.to_owned());
+    }
     Some(format!("{provider}/{model}"))
+}
+
+pub(crate) fn split_model_name(model: &str) -> (String, String) {
+    let trimmed = model.trim();
+    if let Some((provider, model)) = trimmed.split_once('/')
+        && !provider.trim().is_empty()
+        && !model.trim().is_empty()
+    {
+        return (provider.trim().to_owned(), model.trim().to_owned());
+    }
+    (String::new(), trimmed.to_owned())
 }
 
 pub(crate) fn model_names(records: &[AuthorRecord]) -> Vec<String> {
@@ -110,6 +125,7 @@ fn trailer_email(provider: &str, model: &str) -> String {
 
 pub(crate) fn model_trailer(provider: &str, model: &str) -> Option<String> {
     model_identity(provider, model)?;
+    let provider = if provider.trim().is_empty() { "git-flow" } else { provider };
     let identity = format!("{}/{}", clean_label(provider), clean_label(model));
     Some(format!("Co-authored-by: {identity} <{}>", trailer_email(provider, model)))
 }

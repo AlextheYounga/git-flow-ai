@@ -32,6 +32,8 @@ pub(crate) struct AgentRecord {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub identity: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub model: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub session_id: Option<String>,
     #[serde(default)]
     pub locations: Vec<AgentLocation>,
@@ -67,6 +69,7 @@ pub(crate) struct RegisterRequest<'a> {
     pub locations: &'a [String],
     pub session: Option<&'a str>,
     pub identity: Option<&'a str>,
+    pub model: Option<&'a str>,
 }
 
 pub(crate) fn register(repo: &Repo, directory: &Path, request: RegisterRequest<'_>) -> Result<AgentRecord, String> {
@@ -118,12 +121,17 @@ pub(crate) fn register(repo: &Repo, directory: &Path, request: RegisterRequest<'
             None => messages::configured_identity(repo)?,
         },
     };
+    let model = match request.model {
+        Some(model) => Some(validate_model(model)?),
+        None => existing.as_ref().and_then(|record| record.model.clone()),
+    };
     let now = now_seconds();
     let record = AgentRecord {
         id,
         name: Some(name),
         task: task.to_owned(),
         identity,
+        model,
         session_id,
         locations,
         registered_at: existing.as_ref().map_or(now, |record| record.registered_at),
@@ -273,6 +281,38 @@ fn validate_name(value: &str) -> Result<String, String> {
         return Err("agent name cannot contain control characters".to_owned());
     }
     Ok(trimmed.to_owned())
+}
+
+pub(crate) fn validate_model(value: &str) -> Result<String, String> {
+    let trimmed = value.trim();
+    if trimmed.is_empty() {
+        return Err("agent model cannot be empty".to_owned());
+    }
+    if trimmed.chars().any(char::is_control) {
+        return Err("agent model cannot contain control characters".to_owned());
+    }
+    Ok(trimmed.to_owned())
+}
+
+/// Return the model reported by the most recently updated local participant
+/// that matches this worktree, falling back to the configured message
+/// identity when no registration reports this path.
+pub(crate) fn registered_model(repo: &Repo) -> Option<(String, Option<String>, Option<String>)> {
+    let records = load_records(repo).ok()?;
+    let work_tree = repo.work_tree();
+    let identity = messages::configured_identity(repo).ok().flatten();
+    let by_location = records.iter().filter(|record| {
+        record.model.is_some()
+            && record.locations.iter().any(|location| same_path(Path::new(&location.path), work_tree))
+    });
+    let by_identity = records.iter().filter(|record| {
+        record.model.is_some()
+            && identity.as_deref().is_some_and(|identity| record.identity.as_deref() == Some(identity))
+    });
+    let selected = by_location
+        .max_by_key(|record| record.updated_at)
+        .or_else(|| by_identity.max_by_key(|record| record.updated_at))?;
+    Some((selected.model.clone()?, selected.name.clone(), selected.session_id.clone()))
 }
 
 fn validate_id(id: &str) -> Result<(), String> {

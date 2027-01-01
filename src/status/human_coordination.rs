@@ -78,7 +78,8 @@ pub(super) fn render_participants(text: &mut String, participants: &Participants
             .as_deref()
             .filter(|identity| !label.eq_ignore_ascii_case(identity))
             .map_or_default(|identity| format!(" · contact: {identity}"));
-        let _ = writeln!(text, "  {label}{contact}");
+        let model = participant.model.as_deref().map_or_default(|model| format!(" · model: {model}"));
+        let _ = writeln!(text, "  {label}{contact}{model}");
         let _ = writeln!(text, "    task: {}", participant.task);
         if !participant.locations.is_empty() {
             let locations = participant

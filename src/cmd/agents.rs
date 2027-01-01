@@ -46,6 +46,12 @@ pub(super) fn command() -> Command {
                          gitflow.messages.identity or user.email",
                     ),
                 )
+                .arg(
+                    Arg::new("model")
+                        .long("model")
+                        .value_name("MODEL")
+                        .help("Model name reported by this participant; recorded as commit authorship"),
+                )
                 .arg(Arg::new("session").long("session").value_name("SESSION").help("Optional session id")),
         )
         .subcommand(
@@ -107,6 +113,9 @@ fn print_agent_list(listed: &AgentList) {
             if let Some(identity) = participant.identity.as_deref() {
                 println!("    Contact: {identity}");
             }
+            if let Some(model) = participant.model.as_deref() {
+                println!("    Model: {model}");
+            }
             if let Some(session) = participant.session_id.as_deref() {
                 println!("    Session: {session}");
             }
@@ -155,9 +164,13 @@ fn register(repo: &Repo, directory: &Path, arguments: &ArgMatches) -> Result<(),
     let name = arguments.get_one::<String>("name").map(String::as_str);
     let session = arguments.get_one::<String>("session").map(String::as_str);
     let identity = arguments.get_one::<String>("identity").map(String::as_str);
-    let record =
-        agents::register(repo, directory, RegisterRequest { task, id, name, locations: &locations, session, identity })
-            .map_err(FlowError::External)?;
+    let model = arguments.get_one::<String>("model").map(String::as_str);
+    let record = agents::register(
+        repo,
+        directory,
+        RegisterRequest { task, id, name, locations: &locations, session, identity, model },
+    )
+    .map_err(FlowError::External)?;
     println!("Registered participant '{}'.", record.id);
     if let Some(name) = record.name.as_deref() {
         println!("Name: {name}");
@@ -165,6 +178,9 @@ fn register(repo: &Repo, directory: &Path, arguments: &ArgMatches) -> Result<(),
     println!("Task: {}", record.task);
     if let Some(identity) = record.identity.as_deref() {
         println!("Contact: {identity}");
+    }
+    if let Some(model) = record.model.as_deref() {
+        println!("Model: {model}");
     }
     if let Some(session) = record.session_id.as_deref() {
         println!("Session: {session}");

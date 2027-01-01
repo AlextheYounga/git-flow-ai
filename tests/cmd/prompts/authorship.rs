@@ -306,6 +306,111 @@ fn anchor_commits_receive_prompt_and_authorship_provenance() {
     assert_eq!(models(&recalled["commits"][0]), vec!["openai/gpt-5.6-sol".to_owned()]);
 }
 
+// In the default notes mode the post-commit hook records the model reported by
+// each worktree's participant registration (or `gitflow.authorship.model`) on
+// the commit itself, so authorship exists immediately without publish or
+// finish. Plain recall must not expose it.
+#[test]
+fn commit_hook_records_registered_model_authorship_per_commit() {
+    let directory = repository();
+    let repo = directory.path();
+    flow_ok(repo, temp_dir().path(), &["init", "--defaults"]);
+    git_ok(repo, &["config", "extensions.worktreeConfig", "true"]);
+
+    let mut commits = Vec::new();
+    for (name, model, file) in [
+        ("orders", "openrouter/deepseek/deepseek-v4.1-flash-1017", "orders.txt"),
+        ("checkout", "openai/gpt-5.6-sol", "checkout.txt"),
+    ] {
+        flow_ok(repo, temp_dir().path(), &["feature", "start", name, "--worktree", "--no-note", "--no-fetch"]);
+        let worktree = repo.join(format!(".worktrees/feature/{name}"));
+        let email = format!("agent-{name}@example.org");
+        git_ok(&worktree, &["config", "--worktree", "user.name", &format!("Agent {name}")]);
+        git_ok(&worktree, &["config", "--worktree", "user.email", &email]);
+        git_ok(&worktree, &["config", "--worktree", "gitflow.messages.identity", &email]);
+        if name == "orders" {
+            flow_ok(
+                &worktree,
+                temp_dir().path(),
+                &["agents", "register", "--name", "Agent orders", "--task", "Shared feature", "--model", model],
+            );
+        } else {
+            git_ok(&worktree, &["config", "--worktree", "gitflow.authorship.model", model]);
+            flow_ok(
+                &worktree,
+                temp_dir().path(),
+                &["agents", "register", "--name", "Agent checkout", "--task", "Shared feature"],
+            );
+        }
+        fs::write(worktree.join(file), "change\n").expect("write commit file");
+        git_ok(&worktree, &["add", file]);
+        git_ok(&worktree, &["commit", "-m", &format!("feat({name}): add {}", name)]);
+        let commit = head(&worktree);
+        let stored = authorship_note(repo, &commit).expect("post-commit hook must record authorship");
+        assert!(stored.contains("\"model\":"), "stored note: {stored}");
+        commits.push((commit, model.to_owned()));
+    }
+
+    for (commit, model) in &commits {
+        let stored = authorship_note(repo, commit).expect("authorship note exists");
+        assert!(stored.contains(&format!("\"model\":\"{}\"", model.split_once('/').unwrap().1)), "{stored}");
+        let plain = json_output(&flow_ok(
+            repo,
+            temp_dir().path(),
+            &["recall", "--commit", commit, "--format", "json", "--max-bytes", "0"],
+        ));
+        assert!(models(&plain["commits"][0]).is_empty(), "plain recall must not expose models: {plain}");
+        let authored = json_output(&flow_ok(
+            repo,
+            temp_dir().path(),
+            &["recall", "--authorship", "--commit", commit, "--format", "json", "--max-bytes", "0"],
+        ));
+        assert_eq!(models(&authored["commits"][0]), vec![model.clone()]);
+    }
+}
+
+// In coauthor mode the commit-msg hook falls back to a registered model when
+// OpenCode's database cannot identify the author, keeping attribution public
+// in the commit trailer without creating private notes.
+#[test]
+fn coauthor_hook_uses_registered_model_without_opencode() {
+    let directory = repository();
+    let repo = directory.path();
+    flow_ok(repo, temp_dir().path(), &["init", "--defaults"]);
+    git_ok(repo, &["config", "gitflow.authorship.mode", "coauthor"]);
+    flow_ok(repo, temp_dir().path(), &["feature", "start", "x", "--no-note", "--no-fetch"]);
+    flow_ok(
+        repo,
+        temp_dir().path(),
+        &[
+            "agents",
+            "register",
+            "--name",
+            "Model agent",
+            "--task",
+            "Coauthor attribution",
+            "--model",
+            "openrouter/deepseek/deepseek-v4.1-flash-1017",
+        ],
+    );
+    fs::write(repo.join("change.txt"), "change\n").expect("write commit file");
+    git_ok(repo, &["add", "change.txt"]);
+    git_ok(repo, &["commit", "-m", "feat: add change"]);
+    let commit = head(repo);
+    let message = String::from_utf8_lossy(&git_ok(repo, &["log", "-1", "--format=%B"]).stdout).into_owned();
+    assert!(
+        message.contains("Co-authored-by: openrouter/deepseek/deepseek-v4.1-flash-1017"),
+        "missing model trailer: {message}"
+    );
+    assert!(authorship_note(repo, &commit).is_none(), "coauthor mode must not write private notes");
+    let authored = json_output(&flow_ok(
+        repo,
+        temp_dir().path(),
+        &["recall", "--authorship", "--commit", &commit, "--format", "json", "--max-bytes", "0"],
+    ));
+    assert_eq!(models(&authored["commits"][0]), vec!["openrouter/deepseek/deepseek-v4.1-flash-1017".to_owned()]);
+}
+
 // Release version-bump commits are mechanical and stay unattributed in both
 // private notes capture and the public coauthor hook.
 #[test]

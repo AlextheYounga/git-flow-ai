@@ -39,8 +39,9 @@ Refine any query with:
   `model:` lines. In the default `notes` mode, missing model records are
   lazily recorded in the local-only `refs/notes/authorship` ref; in `coauthor`
   mode public `Co-authored-by` trailers are reported without writing notes;
-  in `none` mode only already-stored records are shown. Commit models are
-  attributed from OpenCode sessions only.
+  in `none` mode only already-stored records are shown. Commit models come
+  from the matching participant registration, `gitflow.authorship.model`, or
+  OpenCode sessions.
 - `--format json` — structured records with `matched_by` provenance,
   reachability, evidence source and kind, and a coverage object. Check
   `coverage.truncated` and the omitted counts instead of assuming a complete

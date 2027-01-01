@@ -135,6 +135,7 @@ fn participant_entry(participant: &agents::AgentRecord) -> ParticipantEntry {
         id: participant.id.clone(),
         name: participant.name.clone(),
         identity: participant.identity.clone(),
+        model: participant.model.clone(),
         task: participant.task.clone(),
         session_id: participant.session_id.clone(),
         locations: participant

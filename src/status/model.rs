@@ -223,6 +223,8 @@ pub(crate) struct ParticipantEntry {
     pub id: String,
     pub name: Option<String>,
     pub identity: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub model: Option<String>,
     pub task: String,
     pub session_id: Option<String>,
     pub locations: Vec<ParticipantLocation>,

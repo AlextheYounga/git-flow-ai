@@ -139,6 +139,52 @@ fn observed_worktrees_report_configured_message_identities() {
     );
 }
 
+// A registration can record the agent's model name, shows it in list and status,
+// preserves it across updates that omit it, and rejects invalid replacements so
+// commit authorship cannot silently lose or corrupt the model.
+#[test]
+fn registrations_record_and_preserve_agent_model() {
+    let directory = repository();
+    initialize(directory.path());
+    let registered = ok(&git_flow(
+        directory.path(),
+        &[
+            "agents",
+            "register",
+            "--name",
+            "Model agent",
+            "--task",
+            "Attribute commits",
+            "--model",
+            "openrouter/deepseek/deepseek-v4.1-flash-1017",
+        ],
+    ));
+    assert!(registered.contains("Model: openrouter/deepseek/deepseek-v4.1-flash-1017"), "{registered}");
+    let id = participant_id(&registered);
+    ok(&git_flow(directory.path(), &["agents", "register", "--id", &id, "--task", "Attribute commits again"]));
+    let invalid = git_flow(
+        directory.path(),
+        &["agents", "register", "--id", &id, "--model", "bad\nmodel", "--task", "Invalid model"],
+    );
+    assert!(!invalid.status.success(), "control characters in a model must be rejected: {}", text(&invalid));
+
+    let listed = ok(&git_flow(directory.path(), &["agents", "list", "--json"]));
+    let participant = json(&listed)["participants"]
+        .as_array()
+        .expect("participants array")
+        .iter()
+        .find(|participant| participant["id"] == id.as_str())
+        .expect("registered participant")
+        .clone();
+    assert_eq!(participant["model"], "openrouter/deepseek/deepseek-v4.1-flash-1017");
+    let human_list = ok(&git_flow(directory.path(), &["agents", "list"]));
+    assert!(human_list.contains("Model: openrouter/deepseek/deepseek-v4.1-flash-1017"), "{human_list}");
+    let status = ok(&git_flow(directory.path(), &["status", "--json"]));
+    assert_eq!(json(&status)["participants"]["entries"][0]["model"], "openrouter/deepseek/deepseek-v4.1-flash-1017");
+    let human_status = ok(&git_flow(directory.path(), &["status"]));
+    assert!(human_status.contains("model: openrouter/deepseek/deepseek-v4.1-flash-1017"), "{human_status}");
+}
+
 // A registration records a human-readable agent name so collaborators can tell
 // participants apart without relying on generated local handles. A new
 // registration must provide a nonempty single-line name; updates replace it
