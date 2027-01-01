@@ -81,16 +81,18 @@ fn registration_route() -> String {
 /// blocks. Also captures the invocation's context into protected per-worktree
 /// pending state for post-commit attachment.
 pub(crate) fn pre_commit() -> Result<(), String> {
-    if skip_requested() {
-        return Ok(());
-    }
     let Some(repo) = open_repo() else {
         return Ok(());
     };
     pending::clear(&repo);
     let caller = harness::detect();
+    let identified = caller.passive_session.is_some()
+        || caller
+            .session_id
+            .as_deref()
+            .is_some_and(|session| agents::registered_model_for_session(&repo, session).is_some());
     if let Some(harness) = caller.harness
-        && caller.session_id.is_none()
+        && !identified
     {
         let detail = format!(
             "git-flow: blocked commit from {} without an identified session.\n{}",
@@ -110,7 +112,7 @@ pub(crate) fn pre_commit() -> Result<(), String> {
         };
     }
     let prompts_enabled = prompts::prompts_enabled(&repo);
-    let want_author = authorship::mode(&repo) != AuthorshipMode::None;
+    let want_author = !skip_requested() && authorship::mode(&repo) != AuthorshipMode::None;
     if !prompts_enabled && !want_author {
         return Ok(());
     }
@@ -136,9 +138,6 @@ pub(crate) fn prepare_commit_msg(
     _source: Option<&str>,
     _amend_sha: Option<&str>,
 ) -> Result<(), String> {
-    if skip_requested() {
-        return Ok(());
-    }
     let Some(repo) = open_repo() else {
         return Ok(());
     };
@@ -206,9 +205,6 @@ pub(crate) fn commit_msg(message_file: &Path) -> Result<(), String> {
 /// that already exists.
 #[expect(clippy::unnecessary_wraps, reason = "hook entrypoints share a fallible dispatcher interface")]
 pub(crate) fn post_commit() -> Result<(), String> {
-    if skip_requested() {
-        return Ok(());
-    }
     let Some(repo) = open_repo() else {
         return Ok(());
     };
@@ -224,7 +220,7 @@ pub(crate) fn post_commit() -> Result<(), String> {
     let release_bump = authorship::is_release_bump_subject(subject);
     let merge = commit.parents.len() > 1;
     let mode = authorship::mode(&repo);
-    if mode == AuthorshipMode::Notes && !release_bump && !merge {
+    if !skip_requested() && mode == AuthorshipMode::Notes && !release_bump && !merge {
         let author = state.as_ref().and_then(|state| state.author.clone()).or_else(|| {
             let caller = harness::detect();
             resolve_capture(&repo, &caller, now_ms(), false, true).author

@@ -130,3 +130,40 @@ fn no_verify_bypasses_enforcement_and_existing_strong_match_is_preserved() {
     assert_eq!(prompt_note(repo, &commit).expect("prompt note remains"), original_prompt);
     assert_eq!(author_note(repo, &commit).expect("author note remains"), original_author);
 }
+
+// Skipping authorship must not disable the separate identity policy or prompt
+// recording. Otherwise an authorship-only escape hatch could bypass a required
+// registration or silently discard enabled prompt provenance.
+#[test]
+fn authorship_skip_does_not_disable_enforcement_or_prompt_capture() {
+    let directory = repository();
+    let repo = directory.path();
+    initialize_identity_config(repo);
+    install_hooks(repo, &["pre-commit", "post-commit"]);
+    stage_file(repo, "change.txt", "change\n");
+
+    let blocked = commit_env(repo, &[("CLAUDECODE", "1"), ("GITFLOW_AUTHORSHIP_SKIP", "1")], "unidentified");
+    assert!(!blocked.status.success(), "authorship skip must not bypass enforcement: {}", output_text(&blocked));
+
+    let session_file =
+        pi_session_file(repo, "skip.jsonl", "pi-skip", &[("u1", now_ms() - 10_000, "prompt despite authorship skip")]);
+    let file = session_file.to_string_lossy().into_owned();
+    let committed = commit_env(
+        repo,
+        &[
+            ("PI_SESSION_ID", "pi-skip"),
+            ("PI_SESSION_FILE", &file),
+            ("PI_PROVIDER", "openai"),
+            ("PI_MODEL", "test-model"),
+            ("GITFLOW_AUTHORSHIP_SKIP", "1"),
+        ],
+        "prompt without authorship",
+    );
+    assert!(committed.status.success(), "identified commit failed: {}", output_text(&committed));
+    let commit = head(repo);
+    assert!(author_note(repo, &commit).is_none(), "authorship skip must prevent model attribution");
+    assert!(
+        prompt_note(repo, &commit).expect("prompt remains enabled").contains("prompt despite authorship skip"),
+        "authorship skip must not discard enabled prompt capture"
+    );
+}
