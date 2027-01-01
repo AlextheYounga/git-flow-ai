@@ -165,7 +165,7 @@ transfer, and a plain clone may be missing that context. The workflow provides
 explicit notes synchronization and handles branch anchors during supported lifecycle
 operations.
 
-Optional prompt and model lookup currently uses local OpenCode session data. Prompt
+Optional prompt and model lookup currently uses local OpenCode and Pi session data. Prompt
 notes stay local under normal git-flow operations. Public coauthor trailers are a
 separate choice. Plain recall works without prompt capture. Keep secrets out of
 shared history and treat local prompt records as sensitive.
