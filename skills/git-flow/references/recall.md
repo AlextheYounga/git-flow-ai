@@ -40,8 +40,8 @@ Refine any query with:
   lazily recorded in the local-only `refs/notes/authorship` ref; in `coauthor`
   mode public `Co-authored-by` trailers are reported without writing notes;
   in `none` mode only already-stored records are shown. Commit models come
-  from the matching participant registration, `gitflow.authorship.model`, or
-  OpenCode sessions.
+  from a participant registration whose session matches the caller,
+  `gitflow.authorship.model`, or OpenCode sessions.
 - `--format json` — structured records with `matched_by` provenance,
   reachability, evidence source and kind, and a coverage object. Check
   `coverage.truncated` and the omitted counts instead of assuming a complete
