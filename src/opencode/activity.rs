@@ -27,6 +27,11 @@ struct Session {
     model: Option<String>,
 }
 
+struct SessionLink {
+    parent_id: Option<String>,
+    activity_at_ms: Option<i64>,
+}
+
 impl Session {
     fn activity(&self, workdir: Option<PathBuf>) -> OpenCodeActivity {
         OpenCodeActivity {
@@ -50,7 +55,9 @@ const CANDIDATE_SQL: &str = "
 WITH RECURSIVE active_sessions(id) AS (
   SELECT session_id FROM session_message WHERE time_created >= ?1 OR time_updated >= ?1
   UNION
-  SELECT session_id FROM session_part WHERE time_created >= ?1 OR time_updated >= ?1
+  SELECT session_id FROM session_part
+  WHERE time_created >= ?1 OR time_updated >= ?1
+     OR json_extract(data, '$.time.ran') >= ?1 OR json_extract(data, '$.time.completed') >= ?1
 ),
 session_tree(id) AS (
   SELECT id FROM active_sessions
@@ -66,7 +73,9 @@ const CANDIDATE_CREATED_SQL: &str = "
 WITH RECURSIVE active_sessions(id) AS (
   SELECT session_id FROM session_message WHERE time_created >= ?1
   UNION
-  SELECT session_id FROM session_part WHERE time_created >= ?1
+  SELECT session_id FROM session_part
+  WHERE time_created >= ?1
+     OR json_extract(data, '$.time.ran') >= ?1 OR json_extract(data, '$.time.completed') >= ?1
 ),
 session_tree(id) AS (
   SELECT id FROM active_sessions
@@ -84,12 +93,16 @@ SELECT MAX(activity_ms) FROM (
   UNION ALL SELECT time_updated AS activity_ms FROM session_message WHERE session_id = ?1
   UNION ALL SELECT time_created AS activity_ms FROM session_part WHERE session_id = ?1
   UNION ALL SELECT time_updated AS activity_ms FROM session_part WHERE session_id = ?1
+  UNION ALL SELECT json_extract(data, '$.time.ran') AS activity_ms FROM session_part WHERE session_id = ?1
+  UNION ALL SELECT json_extract(data, '$.time.completed') AS activity_ms FROM session_part WHERE session_id = ?1
 )";
 
 const ACTIVITY_CREATED_SQL: &str = "
 SELECT MAX(activity_ms) FROM (
   SELECT time_created AS activity_ms FROM session_message WHERE session_id = ?1
   UNION ALL SELECT time_created AS activity_ms FROM session_part WHERE session_id = ?1
+  UNION ALL SELECT json_extract(data, '$.time.ran') AS activity_ms FROM session_part WHERE session_id = ?1
+  UNION ALL SELECT json_extract(data, '$.time.completed') AS activity_ms FROM session_part WHERE session_id = ?1
 )";
 
 const MODEL_SQL: &str = "
@@ -111,14 +124,18 @@ SELECT time_created, time_updated,
        json_extract(data, '$.time.ran'), json_extract(data, '$.time.completed'),
        COALESCE(json_extract(data, '$.state.input.workdir'), json_extract(data, '$.input.workdir'))
 FROM session_part
-WHERE session_id = ?1 AND type = 'tool' AND (time_created >= ?2 OR time_updated >= ?2)
+WHERE session_id = ?1 AND type = 'tool'
+  AND (time_created >= ?2 OR time_updated >= ?2
+       OR json_extract(data, '$.time.ran') >= ?2 OR json_extract(data, '$.time.completed') >= ?2)
 ORDER BY time_created, time_updated";
 
 const TOOL_EVENTS_CREATED_SQL: &str = "
 SELECT time_created, NULL, NULL, NULL,
        COALESCE(json_extract(data, '$.state.input.workdir'), json_extract(data, '$.input.workdir'))
 FROM session_part
-WHERE session_id = ?1 AND type = 'tool' AND time_created >= ?2
+WHERE session_id = ?1 AND type = 'tool'
+  AND (time_created >= ?2
+       OR json_extract(data, '$.time.ran') >= ?2 OR json_extract(data, '$.time.completed') >= ?2)
 ORDER BY time_created";
 
 /// Return recent OpenCode sessions associated with the supplied worktrees.
@@ -154,12 +171,31 @@ pub(crate) fn recent_sessions(worktrees: &[PathBuf], cutoff_ms: i64) -> Vec<Open
 fn load_sessions(connection: &Connection, cutoff_ms: i64) -> Option<Vec<Session>> {
     let rows = candidate_rows(connection, cutoff_ms)?;
     let mut sessions = Vec::new();
+    let mut links = BTreeMap::new();
     for (id, parent_id, directory) in rows {
         let last_activity_at_ms = activity_at(connection, &id);
+        links.insert(id.clone(), SessionLink { parent_id: parent_id.clone(), activity_at_ms: last_activity_at_ms });
         let model = latest_model(connection, &id);
         sessions.push(Session { id, parent_id, directory, last_activity_at_ms, model });
     }
+    for session in &mut sessions {
+        if session.last_activity_at_ms.is_none() {
+            session.last_activity_at_ms = inherited_activity(session.parent_id.as_deref(), cutoff_ms, &links);
+        }
+    }
     Some(sessions)
+}
+
+fn inherited_activity(parent_id: Option<&str>, cutoff_ms: i64, links: &BTreeMap<String, SessionLink>) -> Option<i64> {
+    let mut current = parent_id?;
+    for _ in 0..32 {
+        let link = links.get(current)?;
+        if link.activity_at_ms.is_some_and(|timestamp| timestamp >= cutoff_ms) {
+            return link.activity_at_ms;
+        }
+        current = link.parent_id.as_deref()?;
+    }
+    None
 }
 
 fn candidate_rows(connection: &Connection, cutoff_ms: i64) -> Option<Vec<(String, Option<String>, String)>> {

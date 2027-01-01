@@ -98,33 +98,35 @@ pub(crate) fn detect(repo: &Repo) -> Result<Vec<WorktreeActivity>, String> {
         .collect::<Vec<_>>();
     worktrees.sort_by(|left, right| left.path.cmp(&right.path));
     let paths = worktree_paths(&worktrees);
-    let now = now_seconds();
+    let mut now = now_seconds();
 
     let Some((cache_path, lock_path)) = cache_paths(repo) else {
         let scanned = scan(&worktrees, &paths, now, None);
-        return Ok(materialize(&scanned, now));
+        return Ok(materialize(&scanned, now_seconds()));
     };
     let previous = read_cache(&cache_path).filter(|cache| cache_matches(cache, &paths));
+    now = now_seconds();
     if let Some(cache) = previous.as_ref().filter(|cache| cache_is_fresh(cache, now)) {
-        return Ok(materialize(cache, now));
+        return Ok(materialize(cache, now_seconds()));
     }
 
     let Some(lock) = lock_cache(&lock_path) else {
         let scanned = scan(&worktrees, &paths, now, previous.as_ref());
-        return Ok(materialize(&scanned, now));
+        return Ok(materialize(&scanned, now_seconds()));
     };
 
     // Another scanner may have refreshed the cache while this one waited.
+    now = now_seconds();
     let locked_previous = read_cache(&cache_path).filter(|cache| cache_matches(cache, &paths));
     if let Some(cache) = locked_previous.as_ref().filter(|cache| cache_is_fresh(cache, now)) {
         let _ = File::unlock(&lock);
-        return Ok(materialize(cache, now));
+        return Ok(materialize(cache, now_seconds()));
     }
 
     let scanned = scan(&worktrees, &paths, now, locked_previous.as_ref());
     let _ = write_cache(&cache_path, &scanned);
     let _ = File::unlock(&lock);
-    Ok(materialize(&scanned, now))
+    Ok(materialize(&scanned, now_seconds()))
 }
 
 fn worktree_paths(worktrees: &[Worktree]) -> Vec<String> {
@@ -150,7 +152,11 @@ fn cache_matches(cache: &ActivityCache, paths: &[String]) -> bool {
 }
 
 fn cache_is_fresh(cache: &ActivityCache, now: i64) -> bool {
-    cache.scanned_at >= now.saturating_sub(CACHE_TTL_SECONDS)
+    cache.scanned_at >= now.saturating_sub(CACHE_TTL_SECONDS) && cache.scanned_at <= now
+}
+
+fn in_activity_window(timestamp: i64, now: i64) -> bool {
+    timestamp >= now.saturating_sub(ACTIVITY_WINDOW_SECONDS) && timestamp <= now
 }
 
 fn lock_cache(path: &Path) -> Option<File> {
@@ -177,18 +183,17 @@ fn write_cache(path: &Path, cache: &ActivityCache) -> Result<(), String> {
 }
 
 fn materialize(cache: &ActivityCache, now: i64) -> Vec<WorktreeActivity> {
-    let cutoff = now.saturating_sub(ACTIVITY_WINDOW_SECONDS);
     cache
         .worktrees
         .iter()
         .map(|cached| {
-            let recent_at = cached.recent_activity_at.filter(|timestamp| *timestamp >= cutoff);
+            let recent_at = cached.recent_activity_at.filter(|timestamp| in_activity_window(*timestamp, now));
             let recent_source = recent_at.and_then(|_| cached.recent_activity_source.clone());
             let mut agents = cached
                 .agents
                 .iter()
                 .filter(|agent| {
-                    agent.last_activity_at.is_some_and(|timestamp| timestamp >= cutoff)
+                    agent.last_activity_at.is_some_and(|timestamp| in_activity_window(timestamp, now))
                         || (agent.evidence == "process" && agent.last_activity_at.is_none())
                 })
                 .cloned()
@@ -207,7 +212,8 @@ fn materialize(cache: &ActivityCache, now: i64) -> Vec<WorktreeActivity> {
 }
 
 fn scan(worktrees: &[Worktree], paths: &[String], now: i64, previous: Option<&ActivityCache>) -> ActivityCache {
-    let previous = previous.filter(|cache| cache.scanned_at >= now.saturating_sub(ACTIVITY_WINDOW_SECONDS));
+    let previous = previous
+        .filter(|cache| cache.scanned_at >= now.saturating_sub(ACTIVITY_WINDOW_SECONDS) && cache.scanned_at <= now);
     let mut agent_groups = agents::discover(worktrees, now).into_iter();
     let mut cached_worktrees = Vec::with_capacity(worktrees.len());
     for (index, worktree) in worktrees.iter().enumerate() {
@@ -230,7 +236,6 @@ fn scan_worktree(
     now: i64,
     agents: Vec<AgentObservation>,
 ) -> CachedWorktree {
-    let cutoff = now.saturating_sub(ACTIVITY_WINDOW_SECONDS);
     let head = head_reflog(&worktree.path);
     let top_level = top_level_mtime(&worktree.path);
     let snapshot = git_snapshot(&worktree.path);
@@ -241,13 +246,13 @@ fn scan_worktree(
     });
 
     let (recent_activity_at, recent_activity_source) =
-        if let Some(timestamp) = head.filter(|timestamp| *timestamp >= cutoff) {
+        if let Some(timestamp) = head.filter(|timestamp| in_activity_window(*timestamp, now)) {
             (Some(timestamp), Some("head_reflog"))
-        } else if let Some(timestamp) = top_level.filter(|timestamp| *timestamp >= cutoff) {
+        } else if let Some(timestamp) = top_level.filter(|timestamp| in_activity_window(*timestamp, now)) {
             (Some(timestamp), Some("top_level_mtime"))
         } else if snapshot_changed {
             (Some(now), Some("git_snapshot"))
-        } else if let Some(timestamp) = recursive_mtime(&worktree.path, worktrees, cutoff) {
+        } else if let Some(timestamp) = recursive_mtime(&worktree.path, worktrees, now) {
             (Some(timestamp), Some("recursive_mtime"))
         } else {
             (None, None)
@@ -295,8 +300,11 @@ fn top_level_mtime(root: &Path) -> Option<i64> {
 }
 
 fn git_snapshot(path: &Path) -> Option<String> {
-    let output =
-        output_in_worktree(path, ["status", "--porcelain=v1", "-z", "--untracked-files=all", "--no-renames"]).ok()?;
+    let output = output_in_worktree(
+        path,
+        ["--no-optional-locks", "status", "--porcelain=v1", "-z", "--untracked-files=all", "--no-renames"],
+    )
+    .ok()?;
     if !output.status.success() {
         return None;
     }
@@ -312,7 +320,7 @@ fn hash_snapshot(bytes: &[u8]) -> String {
     format!("{hash:016x}")
 }
 
-fn recursive_mtime(root: &Path, worktrees: &[Worktree], cutoff: i64) -> Option<i64> {
+fn recursive_mtime(root: &Path, worktrees: &[Worktree], now: i64) -> Option<i64> {
     let mut pending = vec![root.to_path_buf()];
     while let Some(directory) = pending.pop() {
         let Ok(entries) = fs::read_dir(&directory) else {
@@ -339,7 +347,7 @@ fn recursive_mtime(root: &Path, worktrees: &[Worktree], cutoff: i64) -> Option<i
                 continue;
             };
             if let Some(timestamp) = system_time_seconds(modified)
-                && timestamp >= cutoff
+                && in_activity_window(timestamp, now)
             {
                 return Some(timestamp);
             }

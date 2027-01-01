@@ -56,23 +56,17 @@ pub(super) fn scan() -> Vec<RawAgent> {
 
 #[cfg(target_os = "linux")]
 fn harness_from_cmdline(cmdline: &[u8]) -> Option<&'static str> {
-    for token in cmdline.split(|byte| *byte == 0).filter(|token| !token.is_empty()) {
-        let token = String::from_utf8_lossy(token);
-        let basename = Path::new(token.as_ref())
-            .file_name()
-            .and_then(|name| name.to_str())
-            .unwrap_or(token.as_ref())
-            .to_lowercase();
-        let harness = match basename.as_str() {
-            "opencode" => "opencode",
-            "pi" => "pi",
-            "claude" => "claude",
-            "codex" => "codex",
-            _ => continue,
-        };
-        return Some(harness);
+    let token = cmdline.split(|byte| *byte == 0).find(|token| !token.is_empty())?;
+    let token = String::from_utf8_lossy(token);
+    let basename =
+        Path::new(token.as_ref()).file_name().and_then(|name| name.to_str()).unwrap_or(token.as_ref()).to_lowercase();
+    match basename.as_str() {
+        "opencode" => Some("opencode"),
+        "pi" => Some("pi"),
+        "claude" => Some("claude"),
+        "codex" => Some("codex"),
+        _ => None,
     }
-    None
 }
 
 #[cfg(target_os = "linux")]
