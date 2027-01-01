@@ -31,3 +31,13 @@ constraint: Implement as much hook and introspection logic in Rust as practical.
 Which restriction mode should be the default, and what exact evidence and failure conditions should trigger a strict block? Registration must offer a workable way out without confusing concurrent sessions or trapping an agent whose harness does not export a session ID.
 
 How should asynchronous introspection around all Git Flow commands coexist with the existing read-only guarantees of `git flow status` and plain `git flow recall`? Any change to those guarantees requires an explicit decision.
+
+## Resolved implementation direction
+
+decision: The commit enforcement policy defaults to `block`, with `warn` as the non-blocking alternative. The policy determines whether an unidentified agent's commit is stopped; it does not itself control prompt or model collection. This replaces the earlier unresolved default and the tentative strict/passive terminology. Do not block a caller solely because there is no positive evidence that it is an agent.
+
+decision: Run fast synchronous introspection rather than the previously proposed combination of synchronous and asynchronous introspection. Attempt prompt capture before a commit and attach context only to the successfully created commit. Respect effective prompt and authorship configuration, do not require a harness daemon, and measure the added latency.
+
+decision: Plain `git flow recall` includes and refreshes prompt and authorship information by default when their respective settings enable it; explicit `--prompts` and `--authorship` continue to permit reading already-recorded information when recording is disabled. This supersedes the plain-recall read-only guarantee in `85f8b63` and the preservation of that guarantee in `78fd5ac`. It does not authorize changes to the worktree, index, branch history, or automatic publication of prompt or authorship notes.
+
+decision: Keep `git flow status` read-only and refresh automatically only in commands related to prompt and authorship provenance, rather than around every Git Flow command. This preserves the status guarantee in `a013597` and replaces the earlier proposal to introspect around all commands.
