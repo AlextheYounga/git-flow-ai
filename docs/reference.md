@@ -110,21 +110,19 @@ Run `git flow <command> --help` for the full option set of any command.
 
 ## Status
 
-`git flow status [BRANCH] [--json]` prints a compact, read-only briefing for the current branch or another local branch. It combines:
+`git flow status [BRANCH] [--json]` prints a read-only briefing for the current branch or another local branch. Human output is summary-first: a header naming the branch, its Git Flow kind and parent, and its HEAD commit and subject, then the actionable facts — attention exceptions, any paused update, integrate, or finish operation with its continue/abort commands, plain-language ahead/behind/diverged relations against the configured parent (local history and, separately, the parent's last-fetched upstream) and the tracking branch, uncommitted change counts, and pending message counts. Detail sections follow only where there is content:
 
-- branch identity, Git Flow role, current worktree, staged/unstaged/untracked/conflicted changes, and any paused update, integrate, or finish operation;
-- the configured parent and start point, ahead/behind and ancestry against local history, and separate comparison with the parent's last-fetched upstream;
-- tracking-branch state against its last-fetched remote ref;
-- the branch planning note, with its last update time and a bounded view that preserves both the beginning and latest end of long notes, and recent commits after its note anchor newest-first with timestamps;
-- the current message identity, reported branch, and pending branch messages from local notes and any fetched external notes, newest-first with send times; bounded lists keep the newest messages;
-- persistent local participant reports with names, reported models, contact identities, tasks, locations, and last observed activity from reported-branch reflogs and coordination messages, cross-referenced with observed worktrees and their configured message identities;
-- observed worktrees ordered newest-last-commit-first with their last commit times;
+- the branch planning note, with its last update time, anchor, and truncation state, and a bounded view that preserves both the beginning and latest end of long notes, plus recent commits after its note anchor newest-first with timestamps;
+- changed paths grouped as conflicts, staged, unstaged, and untracked;
+- pending branch messages from local notes and any fetched external notes, newest-first with send times; bounded lists keep the newest messages;
+- persistent local participant reports with names, reported models, contact identities, tasks, locations, and last observed activity from reported-branch reflogs and coordination messages, cross-referenced with observed worktrees;
+- observed worktrees led by branch name, with the inspected branch's worktree first; a lone unremarkable current worktree is omitted because the header already identifies it;
 - installed skill status in global and local scopes; and
-- actionable configuration, worktree, section-availability, and coordination exceptions.
+- facts that are merely empty — no planning note, no pending messages, no registered participants — collapsed into one closing line instead of separate sections.
 
 Status never fetches, publishes, synchronizes messages or notes, installs skills, or modifies the index, worktree, refs, or registrations. Remote-tracking facts are labeled as last fetched; external message notes appear only as fresh as the last explicit `git flow messages pull` or `sync`. Missing checkouts or failed optional inspections are explicit unavailable states, not clean or empty values.
 
-Human output is compact. `--json` returns all sections with `schema_version`, `complete`, explicit state/detail fields, bounded collections with totals and truncation flags, and an `attention` list. Exit status is successful whenever the requested status is reportable, including dirty, diverged, conflicted, or message-bearing branches; invalid usage or a missing requested branch is an error.
+`--json` returns all sections with `schema_version`, `complete`, explicit state/detail fields, bounded collections with totals and truncation flags, and an `attention` list. Exit status is successful whenever the requested status is reportable, including dirty, diverged, conflicted, or message-bearing branches; invalid usage or a missing requested branch is an error.
 
 ## Ship a release
 

@@ -85,12 +85,16 @@ fn status_reports_current_branch_relationships_context_and_changes() {
     assert_eq!(value["attention"].as_array().map(Vec::len), Some(0));
 
     let human = ok(&git_flow(directory.path(), &["status"]));
-    assert!(human.contains("Branch    feature/brief (feature)"), "human branch header: {human}");
-    assert!(human.contains("Changes   1 staged, 1 untracked"), "human change summary: {human}");
-    assert!(human.contains("local includes all develop commits · 2 ahead"), "human base relation: {human}");
-    assert!(human.contains("planning note from anchor"), "human context anchor: {human}");
+    assert!(human.contains("feature/brief (feature → develop)"), "human branch header: {human}");
+    assert!(human.contains("uncommitted changes: 1 staged, 1 untracked"), "human change summary: {human}");
+    assert!(human.contains("2 ahead of develop"), "human base relation: {human}");
+    assert!(!human.contains("includes all"), "human relations use plain ahead/behind phrasing: {human}");
+    assert!(human.contains("planning note · anchor"), "human context anchor: {human}");
     assert!(human.contains("Ship a reliable branch briefing."), "human context note: {human}");
-    assert!(human.contains("Upstream  not configured"), "human upstream: {human}");
+    assert!(human.contains("upstream not configured"), "human upstream: {human}");
+    let summary_at = human.find("uncommitted changes").expect("summary change counts");
+    let detail_at = human.find("\nChanges").expect("change detail section");
+    assert!(summary_at < detail_at, "summary must precede detail sections: {human}");
 }
 
 // Registrations and messages are actionable coordination context. Status shows
@@ -189,7 +193,8 @@ fn status_handles_an_unchecked_out_branch_and_rejects_unknown_branches() {
     assert_eq!(value["context"]["commits"]["total"], 1);
 
     let human = ok(&git_flow(directory.path(), &["status", "feature/other"]));
-    assert!(human.contains("unavailable: branch is not checked out"), "human checkout state: {human}");
+    assert!(human.contains("not checked out in any worktree"), "human checkout state: {human}");
+    assert!(!human.contains("working tree clean"), "unavailable changes must not claim clean: {human}");
     assert!(human.contains("diverged"), "human base divergence: {human}");
 
     let missing = git_flow(directory.path(), &["status", "feature/missing"]);
@@ -215,12 +220,16 @@ fn status_reports_paused_operations_and_conflicts() {
     assert_eq!(value["branch"]["operation"]["abort_command"], "git flow update --abort");
 
     let human = ok(&git_flow(directory.path(), &["status"]));
-    assert!(human.contains("Operation update · step merge · target develop"), "paused operation: {human}");
+    assert!(
+        human.contains("⚠ Operation in progress: update · step merge · target develop"),
+        "paused operation leads the summary: {human}"
+    );
     assert!(
         human.contains("continue: git flow update --continue · abort: git flow update --abort"),
         "resume commands: {human}"
     );
-    assert!(human.contains("conflicts: conflict.txt"), "conflict path should be identified: {human}");
+    assert!(human.contains("uncommitted changes: 1 conflict"), "conflict count in summary: {human}");
+    assert!(human.contains("conflict.txt"), "conflict path should be identified: {human}");
 }
 
 // A detached HEAD has live checkout and change facts but no branch identity,
@@ -245,8 +254,8 @@ fn status_reports_detached_head_with_explicit_unavailability() {
     assert_eq!(value["complete"], false);
 
     let human = ok(&git_flow(directory.path(), &["status"]));
-    assert!(human.contains("Branch    detached HEAD"), "detached heading: {human}");
-    assert!(human.contains("Base      unavailable"), "detached base state: {human}");
+    assert!(human.contains("detached HEAD ·"), "detached heading: {human}");
+    assert!(human.contains("base unavailable"), "detached base state: {human}");
 }
 
 // Shared configuration drift is an actionable exception surfaced in Attention
@@ -275,4 +284,9 @@ fn status_surfaces_shared_config_drift_in_attention() {
         "drift should identify the differing key: {output}"
     );
     assert_eq!(value["complete"], true, "drift is reportable without losing branch facts: {output}");
+
+    let human = ok(&git_flow(directory.path(), &["status"]));
+    let drift_at = human.find("gitflow.branch.feature.parent").expect("human drift attention");
+    let skills_at = human.find("\nSkills:").expect("human skills line");
+    assert!(drift_at < skills_at, "attention must lead the briefing, not trail it: {human}");
 }

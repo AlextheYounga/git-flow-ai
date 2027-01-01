@@ -303,5 +303,11 @@ fn branch_and_worktree_inventories_are_newest_first_with_timestamps() {
     assert_eq!(status_branches, ["feature/newer", "feature/older", "develop"], "{status}");
     assert_eq!(status_worktrees[0]["last_commit_at"], 2_000_000_000);
     let human = ok(&git_flow(directory.path(), &["status"]));
-    assert!(human.contains("last commit at 2033-05-18T03:33:20Z"), "{human}");
+    assert!(human.contains("feature/newer"), "{human}");
+    assert!(human.contains("2033-05-18T03:33:20Z"), "human worktrees keep explicit timestamps: {human}");
+    assert!(human.contains("2030-03-17T17:46:40Z"), "human worktrees keep explicit timestamps: {human}");
+    assert!(
+        human.find("feature/newer").expect("newer worktree") < human.find("feature/older").expect("older worktree"),
+        "human worktrees stay newest-first after the current one: {human}"
+    );
 }
