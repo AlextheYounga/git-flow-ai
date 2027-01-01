@@ -29,6 +29,11 @@ pub(super) fn command() -> Command {
                 .arg(Arg::new("task").long("task").value_name("TASK").required(true).help("Reported task summary"))
                 .arg(Arg::new("id").long("id").value_name("ID").help("Update an existing participant id"))
                 .arg(
+                    Arg::new("name").long("name").value_name("NAME").help(
+                        "Agent name shown to collaborators; required for new registrations and preserved on updates",
+                    ),
+                )
+                .arg(
                     Arg::new("location")
                         .long("location")
                         .value_name("PATH")
@@ -91,7 +96,12 @@ fn print_agent_list(listed: &AgentList) {
     } else {
         println!("Registered participants (local to this clone)");
         for participant in &listed.participants {
-            println!("  {}", participant.id);
+            if let Some(name) = participant.name.as_deref() {
+                println!("  {name}");
+                println!("    Participant: {}", participant.id);
+            } else {
+                println!("  {}", participant.id);
+            }
             println!("    Task: {}", participant.task);
             if let Some(identity) = participant.identity.as_deref() {
                 println!("    Contact: {identity}");
@@ -138,12 +148,16 @@ fn register(repo: &Repo, directory: &Path, arguments: &ArgMatches) -> Result<(),
     let task = arguments.get_one::<String>("task").map_or("", String::as_str);
     let id = arguments.get_one::<String>("id").map(String::as_str);
     let locations = arguments.get_many::<String>("location").map_or_else(Vec::new, |values| values.cloned().collect());
+    let name = arguments.get_one::<String>("name").map(String::as_str);
     let session = arguments.get_one::<String>("session").map(String::as_str);
     let identity = arguments.get_one::<String>("identity").map(String::as_str);
     let record =
-        agents::register(repo, directory, RegisterRequest { task, id, locations: &locations, session, identity })
+        agents::register(repo, directory, RegisterRequest { task, id, name, locations: &locations, session, identity })
             .map_err(FlowError::External)?;
     println!("Registered participant '{}'.", record.id);
+    if let Some(name) = record.name.as_deref() {
+        println!("Name: {name}");
+    }
     println!("Task: {}", record.task);
     if let Some(identity) = record.identity.as_deref() {
         println!("Contact: {identity}");

@@ -32,12 +32,18 @@ fn json(text: &str) -> serde_json::Value {
 fn registrations_are_local_to_clone_and_list_observed_worktrees() {
     let directory = repository();
     initialize(directory.path());
-    let main_id = participant_id(&ok(&git_flow(directory.path(), &["agents", "register", "--task", "Main work"])));
+    let main_id = participant_id(&ok(&git_flow(
+        directory.path(),
+        &["agents", "register", "--name", "Main agent", "--task", "Main work"],
+    )));
     let started =
         ok(&git_flow(directory.path(), &["feature", "start", "topic", "--worktree", "--no-fetch", "--no-note"]));
     assert!(started.contains("Created worktree"), "start output: {started}");
     let worktree = directory.path().join(".worktrees/feature/topic");
-    let worktree_id = participant_id(&ok(&git_flow(&worktree, &["agents", "register", "--task", "Topic work"])));
+    let worktree_id = participant_id(&ok(&git_flow(
+        &worktree,
+        &["agents", "register", "--name", "Topic agent", "--task", "Topic work"],
+    )));
     assert_ne!(main_id, worktree_id);
 
     let from_worktree = ok(&git_flow(&worktree, &["agents", "list"]));
@@ -93,6 +99,62 @@ fn registrations_are_local_to_clone_and_list_observed_worktrees() {
     assert!(empty.contains("main"));
 }
 
+// A registration records a human-readable agent name so collaborators can tell
+// participants apart without relying on generated local handles. A new
+// registration must provide a nonempty single-line name; updates replace it
+// when supplied, preserve it when omitted, and reject invalid replacements
+// without corrupting the stored registration.
+#[test]
+fn registrations_require_and_preserve_agent_names() {
+    let directory = repository();
+    initialize(directory.path());
+
+    let missing = git_flow(directory.path(), &["agents", "register", "--task", "Unnamed work"]);
+    assert!(!missing.status.success(), "new registration without a name must fail: {}", text(&missing));
+    assert!(text(&missing).contains("--name"), "failure should name the missing field: {}", text(&missing));
+
+    let registered = ok(&git_flow(
+        directory.path(),
+        &["agents", "register", "--name", "  Retry agent  ", "--task", "Retry delivery failures"],
+    ));
+    assert!(registered.contains("Name: Retry agent"), "registration should report its trimmed name: {registered}");
+    let id = participant_id(&registered);
+
+    let listed = ok(&git_flow(directory.path(), &["agents", "list", "--json"]));
+    let participant = json(&listed)["participants"]
+        .as_array()
+        .expect("participants array")
+        .iter()
+        .find(|participant| participant["id"] == id.as_str())
+        .expect("registered participant")
+        .clone();
+    assert_eq!(participant["name"], "Retry agent");
+
+    ok(&git_flow(
+        directory.path(),
+        &["agents", "register", "--id", &id, "--name", "Delivery reviewer", "--task", "Review delivery retries"],
+    ));
+    ok(&git_flow(directory.path(), &["agents", "register", "--id", &id, "--task", "Review delivery retries again"]));
+    let invalid = git_flow(
+        directory.path(),
+        &["agents", "register", "--id", &id, "--name", "bad\nname", "--task", "Invalid rename"],
+    );
+    assert!(!invalid.status.success(), "control characters in a name must be rejected: {}", text(&invalid));
+
+    let listed = ok(&git_flow(directory.path(), &["agents", "list", "--json"]));
+    let participant = json(&listed)["participants"]
+        .as_array()
+        .expect("participants array")
+        .iter()
+        .find(|participant| participant["id"] == id.as_str())
+        .expect("updated participant")
+        .clone();
+    assert_eq!(participant["name"], "Delivery reviewer", "update without --name must preserve the recorded name");
+    assert_eq!(participant["task"], "Review delivery retries again");
+    let listed_text = ok(&git_flow(directory.path(), &["agents", "list"]));
+    assert!(listed_text.contains("Delivery reviewer"), "list text should show the recorded name: {listed_text}");
+}
+
 // A registration records the participant's message address so another agent
 // can discover who is working and address messages to them. It defaults to the
 // configured message identity, accepts an explicit override, survives updates
@@ -102,8 +164,10 @@ fn registrations_expose_message_identity_for_discovery_and_messaging() {
     let directory = repository();
     initialize(directory.path());
 
-    let default_registration =
-        ok(&git_flow(directory.path(), &["agents", "register", "--task", "Default identity work"]));
+    let default_registration = ok(&git_flow(
+        directory.path(),
+        &["agents", "register", "--name", "Identity agent", "--task", "Default identity work"],
+    ));
     assert!(
         default_registration.contains("Contact: test@example.com"),
         "registration should report the default identity: {default_registration}"
@@ -111,8 +175,10 @@ fn registrations_expose_message_identity_for_discovery_and_messaging() {
     let default_id = participant_id(&default_registration);
 
     git(directory.path(), &["config", "gitflow.messages.identity", "alice@other.example"]);
-    let configured_registration =
-        ok(&git_flow(directory.path(), &["agents", "register", "--task", "Configured identity work"]));
+    let configured_registration = ok(&git_flow(
+        directory.path(),
+        &["agents", "register", "--name", "Configured agent", "--task", "Configured identity work"],
+    ));
     assert!(
         configured_registration.contains("Contact: alice@other.example"),
         "configured message identity should be captured: {configured_registration}"
@@ -157,7 +223,10 @@ fn registrations_expose_message_identity_for_discovery_and_messaging() {
     assert!(inbox.contains("From discovered contact"), "contact must be usable as messages recipient: {inbox}");
 
     git(directory.path(), &["config", "--unset", "user.email"]);
-    let anonymous = ok(&git_flow(directory.path(), &["agents", "register", "--task", "No configured identity"]));
+    let anonymous = ok(&git_flow(
+        directory.path(),
+        &["agents", "register", "--name", "Anonymous agent", "--task", "No configured identity"],
+    ));
     assert!(!anonymous.contains("Contact:"), "missing identity should leave contact unset: {anonymous}");
 }
 
@@ -170,7 +239,7 @@ fn registrations_are_not_synchronized_to_other_clones() {
     let identity = "alice@example.org";
     let target = "bob@example.org";
     git(directory.path(), &["config", "user.email", identity]);
-    ok(&git_flow(directory.path(), &["agents", "register", "--task", "Private local task"]));
+    ok(&git_flow(directory.path(), &["agents", "register", "--name", "Private agent", "--task", "Private local task"]));
     ok(&git_flow(directory.path(), &["messages", "send", "--to", target, "remote note"]));
     ok(&git_flow(directory.path(), &["messages", "sync"]));
     assert!(

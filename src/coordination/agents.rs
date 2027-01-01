@@ -26,6 +26,8 @@ pub(crate) struct AgentLocation {
 #[derive(Clone, Debug, Deserialize, Serialize)]
 pub(crate) struct AgentRecord {
     pub id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
     pub task: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub identity: Option<String>,
@@ -59,6 +61,7 @@ pub(crate) struct AgentList {
 pub(crate) struct RegisterRequest<'a> {
     pub task: &'a str,
     pub id: Option<&'a str>,
+    pub name: Option<&'a str>,
     pub locations: &'a [String],
     pub session: Option<&'a str>,
     pub identity: Option<&'a str>,
@@ -81,6 +84,11 @@ pub(crate) fn register(repo: &Repo, directory: &Path, request: RegisterRequest<'
         Some(record) => record.id.clone(),
         None => generate_id(),
     };
+    let name = match request.name {
+        Some(name) => Some(validate_name(name)?),
+        None => existing.as_ref().and_then(|record| record.name.clone()),
+    }
+    .ok_or_else(|| "agent name is required; pass --name <NAME>".to_owned())?;
     let current_branch = repo.current_branch().ok().flatten().filter(|branch| branch != "HEAD");
     let locations = if request.locations.is_empty() {
         match &existing {
@@ -111,6 +119,7 @@ pub(crate) fn register(repo: &Repo, directory: &Path, request: RegisterRequest<'
     let now = now_seconds();
     let record = AgentRecord {
         id,
+        name: Some(name),
         task: task.to_owned(),
         identity,
         session_id,
@@ -249,6 +258,17 @@ fn generate_id() -> String {
     let nanos = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |duration| duration.as_nanos());
     let counter = NEXT_ID.fetch_add(1, Ordering::Relaxed);
     format!("agent-{nanos:x}-{:x}-{counter:x}", process::id())
+}
+
+fn validate_name(value: &str) -> Result<String, String> {
+    let trimmed = value.trim();
+    if trimmed.is_empty() {
+        return Err("agent name cannot be empty".to_owned());
+    }
+    if trimmed.chars().any(|character| character.is_control()) {
+        return Err("agent name cannot contain control characters".to_owned());
+    }
+    Ok(trimmed.to_owned())
 }
 
 fn validate_id(id: &str) -> Result<(), String> {
