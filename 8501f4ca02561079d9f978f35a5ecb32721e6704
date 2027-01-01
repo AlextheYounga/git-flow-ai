@@ -1,0 +1,7 @@
+# Make operation output name affected refs and outcomes
+
+intent: Make git-flow operation output specific enough to understand what changed locally and what was sent to or skipped from a remote.
+
+decision: Name branches, tags, remotes, and note refs in fetch, push, merge, rebase, update, integrate, delete, and finish output. Finish and publish report the actual notes refs pushed and explicitly state when branch or tag publication was skipped.
+
+constraint: Output remains human-readable progress and result lines rather than a new machine format; existing command behavior and exit codes stay unchanged.
