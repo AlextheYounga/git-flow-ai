@@ -113,6 +113,32 @@ separates entries with a blank line. Do not add a second top-level title when
 extending an existing note. Read the same note back with
 `git flow notes view <hash> --raw` after writing.
 
+## Record reviews
+
+Use `git flow notes review` for an assessment of a branch or commit state.
+Reviews are dated records tied to the reviewed revision, separate from planning
+decisions; do not write them as `intent:`, `decision:`, or other planning
+labels. Read review Markdown from stdin and target the branch anchor with
+`--branch` or a specific commit with `--commit`. The reviewed commit defaults
+to `HEAD`; pass `--reviewed <REV>` when reviewing an earlier state:
+
+```sh
+git flow notes review --branch --reviewed 084f5fe <<'EOF'
+## Findings
+
+- Preview can leave stale values.
+
+## Scope
+
+Reviewed the preview workflow and its functional tests.
+EOF
+```
+
+Several reviews accumulate as separate records without replacing prior
+planning content. `git flow recall` reports them as `review/context` evidence,
+not as settled planning kinds, and `git flow notes view <hash> --raw` shows the
+complete note including review metadata.
+
 ## Record what changed
 
 Current user direction governs the requested outcome within the task's

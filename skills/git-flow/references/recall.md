@@ -69,8 +69,13 @@ Each record carries:
   `unreferenced`, so context from other branches is identifiable at a glance.
 - **Evidence blocks** — `body/<kind>:` for labelled commit-body paragraphs,
   `note/<kind>:` for the same labels in notes, `note/context:` for note
-  headings and unlabelled prose, and `commit/context:` for the complete
-  message under `--full`.
+  headings and unlabelled prose, `review/context:` for dated review records,
+  and `commit/context:` for the complete message under `--full`. Review
+  records include their `Reviewed commit:` and `Recorded:` metadata and stay
+  separate from planning evidence; `--kind` does not select review records,
+  while `--search` still matches their text. Treat review findings as an
+  assessment of that specific reviewed revision, not as settled branch
+  intent.
 
 A `truncated: N commit records omitted ...` footer means the output budget
 (default 12,000 bytes) cut records. Narrow the query or raise `--max-bytes`

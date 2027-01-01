@@ -13,6 +13,7 @@ use crate::recall::model::{
     evidence_from_text, legacy_scope_matches, subject_scope_matches,
 };
 use crate::recall::path::{Locality, PathKind, PathSearch, ResolvedPath, levels_for};
+use crate::reviews::{self, NoteSection};
 
 type Candidates = BTreeMap<String, BTreeSet<String>>;
 
@@ -243,7 +244,20 @@ fn make_record(
         if options.full {
             evidence.push(Evidence { source: EvidenceSource::Note, kind: None, text: note.to_owned() });
         } else {
-            evidence.extend(evidence_from_text(EvidenceSource::Note, note));
+            for section in reviews::sections(note) {
+                match section {
+                    NoteSection::Planning(text) => {
+                        evidence.extend(evidence_from_text(EvidenceSource::Note, text));
+                    }
+                    NoteSection::Review(text) => {
+                        evidence.push(Evidence {
+                            source: EvidenceSource::Review,
+                            kind: None,
+                            text: text.trim().to_owned(),
+                        });
+                    }
+                }
+            }
         }
     }
 

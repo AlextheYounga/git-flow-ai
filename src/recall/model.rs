@@ -55,6 +55,7 @@ pub(crate) enum EvidenceSource {
     Commit,
     Body,
     Note,
+    Review,
 }
 
 #[derive(Clone, Debug, Serialize)]

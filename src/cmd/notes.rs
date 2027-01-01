@@ -1,6 +1,9 @@
 mod add;
+mod input;
 mod inspect;
+mod review;
 mod sync;
+mod target;
 
 use std::env;
 
@@ -13,7 +16,8 @@ pub(super) const DEFAULT_NOTES_REF: &str = "commits";
 const ABOUT: &str = "Add, inspect, and synchronize Git notes";
 const LONG_ABOUT: &str = "Add, inspect, and synchronize Git notes.\n\n\
     `add` writes structured reasoning entries or arbitrary Markdown to refs/notes/commits on a \
-    branch note anchor or an explicit commit. `list` and `view` inspect any notes ref (default: \
+    branch note anchor or an explicit commit. `review` records dated review Markdown on the same \
+    notes ref, tied to the reviewed commit. `list` and `view` inspect any notes ref (default: \
     refs/notes/commits) and never modify the repository. `push`, `pull`, and `sync` transfer only \
     refs/notes/commits to or from a remote.\n\n\
     Agents looking for project reasoning should run 'git flow recall' first: it searches commit \
@@ -42,19 +46,9 @@ pub(super) fn command() -> Command {
                      The note is created when absent. Existing note content is preserved and separated \
                      from the new entry by a blank line. This command does not push or synchronize notes.",
                 )
-                .arg(
-                    Arg::new("branch")
-                        .long("branch")
-                        .action(ArgAction::SetTrue)
-                        .help("Attach to the current branch's note anchor"),
-                )
-                .arg(
-                    Arg::new("commit")
-                        .long("commit")
-                        .value_name("REV")
-                        .help("Attach to an explicit commit or revision"),
-                )
-                .group(ArgGroup::new("target").args(["branch", "commit"]).required(true).multiple(false))
+                .arg(branch_arg())
+                .arg(commit_arg())
+                .group(target_group())
                 .arg(
                     Arg::new("kind")
                         .long("kind")
@@ -69,6 +63,27 @@ pub(super) fn command() -> Command {
                         .value_name("TEXT")
                         .requires("kind")
                         .help("Structured entry text; requires --kind"),
+                ),
+        )
+        .subcommand(
+            Command::new("review")
+                .about("Record dated review Markdown in refs/notes/commits")
+                .long_about(
+                    "Record a review in refs/notes/commits on the current branch's note anchor or an \
+                     explicit commit.\n\n\
+                     Review Markdown is read from stdin and appended as a separate dated record. The \
+                     reviewed commit defaults to HEAD and is recorded in the review; it can differ from \
+                     the attachment target, which is usually an older branch anchor. Existing note content \
+                     is preserved. This command does not push or synchronize notes.",
+                )
+                .arg(branch_arg())
+                .arg(commit_arg())
+                .group(target_group())
+                .arg(
+                    Arg::new("reviewed")
+                        .long("reviewed")
+                        .value_name("REV")
+                        .help("Commit revision that was reviewed (defaults to HEAD)"),
                 ),
         )
         .subcommand(
@@ -134,6 +149,18 @@ pub(super) fn command() -> Command {
         .subcommand(Command::new("commit-hook").hide(true))
 }
 
+fn branch_arg() -> Arg {
+    Arg::new("branch").long("branch").action(ArgAction::SetTrue).help("Attach to the current branch's note anchor")
+}
+
+fn commit_arg() -> Arg {
+    Arg::new("commit").long("commit").value_name("REV").help("Attach to an explicit commit or revision")
+}
+
+fn target_group() -> ArgGroup {
+    ArgGroup::new("target").args(["branch", "commit"]).required(true).multiple(false)
+}
+
 fn notes_ref_arg() -> Arg {
     Arg::new("ref")
         .long("ref")
@@ -154,6 +181,7 @@ pub(super) fn run(matches: &ArgMatches) -> Result<(), FlowError> {
         env::current_dir().map_err(|error| FlowError::git("determine current directory", error.to_string()))?;
     match matches.subcommand() {
         Some(("add", arguments)) => add::run(&directory, arguments),
+        Some(("review", arguments)) => review::run(&directory, arguments),
         Some(("list", arguments)) => inspect::list(&directory, arguments),
         Some(("view", arguments)) => inspect::view(&directory, arguments),
         Some(("push", arguments)) => sync::push(&directory, arguments),

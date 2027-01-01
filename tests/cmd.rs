@@ -92,6 +92,8 @@ mod notes_lifecycle;
 mod notes_list;
 #[path = "cmd/notes_remote.rs"]
 mod notes_remote;
+#[path = "cmd/notes_review.rs"]
+mod notes_review;
 #[path = "cmd/notes_start.rs"]
 mod notes_start;
 #[path = "cmd/notes_support.rs"]

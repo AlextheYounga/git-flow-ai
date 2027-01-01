@@ -8,7 +8,7 @@ use clap::ArgMatches;
 use inquire::{InquireError, Select};
 use termimad::MadSkin;
 
-use crate::{errors::FlowError, git::Repo, harness};
+use crate::{errors::FlowError, git::Repo, harness, reviews};
 
 use super::DEFAULT_NOTES_REF;
 
@@ -108,7 +108,8 @@ fn short_hash(hash: &str) -> &str {
 }
 
 fn note_title(markdown: &str) -> String {
-    let first = markdown.lines().map(str::trim).find(|line| !line.is_empty()).unwrap_or("");
+    let first =
+        markdown.lines().map(str::trim).find(|line| !line.is_empty() && *line != reviews::REVIEW_MARKER).unwrap_or("");
     let heading = first.trim_start_matches('#').trim_end_matches('#').trim();
     let title = if heading.is_empty() { first } else { heading };
     if title.is_empty() {

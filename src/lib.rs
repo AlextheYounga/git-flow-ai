@@ -10,6 +10,7 @@ mod opencode;
 mod prompts;
 mod provenance;
 mod recall;
+mod reviews;
 pub(crate) mod skills;
 pub use cmd::version;
 mod workflow;
