@@ -1,0 +1,14 @@
+# Why-docs: pitch git-flow-ai through its own memory
+
+intent: Give a skeptical maintainer a reason to try the tool before asking
+them to adopt a branching model. The docs open on the repository-as-memory
+argument and prove it with a real decision recoverable in this repository.
+
+decision: Ship the pitch inside the repository (README introduction plus
+docs/why.md) instead of an untracked handoff file, so the documentation
+demonstrates the thesis it argues.
+
+constraint: Cited decisions from history are evidence of a past choice, not
+rules that still apply; current guidance stays in maintained instructions
+(AGENTS.md, README reference sections). Keep the distinction explicit in the
+copy.
