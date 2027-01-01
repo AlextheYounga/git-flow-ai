@@ -49,7 +49,7 @@ fn status_reports_current_branch_relationships_context_and_changes() {
 
     let output = ok(&git_flow(directory.path(), &["status", "--json"]));
     let value = json(&output);
-    assert_eq!(value["schema_version"], 1);
+    assert_eq!(value["schema_version"], 2);
     assert_eq!(value["complete"], true, "current status should be complete: {output}");
     assert_eq!(value["branch"]["name"], "feature/brief");
     assert_eq!(value["branch"]["flow_role"], "topic");
@@ -81,7 +81,7 @@ fn status_reports_current_branch_relationships_context_and_changes() {
     assert_eq!(value["messages"]["identity_source"], "user.email");
     assert_eq!(value["messages"]["branch"], "feature/brief");
     assert_eq!(value["messages"]["pending"]["total"], 0);
-    assert_eq!(value["participants"]["total"], 0);
+    assert!(value.get("participants").is_none(), "status v2 must not expose registration reports: {output}");
     assert_eq!(value["worktrees"]["entries"][0]["branch"], "feature/brief");
     let worktree = &value["worktrees"]["entries"][0];
     assert_eq!(worktree["diff_stat"]["files"], 1);
@@ -104,12 +104,12 @@ fn status_reports_current_branch_relationships_context_and_changes() {
     assert!(human.contains("⇣1 +1 -0 ?"), "worktree diff summary mirrors prompt diffstats plus untracked: {human}");
 }
 
-// Registrations and messages are actionable coordination context. Status shows
-// the named participant, contact identity, worktree cross-reference, and full
-// pending branch message body, while remaining read-only: it neither handles
-// the message nor changes message notes.
+// Pending messages are actionable coordination context. A registration made
+// by the sender is history for authorship, not status activity, while status
+// still shows the full pending branch message body without handling it or
+// changing message notes.
 #[test]
-fn status_reports_named_participants_and_pending_messages_without_mutation() {
+fn status_reports_pending_messages_without_registration_activity() {
     let directory = repository();
     initialize(directory.path());
     git(directory.path(), &["config", "user.email", "bob@example.org"]);
@@ -144,28 +144,21 @@ fn status_reports_named_participants_and_pending_messages_without_mutation() {
     assert_eq!(value["messages"]["pending"]["entries"][0]["body"], "Please check the branch relationship.");
     assert_eq!(value["messages"]["pending"]["entries"][0]["from"], "bob@example.org");
     assert_eq!(value["messages"]["pending"]["entries"][0]["external"], false);
-    assert_eq!(value["participants"]["total"], 1);
-    let participant = &value["participants"]["entries"][0];
-    assert_eq!(participant["name"], "Review agent");
-    assert_eq!(participant["identity"], "bob@example.org");
-    assert_eq!(participant["model"], "openai/gpt-5.6-sol");
-    assert_eq!(participant["task"], "Review status output");
-    assert_eq!(participant["last_observed_activity"]["kind"], "message");
-    let participant_id = participant["id"].as_str().expect("participant id");
+    assert!(value.get("participants").is_none(), "status v2 must not expose registration reports: {output}");
     let worktree = &value["worktrees"]["entries"][0];
-    assert_eq!(worktree["reported_participant_ids"][0], participant_id);
+    assert!(worktree.get("reported_participant_ids").is_none(), "legacy participant nesting must be gone: {output}");
+    assert!(
+        worktree.get("agents").is_none_or(|agents| agents.as_array().is_some_and(Vec::is_empty)),
+        "sender registration/message must not create detected agents: {worktree}"
+    );
 
     let human = ok(&git_flow(directory.path(), &["status"]));
-    assert!(human.contains("Review agent"), "participant name should be primary: {human}");
-    assert!(human.contains("contact: bob@example.org"), "participant contact should be shown: {human}");
-    assert!(human.contains("model: openai/gpt-5.6-sol"), "participant model should be shown: {human}");
-    assert!(human.contains("last observed activity:"), "participant observed activity should be shown: {human}");
+    assert!(!human.contains("Review agent"), "status must not show registration name: {human}");
+    assert!(!human.contains("openai/gpt-5.6-sol"), "status must not show registered model: {human}");
+    assert!(!human.contains("last observed activity:"), "status must not derive activity from messages: {human}");
     assert!(human.contains("Please check the branch relationship."), "message body should be readable: {human}");
     assert!(human.contains("(1 pending)"), "human status should report pending messages: {human}");
     assert!(human.contains("git flow messages reply"), "reply command hint should be shown: {human}");
-    let worktrees_at = human.find("\nWorktrees").expect("merged worktrees view");
-    let agent_at = human.find("Review agent").expect("nested participant");
-    assert!(worktrees_at < agent_at, "participant must nest under its worktree: {human}");
 
     let notes_after =
         String::from_utf8_lossy(&git(directory.path(), &["rev-parse", "refs/notes/messages/local"]).stdout)
@@ -173,7 +166,7 @@ fn status_reports_named_participants_and_pending_messages_without_mutation() {
             .to_owned();
     assert_eq!(notes_before, notes_after, "status must not mutate message notes");
     let listed = ok(&git_flow(directory.path(), &["agents", "list", "--json"]));
-    assert_eq!(json(&listed)["participants"].as_array().map(Vec::len), Some(1));
+    assert_eq!(json(&listed)["reports"].as_array().map(Vec::len), Some(1));
 }
 
 // A selected branch does not have to be checked out. Status still reports its
@@ -304,10 +297,9 @@ fn status_surfaces_shared_config_drift_in_attention() {
 
 // Human output must stay readable in narrow terminal tabs: when a width is
 // known (here forced through COLUMNS, as a pager would), no line exceeds it,
-// wrapped continuations keep their participant context, and no token is lost — the
-// reply command and model string survive whitespace normalization intact,
-// and even an unbreakable 41-character task token is split rather than
-// overflowing. An invalid COLUMNS leaves output unwrapped, as captured
+// wrapped continuations keep their message context, and no token is lost — the
+// reply command and even an unbreakable 41-character message token survive
+// wrapping intact. An invalid COLUMNS leaves output unwrapped, as captured
 // output without a known width always has.
 #[test]
 fn status_human_output_wraps_to_terminal_width_without_losing_tokens() {
@@ -318,20 +310,7 @@ fn status_human_output_wraps_to_terminal_width_without_losing_tokens() {
     git(directory.path(), &["config", "user.email", "bob@example.org"]);
     ok(&git_flow(
         directory.path(),
-        &[
-            "agents",
-            "register",
-            "--name",
-            "Wrap agent",
-            "--task",
-            &format!("review {long_token} carefully"),
-            "--model",
-            "openai/gpt-5.6-sol",
-        ],
-    ));
-    ok(&git_flow(
-        directory.path(),
-        &["messages", "send", "--branch", "feature/wrapdemo", "Please check the wrapping."],
+        &["messages", "send", "--branch", "feature/wrapdemo", &format!("review {long_token} carefully")],
     ));
     git(directory.path(), &["config", "user.email", "test@example.com"]);
 
@@ -348,21 +327,20 @@ fn status_human_output_wraps_to_terminal_width_without_losing_tokens() {
             normalized.contains(&format!("git flow messages reply {} ", &message_id[..16])),
             "reply command must survive wrapping at width {width}: {human}"
         );
-        assert!(normalized.contains("openai/gpt-5.6-sol"), "model token must survive width {width}: {human}");
         let compact: String = human.chars().filter(|character| !character.is_whitespace()).collect();
         assert!(compact.contains(&long_token), "unbreakable token must not be lost at width {width}: {human}");
     }
 
     let wrapped = ok(&git_flow_with_env(directory.path(), &["status"], &[("COLUMNS", "48")]));
-    assert!(wrapped.contains("reported: Wrap agent"), "participant report stays identifiable: {wrapped}");
+    assert!(wrapped.contains("review"), "message body stays identifiable: {wrapped}");
     assert!(
         wrapped.lines().any(|line| line.starts_with("    ") && line.contains(&long_token[..20])),
-        "long task continuation must remain under its participant: {wrapped}"
+        "long message continuation must remain indented: {wrapped}"
     );
 
     let unwrapped = ok(&git_flow_with_env(directory.path(), &["status"], &[("COLUMNS", "")]));
     assert!(
-        unwrapped.lines().any(|line| line.contains("reported: Wrap agent") && line.contains(&long_token)),
-        "invalid COLUMNS must leave the participant task unwrapped: {unwrapped}"
+        unwrapped.lines().any(|line| line.contains("review") && line.contains(&long_token)),
+        "invalid COLUMNS must leave the message body unwrapped: {unwrapped}"
     );
 }

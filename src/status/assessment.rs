@@ -33,15 +33,6 @@ fn add_section_attention(output: &mut StatusOutput, has_branch: bool) {
             format!("Messages could not be checked: {}", output.messages.detail.as_deref().unwrap_or("unknown error")),
         );
     }
-    if output.participants.state == "unavailable" {
-        output.attention(
-            "participants_unavailable",
-            format!(
-                "Local participant registrations could not be read: {}",
-                output.participants.detail.as_deref().unwrap_or("unknown error")
-            ),
-        );
-    }
     if output.worktrees.state == "unavailable" {
         output.attention(
             "worktrees_unavailable",
@@ -85,7 +76,6 @@ fn compute_complete(output: &StatusOutput, has_branch: bool) -> bool {
         && output.upstream.state != "unavailable"
         && (!has_branch || output.context.state != "unavailable")
         && output.messages.state == "available"
-        && output.participants.state == "available"
         && output.worktrees.state == "available"
         && output.skills.state == "available"
 }

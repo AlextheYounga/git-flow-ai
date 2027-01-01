@@ -1,11 +1,11 @@
-use std::{fmt::Write as _, path::Path};
+use std::fmt::Write as _;
 
 use unicode_width::UnicodeWidthStr;
 
-use crate::{chronology::format_timestamp, git::same_path};
+use crate::chronology::format_timestamp;
 
 use super::{
-    model::{MessagesSection, ParticipantEntry, SkillScopeSection, SkillsSection, StatusOutput, WorktreeEntry},
+    model::{MessagesSection, SkillScopeSection, SkillsSection, StatusOutput, WorktreeEntry},
     render::truncate,
 };
 
@@ -41,8 +41,9 @@ fn short_message_id(id: &str) -> &str {
     &id[..id.len().min(16)]
 }
 
-/// Show observed worktrees with participant reports, keeping Git observations
-/// separate from registrations that may describe an earlier checkout.
+/// Show observed worktrees with detected recent activity and agent evidence.
+/// Registration reports are history for `git flow agents list`, not sources
+/// of current activity in this view.
 pub(super) fn render_worktrees(text: &mut String, output: &StatusOutput, width: Option<usize>) {
     let worktrees = &output.worktrees;
     if worktrees.state != "available" {
@@ -52,34 +53,14 @@ pub(super) fn render_worktrees(text: &mut String, output: &StatusOutput, width: 
     let branch = &output.branch;
     let own_path = branch.checkout.path.as_deref();
     let entries = ordered_worktrees(worktrees, own_path);
-    let orphans =
-        output.participants.entries.iter().filter(|participant| !is_nested(participant, &entries)).collect::<Vec<_>>();
     let _ = writeln!(text, "\nWorktrees (observed now):");
     for entry in &entries {
         render_worktree(text, entry, output, width);
-    }
-    for participant in &orphans {
-        render_orphan_participant(text, participant);
-    }
-    if output.participants.state != "available" {
-        let _ = writeln!(
-            text,
-            "  participants unavailable: {}",
-            output.participants.detail.as_deref().unwrap_or("unknown error")
-        );
     }
     if worktrees.truncated {
         let omitted = worktrees.total.saturating_sub(worktrees.returned);
         let _ = writeln!(text, "  … {omitted} more worktrees");
     }
-    if output.participants.truncated {
-        let omitted = output.participants.total.saturating_sub(output.participants.returned);
-        let _ = writeln!(text, "  … {omitted} more participant reports");
-    }
-}
-
-fn is_nested(participant: &ParticipantEntry, entries: &[&WorktreeEntry]) -> bool {
-    entries.iter().any(|entry| entry.reported_participant_ids.contains(&participant.id))
 }
 
 fn ordered_worktrees<'a>(
@@ -117,13 +98,7 @@ fn render_worktree(text: &mut String, entry: &WorktreeEntry, output: &StatusOutp
     if !is_own && let (Some(at), Some(subject)) = (entry.last_commit_at, entry.last_commit_subject.as_deref()) {
         let _ = writeln!(text, "    {} · {}", format_timestamp(at), truncate(subject, 60));
     }
-    for participant_id in &entry.reported_participant_ids {
-        if let Some(participant) =
-            output.participants.entries.iter().find(|participant| &participant.id == participant_id)
-        {
-            render_participant(text, participant, Some(entry));
-        }
-    }
+    render_activity(text, entry);
     let own_identity = output.messages.identity.as_deref();
     if let Some(identity) = entry.message_identity.as_deref()
         && Some(identity) != own_identity
@@ -147,39 +122,37 @@ fn changes_segment(entry: &WorktreeEntry) -> String {
     "clean".to_owned()
 }
 
-fn render_participant(text: &mut String, participant: &ParticipantEntry, worktree: Option<&WorktreeEntry>) {
-    let label = participant_label(participant);
-    let task = if participant.task.is_empty() { String::new() } else { format!(" — {}", participant.task) };
-    let _ = writeln!(text, "    reported: {label}{task}");
-    let location = match worktree {
-        Some(entry) => participant
-            .locations
-            .iter()
-            .find(|location| same_path(Path::new(&location.path), Path::new(&entry.path)))
-            .filter(|location| location.branch != entry.branch),
-        None => participant.locations.first(),
-    };
-    if let Some(location) = location {
-        let reported = location.branch.as_deref().unwrap_or(&location.path);
-        let _ = writeln!(text, "      reported on {reported}");
+fn render_activity(text: &mut String, entry: &WorktreeEntry) {
+    if let Some(recent_at) = entry.recent_activity_at {
+        match entry.recent_activity_source.as_deref() {
+            Some(source) => {
+                let _ = writeln!(text, "    recent activity: {source} at {}", format_timestamp(recent_at));
+            }
+            None => {
+                let _ = writeln!(text, "    recent activity at {}", format_timestamp(recent_at));
+            }
+        }
     }
-    let _ = writeln!(text, "      model: {}", participant.model.as_deref().unwrap_or("not reported"));
-    if let Some(contact) = participant.identity.as_deref().filter(|identity| !label.eq_ignore_ascii_case(identity)) {
-        let _ = writeln!(text, "      contact: {contact}");
+    for agent in &entry.agents {
+        let mut parts = vec![format!("agent: {}", agent.harness)];
+        if let Some(model) = agent.model.as_deref() {
+            parts.push(format!("model: {model}"));
+        }
+        if let Some(last_active_at) = agent.last_activity_at {
+            parts.push(format!("last active {}", format_timestamp(last_active_at)));
+        }
+        if let Some(session_id) = agent.session_id.as_deref() {
+            parts.push(format!("session: {session_id}"));
+        }
+        if let Some(parent_session_id) = agent.parent_session_id.as_deref() {
+            parts.push(format!("parent session: {parent_session_id}"));
+        }
+        if let Some(pid) = agent.pid {
+            parts.push(format!("pid: {pid}"));
+        }
+        parts.push(format!("evidence: {}", agent.evidence));
+        let _ = writeln!(text, "    {}", parts.join(" · "));
     }
-    if let Some(activity) = participant.last_observed_activity.as_ref() {
-        let _ = writeln!(text, "      last observed activity:");
-        let _ = writeln!(text, "        {}", truncate(&activity.describe(), 120));
-    }
-}
-
-fn render_orphan_participant(text: &mut String, participant: &ParticipantEntry) {
-    let _ = writeln!(text, "  Participant without a matching worktree:");
-    render_participant(text, participant, None);
-}
-
-fn participant_label(participant: &ParticipantEntry) -> String {
-    participant.name.clone().or_else(|| participant.identity.clone()).unwrap_or_else(|| participant.id.clone())
 }
 
 /// Skill state is ambient setup, not branch information: report only scopes

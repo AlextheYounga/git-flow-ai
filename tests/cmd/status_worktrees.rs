@@ -4,14 +4,13 @@ use unicode_width::UnicodeWidthStr;
 
 use super::support::{git, git_flow, git_flow_with_env, initialize, repository};
 
-// A status briefing must let someone see parallel work and contact the people
-// who reported it, even in a narrow terminal. This scenario uses two real
-// checkouts, a dirty worktree, and a registration made before its branch changed.
-// The markers and grouped details distinguish observed Git state from the older
-// participant report, while timestamps and diff statistics retain useful
-// context. JSON must not depend on the display width.
+// A status briefing must make parallel work visible even in a narrow
+// terminal. This scenario uses two real checkouts, a dirty worktree, and
+// registration reports that must not be mistaken for current activity. The
+// markers, diff statistics, and detected recent activity distinguish observed
+// Git state from registration history, while JSON must not depend on width.
 #[test]
-fn status_keeps_worktrees_and_reported_participants_readable_at_small_widths() {
+fn status_keeps_worktrees_and_detected_activity_readable_at_small_widths() {
     let directory = repository();
     let repo = directory.path();
     initialize(repo);
@@ -74,21 +73,17 @@ fn status_keeps_worktrees_and_reported_participants_readable_at_small_widths() {
         let other = human.split("○ feature/reassigned").nth(1).expect("other worktree with its marker");
         let compact = other.split_whitespace().collect::<Vec<_>>().join(" ");
         assert!(compact.contains("⇣1 +1 -1 ?"), "tracked and untracked work should be visible:\n{human}");
-        assert!(compact.contains("Review agent"), "participant belongs with the observed worktree:\n{human}");
-        assert!(compact.contains("Review coordination"), "participant task should be visible:\n{human}");
-        assert!(compact.contains("provider/review-model"), "participant model should be visible:\n{human}");
-        assert!(compact.contains("test@example.com"), "participant contact should be visible:\n{human}");
+        assert!(compact.contains("recent activity:"), "recent worktree activity should be visible:\n{human}");
+        assert!(!compact.contains("Review agent"), "registration names must not appear as current activity:\n{human}");
         assert!(
-            compact.contains("reported on feature/parallel"),
-            "a report made on an earlier branch must not look current:\n{human}"
+            !compact.contains("provider/review-model"),
+            "registered models must not appear as detected activity:\n{human}"
         );
-        assert!(compact.contains("last observed activity:"), "activity should be dated and attributed:\n{human}");
         assert!(
-            compact.contains("Participant without a matching worktree")
-                && compact.contains("Unattached agent")
-                && compact.contains("Previous work"),
-            "participant reports must remain discoverable without an observed checkout:\n{human}"
+            !compact.contains("Participant without a matching worktree"),
+            "orphan registration reports must not clutter status:\n{human}"
         );
+        assert!(!compact.contains("Unattached agent"), "unattached reports belong in agents history only:\n{human}");
         assert!(
             human.lines().any(|line| line.contains("updated") && line.contains('T') && line.contains('Z')),
             "the planning note update should stay readable with its timestamp:\n{human}"
@@ -99,6 +94,13 @@ fn status_keeps_worktrees_and_reported_participants_readable_at_small_widths() {
         json_at_width.push(serde_json::from_slice::<serde_json::Value>(&json.stdout).expect("valid JSON"));
     }
     assert_eq!(json_at_width[0], json_at_width[1], "terminal width must not change structured status");
+    for entry in json_at_width[0]["worktrees"]["entries"].as_array().expect("worktree entries") {
+        assert!(entry.get("reported_participant_ids").is_none(), "legacy registration nesting must be gone: {entry}");
+        assert!(
+            entry.get("agents").is_none_or(|agents| agents.as_array().is_some_and(Vec::is_empty)),
+            "registrations alone must not create detected agents: {entry}"
+        );
+    }
 }
 
 // Skill drift matters because the agent may be following different workflow

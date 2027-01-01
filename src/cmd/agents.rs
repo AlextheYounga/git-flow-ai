@@ -16,12 +16,12 @@ use crate::{
 
 pub(super) fn command() -> Command {
     Command::new("agents")
-        .about("Manage persistent local participant reports and inspect observed work")
+        .about("Inspect detected agent activity in observed worktrees and registration history")
         .subcommand_required(true)
         .arg_required_else_help(true)
         .subcommand(
             Command::new("list")
-                .about("Show local participant reports, last observed activity, and observed Git worktrees")
+                .about("Show detected worktree activity and agent evidence, observed Git worktrees, and registration history")
                 .arg(Arg::new("json").long("json").action(ArgAction::SetTrue).help("Emit JSON")),
         )
         .subcommand(
@@ -31,7 +31,7 @@ pub(super) fn command() -> Command {
                 .arg(Arg::new("id").long("id").value_name("ID").help("Update an existing participant id"))
                 .arg(
                     Arg::new("name").long("name").value_name("NAME").help(
-                        "Agent name shown to collaborators; required for new registrations and preserved on updates",
+                        "Agent name recorded for session-matched authorship; required for new registrations and preserved on updates",
                     ),
                 )
                 .arg(
@@ -39,7 +39,9 @@ pub(super) fn command() -> Command {
                         .long("location")
                         .value_name("PATH")
                         .action(ArgAction::Append)
-                        .help("Reported worktree path; repeat for one participant across several worktrees"),
+                        .help(
+                            "Recorded worktree path for authorship history; not used for activity detection; repeat as needed",
+                        ),
                 )
                 .arg(Arg::new("identity").long("identity").value_name("IDENTITY").help(
                     "Message identity others can send to; shared by anyone using it; defaults to \
@@ -88,52 +90,10 @@ fn list(repo: &Repo, arguments: &ArgMatches) -> Result<(), FlowError> {
 }
 
 fn print_agent_list(listed: &AgentList) {
-    if listed.participants.is_empty() {
-        println!("No local participants registered.");
-    } else {
-        println!("Registered participants (persistent local reports)");
-        for report in &listed.participants {
-            let participant = &report.participant;
-            if let Some(name) = participant.name.as_deref() {
-                println!("  {name}");
-                println!("    Participant: {}", participant.id);
-            } else {
-                println!("  {}", participant.id);
-            }
-            println!("    Task: {}", participant.task);
-            if let Some(identity) = participant.identity.as_deref() {
-                println!("    Contact: {identity}");
-            }
-            match participant.model.as_deref() {
-                Some(model) => println!("    Model: {model}"),
-                None => println!("    Model: not reported"),
-            }
-            if let Some(session) = participant.session_id.as_deref() {
-                println!("    Session: {session}");
-            }
-            if !participant.locations.is_empty() {
-                let locations = participant
-                    .locations
-                    .iter()
-                    .map(|location| {
-                        location
-                            .branch
-                            .as_deref()
-                            .map_or_else(|| location.path.clone(), |branch| format!("{} [{branch}]", location.path))
-                    })
-                    .collect::<Vec<_>>()
-                    .join(", ");
-                println!("    Reported locations: {locations}");
-            }
-            if let Some(activity) = report.last_observed_activity.as_ref() {
-                println!("    Last observed activity: {}", activity.describe());
-            }
-            println!("    Registered: {}", format_timestamp(participant.registered_at));
-            println!("    Updated: {}", format_timestamp(participant.updated_at));
-        }
+    println!("Observed worktrees (Git facts and detected activity)");
+    if listed.worktrees.is_empty() {
+        println!("  No worktrees observed.");
     }
-    println!();
-    println!("Observed worktrees (Git facts)");
     for worktree in &listed.worktrees {
         let branch = worktree.branch.as_deref().unwrap_or("(detached)");
         let main = if worktree.main { " (main)" } else { "" };
@@ -150,9 +110,81 @@ fn print_agent_list(listed: &AgentList) {
             }
             _ => println!("    {changes}; last commit: no commits"),
         }
+        if let Some(recent_at) = worktree.recent_activity_at {
+            match worktree.recent_activity_source.as_deref() {
+                Some(source) => {
+                    println!("    recent activity: {source} at {}", format_timestamp(recent_at));
+                }
+                None => println!("    recent activity at {}", format_timestamp(recent_at)),
+            }
+        }
+        for agent in &worktree.agents {
+            let mut parts = vec![format!("agent: {}", agent.harness)];
+            if let Some(model) = agent.model.as_deref() {
+                parts.push(format!("model: {model}"));
+            }
+            if let Some(last_active_at) = agent.last_activity_at {
+                parts.push(format!("last active {}", format_timestamp(last_active_at)));
+            }
+            if let Some(session_id) = agent.session_id.as_deref() {
+                parts.push(format!("session: {session_id}"));
+            }
+            if let Some(parent_session_id) = agent.parent_session_id.as_deref() {
+                parts.push(format!("parent session: {parent_session_id}"));
+            }
+            if let Some(workdir) = agent.workdir.as_deref() {
+                parts.push(format!("workdir: {workdir}"));
+            }
+            if let Some(pid) = agent.pid {
+                parts.push(format!("pid: {pid}"));
+            }
+            parts.push(format!("evidence: {}", agent.evidence));
+            println!("    {}", parts.join(" · "));
+        }
         if let Some(identity) = worktree.message_identity.as_deref() {
             println!("    message identity: {identity}");
         }
+    }
+    println!();
+    if listed.reports.is_empty() {
+        println!("No local participants registered.");
+        return;
+    }
+    println!("Registered reports (history; not used for activity detection)");
+    for participant in &listed.reports {
+        if let Some(name) = participant.name.as_deref() {
+            println!("  {name}");
+            println!("    Participant: {}", participant.id);
+        } else {
+            println!("  {}", participant.id);
+        }
+        println!("    Task: {}", participant.task);
+        if let Some(identity) = participant.identity.as_deref() {
+            println!("    Contact: {identity}");
+        }
+        match participant.model.as_deref() {
+            Some(model) => println!("    Model: {model}"),
+            None => println!("    Model: not reported"),
+        }
+        if let Some(session) = participant.session_id.as_deref() {
+            println!("    Session: {session}");
+        }
+        if !participant.locations.is_empty() {
+            let locations = participant
+                .locations
+                .iter()
+                .map(|location| {
+                    location
+                        .branch
+                        .as_deref()
+                        .map_or_else(|| location.path.clone(), |branch| format!("{} [{branch}]", location.path))
+                })
+                .collect::<Vec<_>>()
+                .join(", ");
+            println!("    Reported locations: {locations}");
+        }
+        println!("    Registered: {}", format_timestamp(participant.registered_at));
+        println!("    Updated: {}", format_timestamp(participant.updated_at));
     }
 }
 

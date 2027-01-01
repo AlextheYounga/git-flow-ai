@@ -5,7 +5,7 @@ use crate::{
     chronology::newest_first,
     config,
     coordination::{
-        agents,
+        activity,
         messages::{self, Message},
     },
     git::{Repo, same_path},
@@ -14,11 +14,10 @@ use crate::{
 };
 
 use super::model::{
-    AttentionItem, MessageEntry, MessageList, MessagesSection, ParticipantEntry, ParticipantLocation,
-    ParticipantsSection, SkillEntry, SkillScopeSection, SkillsSection, WorktreeEntry, WorktreesSection,
+    AttentionItem, MessageEntry, MessageList, MessagesSection, SkillEntry, SkillScopeSection, SkillsSection,
+    WorktreeEntry, WorktreesSection,
 };
 
-const MAX_PARTICIPANTS: usize = 20;
 const MAX_MESSAGES: usize = 5;
 const MAX_MESSAGE_BODY_CHARS: usize = 500;
 const MAX_WORKTREES: usize = 20;
@@ -78,56 +77,7 @@ fn message_entry(message: &Message) -> MessageEntry {
     }
 }
 
-pub(super) fn read_participants(repo: &Repo) -> (ParticipantsSection, Vec<ParticipantEntry>) {
-    let listed = match agents::list(repo) {
-        Ok(listed) => listed,
-        Err(error) => {
-            return (
-                ParticipantsSection {
-                    state: "unavailable".to_owned(),
-                    detail: Some(error),
-                    ..ParticipantsSection::default()
-                },
-                Vec::new(),
-            );
-        }
-    };
-    let all = listed.participants.iter().map(participant_entry).collect::<Vec<_>>();
-    let entries = all.iter().take(MAX_PARTICIPANTS).cloned().collect::<Vec<_>>();
-    (
-        ParticipantsSection {
-            state: "available".to_owned(),
-            total: all.len(),
-            returned: entries.len(),
-            truncated: all.len() > entries.len(),
-            entries,
-            detail: None,
-        },
-        all,
-    )
-}
-
-fn participant_entry(report: &agents::AgentReport) -> ParticipantEntry {
-    let participant = &report.participant;
-    ParticipantEntry {
-        id: participant.id.clone(),
-        name: participant.name.clone(),
-        identity: participant.identity.clone(),
-        model: participant.model.clone(),
-        task: participant.task.clone(),
-        session_id: participant.session_id.clone(),
-        locations: participant
-            .locations
-            .iter()
-            .map(|location| ParticipantLocation { path: location.path.clone(), branch: location.branch.clone() })
-            .collect(),
-        registered_at: participant.registered_at,
-        updated_at: participant.updated_at,
-        last_observed_activity: report.last_observed_activity.clone(),
-    }
-}
-
-pub(super) fn read_worktrees(repo: &Repo, participants: &[ParticipantEntry]) -> WorktreesSection {
+pub(super) fn read_worktrees(repo: &Repo) -> WorktreesSection {
     let listed = match repo.list_worktrees() {
         Ok(listed) => listed,
         Err(error) => {
@@ -140,6 +90,7 @@ pub(super) fn read_worktrees(repo: &Repo, participants: &[ParticipantEntry]) -> 
     };
     let managed = worktree::managed_branches(repo).unwrap_or_default();
     let managed = managed.into_iter().collect::<BTreeSet<_>>();
+    let activities = activity::detect(repo).unwrap_or_default();
     let mut entries = Vec::new();
     for entry in listed.iter() {
         let branch = (!entry.branch.is_empty()).then(|| entry.branch.clone());
@@ -158,13 +109,7 @@ pub(super) fn read_worktrees(repo: &Repo, participants: &[ParticipantEntry]) -> 
             Some(false) => (None, None, None, None, Some("worktree directory is missing".to_owned())),
             None => (None, None, None, None, Some("could not inspect worktree directory".to_owned())),
         };
-        let reported_participant_ids = participants
-            .iter()
-            .filter(|participant| {
-                participant.locations.iter().any(|location| same_path(Path::new(&location.path), &entry.path))
-            })
-            .map(|participant| participant.id.clone())
-            .collect();
+        let detected = activities.iter().find(|activity| same_path(Path::new(&activity.path), &entry.path));
         let message_identity = if present == Some(true) { messages::configured_identity_at(&entry.path) } else { None };
         entries.push(WorktreeEntry {
             path: entry.path.display().to_string(),
@@ -179,7 +124,9 @@ pub(super) fn read_worktrees(repo: &Repo, participants: &[ParticipantEntry]) -> 
             last_commit_at: last_commit.as_ref().map(|commit| commit.timestamp),
             last_commit_subject: last_commit.map(|commit| commit.subject),
             message_identity,
-            reported_participant_ids,
+            recent_activity_at: detected.and_then(|activity| activity.recent_activity_at),
+            recent_activity_source: detected.and_then(|activity| activity.recent_activity_source.clone()),
+            agents: detected.map_or_else(Vec::new, |activity| activity.agents.clone()),
             detail,
         });
     }

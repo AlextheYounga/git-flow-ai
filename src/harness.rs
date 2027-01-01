@@ -3,7 +3,7 @@ mod codex;
 mod command;
 mod paths;
 mod pi;
-mod time;
+pub(crate) mod time;
 
 use std::env;
 
