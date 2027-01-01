@@ -35,6 +35,11 @@ pub(super) fn command() -> Command {
                         .action(ArgAction::Append)
                         .help("Reported worktree path; repeat for one participant across several worktrees"),
                 )
+                .arg(
+                    Arg::new("identity").long("identity").value_name("IDENTITY").help(
+                        "Message identity others can send to; defaults to gitflow.messages.identity or user.email",
+                    ),
+                )
                 .arg(Arg::new("session").long("session").value_name("SESSION").help("Optional session id")),
         )
         .subcommand(
@@ -88,6 +93,9 @@ fn print_agent_list(listed: &AgentList) {
         for participant in &listed.participants {
             println!("  {}", participant.id);
             println!("    Task: {}", participant.task);
+            if let Some(identity) = participant.identity.as_deref() {
+                println!("    Contact: {identity}");
+            }
             if let Some(session) = participant.session_id.as_deref() {
                 println!("    Session: {session}");
             }
@@ -131,10 +139,15 @@ fn register(repo: &Repo, directory: &Path, arguments: &ArgMatches) -> Result<(),
     let id = arguments.get_one::<String>("id").map(String::as_str);
     let locations = arguments.get_many::<String>("location").map_or_else(Vec::new, |values| values.cloned().collect());
     let session = arguments.get_one::<String>("session").map(String::as_str);
-    let record = agents::register(repo, directory, RegisterRequest { task, id, locations: &locations, session })
-        .map_err(FlowError::External)?;
+    let identity = arguments.get_one::<String>("identity").map(String::as_str);
+    let record =
+        agents::register(repo, directory, RegisterRequest { task, id, locations: &locations, session, identity })
+            .map_err(FlowError::External)?;
     println!("Registered participant '{}'.", record.id);
     println!("Task: {}", record.task);
+    if let Some(identity) = record.identity.as_deref() {
+        println!("Contact: {identity}");
+    }
     if let Some(session) = record.session_id.as_deref() {
         println!("Session: {session}");
     }

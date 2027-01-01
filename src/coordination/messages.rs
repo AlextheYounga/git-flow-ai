@@ -42,15 +42,19 @@ pub(crate) struct ResolveOutcome {
 }
 
 pub(crate) fn identity(repo: &Repo) -> Result<String, String> {
+    configured_identity(repo)?
+        .ok_or_else(|| format!("no message identity configured; set {IDENTITY_KEY} or git user.email"))
+}
+
+pub(crate) fn configured_identity(repo: &Repo) -> Result<Option<String>, String> {
     for key in [IDENTITY_KEY, "user.email"] {
         let configured = read_config(repo.work_tree(), key, &ConfigScope::Default)
             .map_err(|error| format!("read message identity from {key}: {error}"))?;
         if let Some(value) = configured.map(|value| value.trim().to_owned()).filter(|value| !value.is_empty()) {
-            validate_identity(&value)?;
-            return Ok(value);
+            return validate_identity(&value).map(Some);
         }
     }
-    Err(format!("no message identity configured; set {IDENTITY_KEY} or git user.email"))
+    Ok(None)
 }
 
 pub(crate) fn send(repo: &Repo, to: &str, body: &str) -> Result<String, String> {
@@ -339,7 +343,7 @@ fn compose_message(
     message
 }
 
-fn validate_identity(value: &str) -> Result<String, String> {
+pub(crate) fn validate_identity(value: &str) -> Result<String, String> {
     let trimmed = value.trim();
     if trimmed.is_empty() {
         return Err("message identity cannot be empty".to_owned());

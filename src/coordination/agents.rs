@@ -11,7 +11,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::git::{Repo, same_path};
 
-use super::now_seconds;
+use super::{messages, now_seconds};
 
 const SESSION_ENV_VARS: [&str; 3] = ["GIT_FLOW_SESSION_ID", "OPENCODE_SESSION_ID", "CLAUDE_CODE_SESSION_ID"];
 static NEXT_ID: AtomicU64 = AtomicU64::new(0);
@@ -27,6 +27,8 @@ pub(crate) struct AgentLocation {
 pub(crate) struct AgentRecord {
     pub id: String,
     pub task: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub identity: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub session_id: Option<String>,
     #[serde(default)]
@@ -59,6 +61,7 @@ pub(crate) struct RegisterRequest<'a> {
     pub id: Option<&'a str>,
     pub locations: &'a [String],
     pub session: Option<&'a str>,
+    pub identity: Option<&'a str>,
 }
 
 pub(crate) fn register(repo: &Repo, directory: &Path, request: RegisterRequest<'_>) -> Result<AgentRecord, String> {
@@ -98,10 +101,18 @@ pub(crate) fn register(repo: &Repo, directory: &Path, request: RegisterRequest<'
         .filter(|value| !value.is_empty())
         .map(str::to_owned)
         .or_else(session_from_environment);
+    let identity = match request.identity {
+        Some(identity) => Some(messages::validate_identity(identity)?),
+        None => match &existing {
+            Some(record) => record.identity.clone(),
+            None => messages::configured_identity(repo)?,
+        },
+    };
     let now = now_seconds();
     let record = AgentRecord {
         id,
         task: task.to_owned(),
+        identity,
         session_id,
         locations,
         registered_at: existing.as_ref().map_or(now, |record| record.registered_at),

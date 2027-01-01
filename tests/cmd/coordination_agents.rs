@@ -93,6 +93,74 @@ fn registrations_are_local_to_clone_and_list_observed_worktrees() {
     assert!(empty.contains("main"));
 }
 
+// A registration records the participant's message address so another agent
+// can discover who is working and address messages to them. It defaults to the
+// configured message identity, accepts an explicit override, survives updates
+// that omit it, and works without contact details when no identity is set.
+#[test]
+fn registrations_expose_message_identity_for_discovery_and_messaging() {
+    let directory = repository();
+    initialize(directory.path());
+
+    let default_registration =
+        ok(&git_flow(directory.path(), &["agents", "register", "--task", "Default identity work"]));
+    assert!(
+        default_registration.contains("Contact: test@example.com"),
+        "registration should report the default identity: {default_registration}"
+    );
+    let default_id = participant_id(&default_registration);
+
+    git(directory.path(), &["config", "gitflow.messages.identity", "alice@other.example"]);
+    let configured_registration =
+        ok(&git_flow(directory.path(), &["agents", "register", "--task", "Configured identity work"]));
+    assert!(
+        configured_registration.contains("Contact: alice@other.example"),
+        "configured message identity should be captured: {configured_registration}"
+    );
+    let configured_id = participant_id(&configured_registration);
+
+    ok(&git_flow(
+        directory.path(),
+        &[
+            "agents",
+            "register",
+            "--id",
+            &configured_id,
+            "--task",
+            "Updated contact work",
+            "--identity",
+            "bob@other.example",
+        ],
+    ));
+    ok(&git_flow(
+        directory.path(),
+        &["agents", "register", "--id", &configured_id, "--task", "Updated contact work again"],
+    ));
+    let listed = ok(&git_flow(directory.path(), &["agents", "list", "--json"]));
+    let value = json(&listed);
+    let participants = value["participants"].as_array().expect("participants array");
+    let configured = participants
+        .iter()
+        .find(|participant| participant["id"] == configured_id.as_str())
+        .expect("updated participant");
+    assert_eq!(configured["identity"], "bob@other.example", "update without --identity must preserve contact");
+    let default_participant =
+        participants.iter().find(|participant| participant["id"] == default_id.as_str()).expect("default participant");
+    assert_eq!(default_participant["identity"], "test@example.com");
+    let listed_text = ok(&git_flow(directory.path(), &["agents", "list"]));
+    assert!(listed_text.contains("Contact: bob@other.example"), "list text should expose contact: {listed_text}");
+
+    git(directory.path(), &["config", "--unset", "gitflow.messages.identity"]);
+    git(directory.path(), &["config", "user.email", "bob@other.example"]);
+    ok(&git_flow(directory.path(), &["messages", "send", "--to", "bob@other.example", "From discovered contact"]));
+    let inbox = ok(&git_flow(directory.path(), &["messages", "inbox"]));
+    assert!(inbox.contains("From discovered contact"), "contact must be usable as messages recipient: {inbox}");
+
+    git(directory.path(), &["config", "--unset", "user.email"]);
+    let anonymous = ok(&git_flow(directory.path(), &["agents", "register", "--task", "No configured identity"]));
+    assert!(!anonymous.contains("Contact:"), "missing identity should leave contact unset: {anonymous}");
+}
+
 // Registrations never leave the clone: a fresh clone of the shared remote has
 // no participants, and registration storage stays untracked even when messages
 // are synchronized.
