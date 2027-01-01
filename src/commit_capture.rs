@@ -16,9 +16,6 @@ use crate::{
 };
 
 mod binding;
-mod pending;
-
-use pending::PendingCapture;
 
 pub(crate) const ENFORCEMENT_KEY: &str = "gitflow.agents.enforcement";
 
@@ -78,13 +75,11 @@ fn registration_route() -> String {
 /// Pre-commit enforcement: only a positively identified agent harness with no
 /// identifiable session is gated. Humans, unknown callers, CI, and generic
 /// inherited markers are never blocked. Prompt or model absence alone never
-/// blocks. Also captures the invocation's context into protected per-worktree
-/// pending state for post-commit attachment.
+/// blocks.
 pub(crate) fn pre_commit() -> Result<(), String> {
     let Some(repo) = open_repo() else {
         return Ok(());
     };
-    pending::clear(&repo);
     let caller = harness::detect();
     let identified = caller.passive_session.is_some()
         || caller
@@ -111,52 +106,12 @@ pub(crate) fn pre_commit() -> Result<(), String> {
             }
         };
     }
-    let prompts_enabled = prompts::prompts_enabled(&repo);
-    let want_author = !skip_requested() && authorship::mode(&repo) != AuthorshipMode::None;
-    if !prompts_enabled && !want_author {
-        return Ok(());
-    }
-    let captured = resolve_capture(&repo, &caller, now_ms(), prompts_enabled, want_author);
-    if captured.author.is_none() && captured.prompts.is_empty() {
-        return Ok(());
-    }
-    let mut state = PendingCapture::empty(pending::process_token());
-    state.author = captured.author;
-    state.prompts = captured.prompts;
-    let _ = pending::write(&repo, &state);
     Ok(())
 }
 
-/// Prepare-commit-msg has no capture responsibility: it clears stale pending
-/// state when this commit-creation operation did not pass through the linked
-/// pre-commit process (for example --no-verify, revert, or cherry-pick).
-/// It never captures fresh prompts, so a bypassed operation cannot receive a
-/// previous attempt's captured context. This stage never blocks.
-#[expect(clippy::unnecessary_wraps, reason = "hook entrypoints share a fallible dispatcher interface")]
-pub(crate) fn prepare_commit_msg(
-    _message_file: &Path,
-    _source: Option<&str>,
-    _amend_sha: Option<&str>,
-) -> Result<(), String> {
-    let Some(repo) = open_repo() else {
-        return Ok(());
-    };
-    let token = pending::process_token();
-    if let Some(state) = pending::read(&repo) {
-        let same_invocation = match (&state.operation_token, &token) {
-            (Some(stored), Some(current)) => stored == current,
-            _ => false,
-        };
-        if !same_invocation {
-            pending::clear(&repo);
-        }
-    }
-    Ok(())
-}
-
-/// Commit-msg stage: bind the final message and, in coauthor mode, append the
-/// public model trailer while honoring the release-bump exclusion. Captured
-/// context is never written to note refs here.
+/// Commit-msg stage: in coauthor mode, append the public model trailer while
+/// honoring the release-bump exclusion. Captured context is never written to
+/// note refs here.
 pub(crate) fn commit_msg(message_file: &Path) -> Result<(), String> {
     if skip_requested() {
         return Ok(());
@@ -164,7 +119,6 @@ pub(crate) fn commit_msg(message_file: &Path) -> Result<(), String> {
     let Some(repo) = open_repo() else {
         return Ok(());
     };
-    let token = pending::process_token();
     let message = fs::read_to_string(message_file)
         .map_err(|error| format!("read commit message {}: {error}", message_file.display()))?;
     if authorship::mode(&repo) != AuthorshipMode::Coauthor {
@@ -173,18 +127,8 @@ pub(crate) fn commit_msg(message_file: &Path) -> Result<(), String> {
     if message.lines().next().is_some_and(|subject| authorship::is_release_bump_subject(subject.trim())) {
         return Ok(());
     }
-    let pending_author = pending::read(&repo).and_then(|state| {
-        let valid = match (&state.operation_token, &token) {
-            (Some(stored), Some(current)) => stored == current,
-            _ => false,
-        };
-        (valid && state.has_data()).then_some(state.author).flatten()
-    });
-    let author = pending_author.or_else(|| {
-        let caller = harness::detect();
-        resolve_capture(&repo, &caller, now_ms(), false, true).author
-    });
-    let Some(author) = author else {
+    let caller = harness::detect();
+    let Some(author) = resolve_capture(&repo, &caller, now_ms(), false, true).author else {
         return Ok(());
     };
     let Some(trailer) = authorship::author_trailer(&author) else {
@@ -198,11 +142,9 @@ pub(crate) fn commit_msg(message_file: &Path) -> Result<(), String> {
     Ok(())
 }
 
-/// Post-commit stage: attach previously captured prompts only when the state
-/// safely matches this invocation (same Git process token, or prepared
-/// content binding). Record private notes-mode authorship honoring existing
-/// release and merge exclusions. Always fails open to avoid failing a commit
-/// that already exists.
+/// Post-commit stage: resolve the successful commit's exact session context
+/// live and attach captured prompts and private notes-mode authorship. Always
+/// fails open to avoid failing a commit that already exists.
 #[expect(clippy::unnecessary_wraps, reason = "hook entrypoints share a fallible dispatcher interface")]
 pub(crate) fn post_commit() -> Result<(), String> {
     let Some(repo) = open_repo() else {
@@ -211,30 +153,23 @@ pub(crate) fn post_commit() -> Result<(), String> {
     let Some(commit) = binding::commit_info(&repo, "HEAD") else {
         return Ok(());
     };
-    let token = pending::process_token();
-    let state = pending::take(&repo).filter(|state| match (&state.operation_token, &token) {
-        (Some(stored), Some(current)) => stored == current,
-        _ => false,
-    });
     let subject = commit.message.lines().next().unwrap_or_default().trim();
     let release_bump = authorship::is_release_bump_subject(subject);
     let merge = commit.parents.len() > 1;
     let mode = authorship::mode(&repo);
-    if !skip_requested() && mode == AuthorshipMode::Notes && !release_bump && !merge {
-        let author = state.as_ref().and_then(|state| state.author.clone()).or_else(|| {
-            let caller = harness::detect();
-            resolve_capture(&repo, &caller, now_ms(), false, true).author
-        });
-        if let Some(author) = author {
-            let author = author_for_commit(author, &commit.commit);
-            let _ = persist_author_preserving_existing(&repo, &commit.commit, &author);
-        }
+    let prompts_enabled = prompts::prompts_enabled(&repo);
+    let want_author = !skip_requested() && mode == AuthorshipMode::Notes && !release_bump && !merge;
+    if !prompts_enabled && !want_author {
+        return Ok(());
     }
-    if prompts::prompts_enabled(&repo)
-        && let Some(state) = state
-        && !state.prompts.is_empty()
-    {
-        let _ = persist_prompts_preserving_existing(&repo, &commit.commit, &state.prompts);
+    let caller = harness::detect();
+    let captured = resolve_capture(&repo, &caller, now_ms(), prompts_enabled, want_author);
+    if want_author && let Some(author) = captured.author {
+        let author = author_for_commit(author, &commit.commit);
+        let _ = persist_author_preserving_existing(&repo, &commit.commit, &author);
+    }
+    if prompts_enabled && !captured.prompts.is_empty() {
+        let _ = persist_prompts_preserving_existing(&repo, &commit.commit, &captured.prompts);
     }
     Ok(())
 }

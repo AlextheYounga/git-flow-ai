@@ -37,10 +37,10 @@ fn registration_infers_pi_session_environment() {
     assert!(prompt_note(repo, &commit).is_none(), "no passive prompt file means no prompts");
 }
 
-// The production handlers compose with preserved existing hooks through the
-// prepare-commit-msg stage while still binding the correct post-commit note.
+// The production handlers compose with preserved existing hooks across the
+// pre-commit and post-commit stages while binding the correct commit note.
 #[test]
-fn prepare_stage_composes_with_existing_hook_chain() {
+fn pre_and_post_hook_stages_compose_with_existing_hook_chain() {
     let directory = repository();
     let repo = directory.path();
     initialize_identity_config(repo);
@@ -51,10 +51,6 @@ fn prepare_stage_composes_with_existing_hook_chain() {
     write_executable(
         &hooks.join("pre-commit"),
         &format!("#!/bin/sh\nprintf 'pre\\n' >> {marker}\nexec {binary} provenance pre-commit\n"),
-    );
-    write_executable(
-        &hooks.join("prepare-commit-msg"),
-        &format!("#!/bin/sh\nprintf 'prepare\\n' >> {marker}\nexec {binary} provenance prepare-commit-msg \"$@\"\n"),
     );
     write_executable(
         &hooks.join("post-commit"),
@@ -74,7 +70,7 @@ fn prepare_stage_composes_with_existing_hook_chain() {
     );
     assert!(committed.status.success(), "{}", output_text(&committed));
     let markers = fs::read_to_string(repo.join("hook-markers.txt")).expect("marker file");
-    assert_eq!(markers, "pre\nprepare\npost\n");
+    assert_eq!(markers, "pre\npost\n");
     let commit = head(repo);
     assert!(prompt_note(repo, &commit).expect("chain prompt note").contains("chain prompt"));
     assert_eq!(

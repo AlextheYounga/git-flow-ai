@@ -241,7 +241,7 @@ fn hooks_use_custom_core_hooks_path_in_main_repository_and_linked_worktree() {
     let custom_hooks = custom_parent.path().join("custom hooks");
     git(repo, &["config", "core.hooksPath", custom_hooks.to_str().expect("UTF-8 custom hooks path")]);
     ok(&git_flow(repo, &["init", "--defaults", "--no-skills"]));
-    for hook in ["pre-commit", "prepare-commit-msg", "commit-msg", "post-commit", "pre-push"] {
+    for hook in ["pre-commit", "commit-msg", "post-commit", "pre-push"] {
         assert!(custom_hooks.join(hook).is_file(), "missing custom hook {hook}");
         assert!(custom_hooks.join(format!("{hook}.git-flow-executable")).is_file(), "missing record for {hook}");
     }

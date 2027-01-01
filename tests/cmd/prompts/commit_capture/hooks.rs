@@ -137,51 +137,63 @@ fn humans_unknown_and_generic_markers_are_not_blocked() {
     }
 }
 
-// An aborted commit's pre-commit capture must never attach to a later
-// --no-verify commit or revert, even with the same staged tree and parent;
-// --no-verify bypasses pre-commit enforcement as an inherent Git limit.
+// An aborted commit leaves no captured context behind: later commits from
+// another exact session or a human receive only their own live context, never
+// the aborted attempt's prompts. --no-verify bypasses pre-commit enforcement,
+// but post-commit still resolves the current session's context.
 #[test]
-fn aborted_capture_is_not_attached_to_no_verify_or_revert() {
+fn aborted_session_context_is_not_attached_to_later_commits() {
     let directory = repository();
     let repo = directory.path();
     initialize_identity_config(repo);
-    install_hooks(repo, &["pre-commit", "prepare-commit-msg", "post-commit"]);
+    install_hooks(repo, &["pre-commit", "post-commit"]);
     let hooks = repo.join(".git/hooks");
     write_executable(&hooks.join("commit-msg"), "#!/bin/sh\nexit 1\n");
-    let session_file = pi_session_file(repo, "session.jsonl", "pi-abort", &[("u1", now_ms() - 10_000, "stale prompt")]);
-    let file = session_file.to_string_lossy().into_owned();
-    let envs = [
+    let stale_file = pi_session_file(repo, "stale.jsonl", "pi-abort", &[("u1", now_ms() - 10_000, "stale prompt")]);
+    let stale_file = stale_file.to_string_lossy().into_owned();
+    let stale_envs = [
         ("PI_SESSION_ID", "pi-abort"),
-        ("PI_SESSION_FILE", file.as_str()),
+        ("PI_SESSION_FILE", stale_file.as_str()),
         ("PI_PROVIDER", "openai"),
-        ("PI_MODEL", "gpt-5.6-sol"),
+        ("PI_MODEL", "stale-model"),
     ];
     stage_file(repo, "stale.txt", "stale\n");
-    let aborted = commit_env(repo, &envs, "aborted change");
+    let before = git_at(repo, &["rev-parse", "--verify", "HEAD"], &[]).status.success();
+    let aborted = commit_env(repo, &stale_envs, "aborted change");
     assert!(!aborted.status.success(), "failing commit-msg should abort the commit");
+    assert_eq!(
+        git_at(repo, &["rev-parse", "--verify", "HEAD"], &[]).status.success(),
+        before,
+        "aborted commit must not create a commit"
+    );
 
-    let bypassed = command_with_env("git", repo, &["commit", "-q", "--no-verify", "-m", "aborted change"], &envs);
+    fs::remove_file(hooks.join("commit-msg")).expect("remove failing hook");
+    let fresh_file = pi_session_file(repo, "fresh.jsonl", "pi-fresh", &[("u1", now_ms() - 10_000, "fresh prompt")]);
+    let fresh_file = fresh_file.to_string_lossy().into_owned();
+    let fresh_envs = [
+        ("PI_SESSION_ID", "pi-fresh"),
+        ("PI_SESSION_FILE", fresh_file.as_str()),
+        ("PI_PROVIDER", "anthropic"),
+        ("PI_MODEL", "fresh-model"),
+    ];
+    let bypassed = command_with_env("git", repo, &["commit", "-q", "--no-verify", "-m", "fresh change"], &fresh_envs);
     assert!(bypassed.status.success(), "--no-verify commit failed: {}", output_text(&bypassed));
     let bypass_commit = head(repo);
-    assert!(prompt_note(repo, &bypass_commit).is_none(), "later --no-verify commit received stale prompts");
+    let prompts = prompt_note(repo, &bypass_commit).expect("current session prompts captured live");
+    assert!(prompts.contains("fresh prompt") && !prompts.contains("stale prompt"), "{prompts}");
+    assert_eq!(
+        model_text(&author_note(repo, &bypass_commit).expect("current session author")),
+        vec!["anthropic/fresh-model".to_owned()]
+    );
 
-    let second_session =
-        pi_session_file(repo, "session2.jsonl", "pi-revert", &[("u1", now_ms() - 10_000, "stale revert prompt")]);
-    let second_file = second_session.to_string_lossy().into_owned();
-    let revert_envs = [
-        ("PI_SESSION_ID", "pi-revert"),
-        ("PI_SESSION_FILE", second_file.as_str()),
-        ("PI_PROVIDER", "openai"),
-        ("PI_MODEL", "gpt-5.6-sol"),
-    ];
-    write_executable(&hooks.join("commit-msg"), "#!/bin/sh\nexit 1\n");
-    stage_file(repo, "other.txt", "other\n");
-    let second_abort = commit_env(repo, &revert_envs, "second aborted");
-    assert!(!second_abort.status.success());
-    git_ok(repo, &["reset", "-q"]);
-    fs::remove_file(repo.join("other.txt")).expect("remove uncommitted file");
-    write_executable(&hooks.join("commit-msg"), "#!/bin/sh\nexit 0\n");
-    let revert = command_with_env("git", repo, &["revert", "--no-edit", "HEAD"], &revert_envs);
+    stage_file(repo, "human.txt", "human\n");
+    let human = command_with_env("git", repo, &["commit", "-q", "--no-verify", "-m", "human change"], &[]);
+    assert!(human.status.success(), "human commit failed: {}", output_text(&human));
+    let human_commit = head(repo);
+    assert!(prompt_note(repo, &human_commit).is_none(), "human commit received stale prompts");
+    assert!(author_note(repo, &human_commit).is_none(), "human commit received stale authorship");
+
+    let revert = command_with_env("git", repo, &["revert", "--no-edit", "HEAD"], &[]);
     assert!(revert.status.success(), "revert failed: {}", output_text(&revert));
     assert!(prompt_note(repo, &head(repo)).is_none(), "revert commit received stale prompts");
 }
@@ -287,7 +299,7 @@ fn prompt_and_authorship_settings_are_independent() {
 }
 
 // Concurrent real commits from two linked worktrees and exact Pi sessions keep
-// per-worktree pending state isolated and preserve both notes-ref updates.
+// each live capture attached to its own commit and preserve both notes-ref updates.
 #[test]
 fn concurrent_worktree_commits_do_not_cross_attribute_or_lose_notes() {
     let directory = repository();
@@ -345,10 +357,10 @@ fn concurrent_worktree_commits_do_not_cross_attribute_or_lose_notes() {
     assert_eq!(model_text(&author_note(repo, &commit_b).expect("author B")), vec!["openai/model-b".to_owned()]);
 }
 
-// `git flow init` installs the unified pre-commit, prepare-commit-msg,
-// commit-msg, and post-commit hooks. Through those installed launchers a real
-// commit enforces agent identity and attaches the exact session's prompt and
-// model without any hidden command invocation.
+// `git flow init` installs the unified pre-commit, commit-msg, post-commit,
+// and pre-push hooks. Through those installed launchers a real commit enforces
+// agent identity and attaches the exact session's prompt and model without any
+// hidden command invocation.
 #[test]
 fn init_installed_hooks_enforce_and_capture_commit_provenance() {
     let directory = repository();
@@ -358,10 +370,11 @@ fn init_installed_hooks_enforce_and_capture_commit_provenance() {
     git_ok(repo, &["config", "gitflow.notes.enabled", "true"]);
     git_ok(repo, &["config", "gitflow.authorship.mode", "notes"]);
     let hooks = repo.join(".git/hooks");
-    for hook in ["pre-commit", "prepare-commit-msg", "commit-msg", "post-commit", "pre-push"] {
+    for hook in ["pre-commit", "commit-msg", "post-commit", "pre-push"] {
         assert!(hooks.join(hook).is_file(), "init must install {hook}");
         assert!(hooks.join(format!("{hook}.git-flow-executable")).is_file(), "init must record executable for {hook}");
     }
+    assert!(!hooks.join("prepare-commit-msg").exists(), "init no longer installs prepare-commit-msg");
 
     stage_file(repo, "blocked.txt", "blocked\n");
     let before = git_at(repo, &["rev-parse", "--verify", "HEAD"], &[]).status.success();

@@ -39,15 +39,6 @@ pub(crate) const PRE_COMMIT: HookSpec = HookSpec {
     legacy_backup_name: Some("pre-commit.pre-git-flow-coordination"),
 };
 
-pub(crate) const PREPARE_COMMIT_MSG: HookSpec = HookSpec {
-    name: "prepare-commit-msg",
-    backup_name: "prepare-commit-msg.pre-git-flow",
-    marker: PROVENANCE_MARKER,
-    script: include_str!("git_hooks/prepare-commit-msg.sh"),
-    legacy_marker: None,
-    legacy_backup_name: None,
-};
-
 pub(crate) const COMMIT_MSG: HookSpec = HookSpec {
     name: "commit-msg",
     backup_name: "commit-msg.pre-git-flow",
@@ -75,7 +66,7 @@ pub(crate) const PRE_PUSH: HookSpec = HookSpec {
     legacy_backup_name: None,
 };
 
-pub(crate) const MANAGED_HOOKS: [HookSpec; 5] = [PRE_COMMIT, PREPARE_COMMIT_MSG, COMMIT_MSG, POST_COMMIT, PRE_PUSH];
+pub(crate) const MANAGED_HOOKS: [HookSpec; 4] = [PRE_COMMIT, COMMIT_MSG, POST_COMMIT, PRE_PUSH];
 
 pub(crate) fn executable_record_path(hook_path: &Path) -> PathBuf {
     let mut path = hook_path.as_os_str().to_os_string();
@@ -175,7 +166,6 @@ fn set_executable(path: &Path, name: &str) -> Result<(), String> {
 pub(crate) fn run(kind: &str, backup_name: &str, hook_path: &Path, args: &[OsString]) -> Result<u8, FlowError> {
     match kind {
         "pre-commit" | "pre-commit-coordination" => Ok(run_pre_commit(backup_name, hook_path, args)),
-        "prepare-commit-msg" => Ok(run_prepare_commit_msg(backup_name, hook_path, args)),
         "commit-msg" => Ok(run_commit_msg(backup_name, hook_path, args)),
         "post-commit" => Ok(run_post_commit(backup_name, hook_path, args)),
         "pre-push" => run_pre_push(backup_name, hook_path, args),
@@ -190,18 +180,6 @@ fn run_pre_commit(backup_name: &str, hook_path: &Path, args: &[OsString]) -> u8 
     if let Err(error) = commit_capture::pre_commit() {
         eprintln!("{error}");
         return 1;
-    }
-    0
-}
-
-fn run_prepare_commit_msg(backup_name: &str, hook_path: &Path, args: &[OsString]) -> u8 {
-    if let Some(code) = chain_original(&original_hook_path(backup_name, hook_path), args, None) {
-        return code;
-    }
-    if let Some(message_file) = args.first() {
-        let source = args.get(1).and_then(|value| value.to_str());
-        let sha = args.get(2).and_then(|value| value.to_str());
-        let _ = commit_capture::prepare_commit_msg(Path::new(message_file), source, sha);
     }
     0
 }
