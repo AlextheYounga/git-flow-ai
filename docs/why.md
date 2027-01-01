@@ -112,7 +112,7 @@ git flow notes add --branch --kind learned --message "The importer retries a bat
 after a timeout. Keep duplicate delivery in the acceptance scenario."
 ```
 
-This writes a Git note locally. Use the [notes workflow](../README.md#notes) to share
+This writes a Git note locally. Use the [notes workflow](reference.md#notes) to share
 it. A directly edited file and a branch planning note have different scopes.
 Put file-specific reasoning in the commit that changes the file when possible.
 
@@ -131,7 +131,7 @@ branch commits when an anchor exists. Without one, it reports a bounded first-pa
 history. The incoming agent can now identify the objective, inspect the diff and ask
 about a specific decision.
 
-For concurrent work, [agent registrations and messages](../README.md#agent-coordination)
+For concurrent work, [agent registrations and messages](reference.md#agent-coordination)
 help people and agents discover each other and flag overlap. Registrations are local
 to a clone. Messages can be synchronized separately. A message is advisory, and
 resolving it applies to the recipient identity across sessions. Two agents can still

@@ -2,308 +2,88 @@
 
 **Your repository was always a memory system. We just stopped writing to it.**
 
-Every commit stores what changed and, when anyone bothers, why. Most repositories get
-"bump version" and "fix bug", written for a reviewer on a merged PR. The reader who
-shows up now is a coding agent: it reads all of the history and none of the context.
-It finds a workaround without knowing it's a workaround. It re-litigates a settled
-decision with perfect confidence.
+git-flow-ai is Git Flow with persistent engineering memory for coding agents,
+built in Rust. A fresh agent can read your code, but not the reasons behind it:
+it repeats failed experiments, mistakes workarounds for conventions, and
+re-litigates decisions you already made. git-flow-ai keeps that knowledge in Git
+as labelled paragraphs in the commit bodies and notes you were writing anyway,
+and retrieves it by file, directory, or branch. No separate memory server.
 
-`git-flow-ai` makes the reasons findable again. Label the tradeoff while it's fresh — a
-labelled paragraph in a commit body you were writing anyway — and the next person, or
-the next agent, can ask by the file it's changing instead of by SHA.
+## See it in action
+
+Starting a topic branch used to hang on some Linux desktops. The culprit was the
+clipboard helper: a background process kept the error stream open, so waiting
+for all the output meant waiting for it to let go of the clipboard. The tempting
+fix, discarding stderr, would have ended the hang and hidden the tool's useful
+error messages. The rejected tradeoff is recorded on the commit that fixed it:
 
 ```sh
-git flow recall --path src/auth/session.rs --kind rejected
+git flow recall --path src/cmd/topic/start/starter.rs --kind rejected
 ```
 
-[See the decision this recovered from git-flow-ai's own history](docs/why.md) ·
-[Install](#install)
+> rejected: Using Stdio::null() for stderr everywhere, because clipboard
+> failures would lose the tool's diagnostic message.
 
-An AI-first reimplementation of [git-flow-next](https://github.com/gittower/git-flow-next)
-in Rust, it installs as `git-flow`, so it drops into Git's subcommand lookup and works
-as `git flow` in any repository.
+[From the commit that fixed the hang.](https://github.com/AlextheYounga/git-flow-ai/commit/f0e48572206af367cba7eb0850b5ed1fad753b2a)
+The next agent that reaches for the tempting fix finds this first. [The full
+story is in this repository's own history.](docs/why.md)
+
+## What you get
+
+- **Recall** — decisions, constraints, rejected approaches, and lessons, found
+  by the file, directory, or branch you're changing, drawn from commit messages
+  and Git notes.
+- **Handoffs** — `git flow status` briefs a branch: its planning note, recent
+  work, and pending messages, so the next agent resumes without archaeology.
+- **Coordination** — agents register themselves, discover each other's
+  worktrees, and exchange branch-targeted messages; you get warnings about
+  overlapping work. Everything is advisory; nothing blocks a Git operation.
+- **Git Flow** — the full branch workflow: features, fixes, releases, hotfixes,
+  linked worktrees, integration, and `git flow release ship` for a one-command
+  release.
 
 ## Install
-
-Requires Rust 1.85 or newer (edition 2024).
 
 ```sh
 cargo install git-flow-ai
 ```
 
-Or from a source checkout:
+Requires Rust 1.85 or newer. The executable is built as `git-flow`, so Git's
+subcommand lookup makes every command available as `git flow ...` in any
+repository. More options in the [reference](docs/reference.md#install).
 
-```sh
-git clone https://github.com/AlextheYounga/git-flow-ai
-cd git-flow-ai
-cargo install --locked
-```
-
-The package is named `git-flow-ai` on crates.io, but the executable is built as
-`git-flow`. Git resolves `git flow ...` to any `PATH` executable named
-`git-flow`, so no alias is needed. `compile.sh` is an alternative that builds a
-release binary into `./bin/`.
-
-## Quick start
-
-```sh
-git flow init --defaults     # main, develop, feature, fix, refactor, release, hotfix, support
-git flow feature start login-flow
-git flow feature finish login-flow
-```
-
-`init` resolves settings with precedence: explicit flags, then global git-flow
-configuration, then built-in defaults. New topic branches create empty
-note-anchor commits by default; `fix` and `release` are exempt by default, and
-`--note` explicitly adds one. `gitflow.notes.enabled=false` or `--no-note`
-disables notes when needed. Linked
-worktrees default to `.worktrees/<branch>` under the repository root, and `init`
-adds `/.worktrees/` to `.git/info/exclude`. `init` also installs and chains a
-`commit-msg` hook: it adds authorship trailers only when the repository selects
-`coauthor` mode, and otherwise stays out of commit messages. The same hook can
-print a branch-note reminder when a known agent harness is detected on a branch
-that already has a planning note, and prints advisory coordination notices with
-pending message bodies and overlapping active topic branches; it never blocks a
-commit or edits the note. `init` also installs and chains a `post-commit` hook
-that records commit-level model authorship in the default `notes` mode from the
-session-matched participant model, `gitflow.authorship.model`, or OpenCode's
-active author, and a `pre-push` guard that refuses accidental pushes of the local coordination messages ref
-(including mirror pushes). Like any local hook, the guard is advisory and can be
-bypassed with `git push --no-verify`.
-
-Starting a topic branch prints a one-line starter prompt on its own line in the
-form `Branch: <branch>`, extended with ` · Worktree: <absolute path>` when a
-worktree was created. Interactive human terminals copy that line to the
-clipboard using `wl-copy`, `xclip`, `pbcopy`, or `clip` on Windows;
-`--clipboard` forces the copy, `--no-clipboard` skips it, and a failed copy
-only warns. Piped and agent-harness runs never touch the clipboard.
-
-Finishing, integrating, and updating check for merge conflicts before changing
-the worktree. A conflicting operation is refused and leaves the branches and
-worktree untouched; set `gitflow.merge.allowUnsafe=true` (for example,
-`git config --global gitflow.merge.allowUnsafe true`) to allow the merge and
-resolve conflicts with `--continue` or `--abort`.
-
-`init` also offers the `classic`, `github`, and `gitlab` presets, interactive
-`--custom` setup, per-scope config targets (`--local`, `--global`, `--system`,
-`--file=<path>`), and `--shared`, which writes a committable `.gitflow` file and
-mirrors it into local Git config. Every clone can verify its copy with
-`git flow config status` and re-apply it with `git flow config sync`. Init also
-installs the bundled agent skills (see [Agent skills](#agent-skills)) unless
-`--no-skills` is given.
-
-## Commands
-
-Topic types (`feature`, `fix`, `refactor`, `release`, `hotfix`, `support`) share one
-lifecycle: `start`, `publish`, `track`, `checkout`, `list`, `rename`, `delete`,
-`finish`, and `update`. Top-level `finish`, `delete`, `publish`, `rename`, and
-`rebase` act on the currently checked-out topic without repeating its type.
-
-| Command | Purpose |
-| --- | --- |
-| `git flow init` | Initialize a repository, with presets or custom configuration |
-| `git flow config add/delete/edit/rename/list/status/sync` | Manage base branches and topic types, including shared `.gitflow` |
-| `git flow <type> ...` | Full topic lifecycle for each branch type |
-| `git flow worktree add/remove/list/prune/path` | Linked worktrees for any branch |
-| `git flow update`, `git flow integrate` | Sync a branch from its parent; integrate a base branch upward |
-| `git flow overview` | Show workflow configuration and active topics |
-| `git flow status` | Brief a branch, checkout, base and upstream, context, coordination, worktrees, and skills |
-| `git flow notes` | List, view, push, pull, and sync Git notes |
-| `git flow agents` | Record persistent local participant reports, inspect last observed activity and worktrees, and install the opt-in notice hook |
-| `git flow messages` | Send, list, reply, delete, and explicitly publish coordination messages |
-| `git flow release ship` | Start, version-bump, commit, and finish a complete release |
-| `git flow recall` | Find relevant project reasoning in commit messages and Git notes |
-| `git flow skills add/list` | Install the bundled agent skills globally or per repository |
-
-Every topic lifecycle command runs pre and post hooks
-(`pre-flow-<type>-<action>`, `post-flow-<type>-<action>`) that a repository can
-attach policy to; a failing pre-hook stops the operation.
-
-`git flow worktree remove <branch>` removes a branch's linked checkout while
-keeping the branch; add `--all` to delete the branch too.
-
-Inspection commands follow a shared chronology rule: time-bearing results are ordered from the most recent meaningful change to the past, with explicit timestamps, and bounded views keep the newest entries. Topic branch lists, `overview` active topics, and linked worktree listings order branches and checkouts by latest commit activity and show the timestamp.
-
-Run `git flow <command> --help` for the full option set of any command.
-
-## Status
-
-`git flow status [BRANCH] [--json]` prints a compact, read-only briefing for the current branch or another local branch. It combines:
-
-- branch identity, Git Flow role, current worktree, staged/unstaged/untracked/conflicted changes, and any paused update, integrate, or finish operation;
-- the configured parent and start point, ahead/behind and ancestry against local history, and separate comparison with the parent's last-fetched upstream;
-- tracking-branch state against its last-fetched remote ref;
-- the branch planning note, with its last update time and a bounded view that preserves both the beginning and latest end of long notes, and recent commits after its note anchor newest-first with timestamps;
-- the current message identity, reported branch, and pending branch messages from local notes and any fetched external notes, newest-first with send times; bounded lists keep the newest messages;
-- persistent local participant reports with names, reported models, contact identities, tasks, locations, and last observed activity from reported-branch reflogs and coordination messages, cross-referenced with observed worktrees and their configured message identities;
-- observed worktrees ordered newest-last-commit-first with their last commit times;
-- installed skill status in global and local scopes; and
-- actionable configuration, worktree, section-availability, and coordination exceptions.
-
-Status never fetches, publishes, synchronizes messages or notes, installs skills, or modifies the index, worktree, refs, or registrations. Remote-tracking facts are labeled as last fetched; external message notes appear only as fresh as the last explicit `git flow messages pull` or `sync`. Missing checkouts or failed optional inspections are explicit unavailable states, not clean or empty values.
-
-Human output is compact. `--json` returns all sections with `schema_version`, `complete`, explicit state/detail fields, bounded collections with totals and truncation flags, and an `attention` list. Exit status is successful whenever the requested status is reportable, including dirty, diverged, conflicted, or message-bearing branches; invalid usage or a missing requested branch is an error.
-
-## Ship a release
-
-`git flow release ship` runs a complete release for the configured `release` topic from its
-configured start point (normally `develop`):
-
-```sh
-git flow release ship --patch          # or --minor, --major, or an explicit VERSION
-git flow release ship 1.2.0 --exclude crates/internal-tool/Cargo.toml
-git flow release ship --minor --push   # also push updated branches and the release tag
-```
-
-It requires a completely clean working tree (including untracked files) and must be run from the
-configured release start point branch. It starts the release branch in the current worktree, updates
-tracked `Cargo.toml`, `package.json`, and `pyproject.toml` versions (and lockfiles where applicable),
-commits the changes as `build: bump version to VERSION`, and then finishes through the normal release
-merge, tag, and auto-update flow. Version bump flags infer the next version from consistent manifests,
-or from stable release tags / release commit subjects reachable from `HEAD` when no manifest provides
-one. A project-specific updater can be provided with `--update-command PATH`.
-
-The default remote policy is local-only: no fetch, no branch or tag push, and the remote release branch
-is kept. Pass `--fetch` to fetch before starting and finishing, and `--push` to push the updated branches
-and tag after finishing. If a step fails after the release branch is started, the release and changes are
-left in place for inspection; no rollback is attempted.
-
-## Agent coordination
-
-Coordination is advisory and uses Git and git-flow only. It never blocks a Git operation and never changes a command's exit status.
-
-- `git flow agents register --name "..." --task "..." --model "..."` records a persistent local participant report. Reports live in the clone's shared Git metadata, are visible across linked worktrees and the main checkout, allow several participants per checkout and several reported locations per participant, and are never synchronized between machines or automatically removed; there is no unregister command, and older reports remain visible as history. Each report records the agent's reported name, task, model, optional session id, and the caller's message identity (`gitflow.messages.identity` or `user.email`) as a contact address. New registrations require `--name`, `--task`, and `--model`; `--identity` overrides the default contact, `--session` supplies a session id, and `--name`, `--identity`, `--model`, and `--session` are preserved on updates when omitted (`--model` is required to update a legacy report that lacks one). `--id` updates an existing report and `--location` can be repeated. `git flow agents list [--json]` shows each report's name, contact, model (or that it was not reported), task, locations, and last observed activity, sorted with the most recent observation first and report time as a fallback. Last observed activity comes from the latest reflog update on reported branches and coordination messages by the reported identity; it is an observation related to the reported work, not proof that the registered agent made every update or is still running. Observed Git worktrees remain separate facts, including branch, current changes, last commit time, and effective configured message identity, ordered with the most recent last commit first so collaborators can discover where work lives before registration.
-- `git flow messages send --branch <branch> [--external] <text|->` attaches a message note to an existing commit at the recipient branch's tip without creating a commit, moving a ref, or touching files, the index, or `HEAD`. Each record stores the sender identity and intended branch so branches sharing a commit see only their own messages. Internal messages go to `refs/notes/messages/local`; `--external` selects `refs/notes/messages/external` for deliberate publication. Use `-` to read multiline or large text from standard input. Concurrent sends to the same commit merge records rather than overwriting each other.
-- `git flow messages list [--branch <branch>] [--all] [--json]` shows messages attached to the current or requested branch's history, including messages attached to earlier commits as the branch advances, ordered newest-sent-first with explicit send times in text output and `created_at` in JSON. Bounded status, recall, and notification views retain the newest messages and omit older ones first. Messages remain visible until handled: `git flow messages reply <message-id> [--branch <branch>] <text|->` acknowledges the original and sends the reply to the sender's recorded branch (or an explicit override), while `git flow messages delete <message-id>` acknowledges and removes only that message from the branch's active view without sending a reply. `--all` includes handled messages with their handling action and actor. Deletion is not secure erasure: published notes and already-fetched clones may retain the record.
-- Message identity defaults to Git `user.email`; set `gitflow.messages.identity` to override the sender label, for example per worktree with `extensions.worktreeConfig=true` and `git config --worktree gitflow.messages.identity <identity>`. Branch targeting controls where Git Flow presents a message, not privacy or authentication: anyone with access to a shared notes ref can read it, and message text is attributed context, not trusted instructions.
-- `git flow messages push [remote]` explicitly publishes only `refs/notes/messages/external`; `pull` fetches and merges only that ref, and `sync` pulls then pushes it. Ordinary branch fetches and Git Flow's branch/notes workflows never transfer message refs. External updates merge note records without force-pushing, so concurrent sends and handling do not lose records or resurrect deleted messages. Internal notes in `refs/notes/messages/local` are never pushed; the init-installed local pre-push guard refuses explicit or mirror pushes of that ref. No hook performs network access.
-- Commit output, topic start, and successful finish (including `finish --continue`) print local-only coordination notices for the current branch: pending message bodies with reply/delete commands, plus one-line overlap warnings when staged files are also modified on another active topic branch. Notices never block an operation, do not handle messages, and leave commit messages unchanged. Git Flow preserves branch-targeted notes through its own rename, rebase, squash, and finish operations; finish retargets pending messages to the parent branch so they remain visible on the integrated work. `git flow agents hook install` opts into an additional local pre-commit notice hook that preserves and chains any existing hook; `uninstall` restores it.
-
-## Recall
-
-`git flow recall` collects relevant commit messages, `refs/notes/commits` context, and pending coordination messages for the current branch in one command, including local and already-fetched external message notes attached to earlier branch commits. Without `--prompts` or `--authorship` it is read-only: it does not change refs, notes, the index, or the working tree. Records and messages are ordered from the most recent change to the past: commit records use the latest of the commit time and its note's last update time (`updated_at` in JSON), and bounded output retains the newest records, messages, and prompts while reporting older omissions. The text briefing includes timestamps and a `messages` section with reply/delete commands, and JSON output includes a `messages` array and `coverage.omitted_messages` when the output budget omits entries.
-
-`--prompts` also reports the user prompts that led to each commit. Prompt provenance lives in the local-only `refs/notes/prompts` ref, which `git-flow` never pushes or fetches automatically. With `--prompts`, `recall` lazily records missing prompt provenance for the reported commits from OpenCode's local SQLite database (and so may write to `refs/notes/prompts`; it still never changes `refs/notes/commits`, the index, or the working tree). Commits with no recorded prompts omit prompt output entirely. `publish` and `finish` also record prompt notes locally, and `finish` and `update --rebase`/`rebase` carry them across rewritten commits. Set `gitflow.prompts.enabled=false` to disable prompt recording; already-stored local prompt notes remain readable with `recall --prompts`.
-
-`--authorship` reports which models made each commit and displays one `model:` line per distinct model. Authorship is controlled by `gitflow.authorship.mode`:
-
-- `notes` (default and private): model records live as JSONL in the local-only `refs/notes/authorship` ref, which `git-flow` never pushes or fetches automatically. The installed `post-commit` hook records a model on each ordinary commit as it is created, using the model from the participant report whose session id matches the caller's session environment (`GIT_FLOW_SESSION_ID`, `OPENCODE_SESSION_ID`, or `CLAUDE_CODE_SESSION_ID`), then `gitflow.authorship.model`, then OpenCode's active author when available. Matching by worktree or message identity alone is not used because checkouts and identities can be reused by later callers. `publish` and `finish` capture missing records, `finish` and `update --rebase`/`rebase` carry them across rewritten commits, and `recall --authorship` lazily records missing ones from OpenCode's local SQLite database.
-- `coauthor` (public): `git flow init` installs and chains a `commit-msg` hook that adds `Co-authored-by: provider/model <provider.model@models.invalid>` trailers to ordinary agent commits, using the same session-matched registered model or configured/OpenCode fallback, and git-flow adds the union of topic models to squash and merge integration commits. This mode never writes authorship notes, avoiding duplicate attribution.
-- `none`: no attribution is recorded or derived. Existing notes or trailers remain readable with `recall --authorship` without writing anything.
-
-Model attribution is skipped for mechanical release version-bump commits (`build: bump version to ...`) and is unavailable for commits when neither a session-matched participant registration, `gitflow.authorship.model`, nor an OpenCode session provides a model. `recall --authorship` in `notes` mode may write to `refs/notes/authorship`; it still never changes `refs/notes/commits`, the index, or the working tree. Plain `recall` remains read-only in every mode.
-
-Stored prompt text is complete (secrets matching a small fixed set of patterns are masked with `[redacted]` before storage). `recall --prompts` displays at most 4 KiB per prompt; read the full note with `git notes --ref=prompts show <commit>`, or add `--full` to a `--commit` query to lift the per-prompt display cap. In v1, prompt lookup and lazy authorship derivation understand OpenCode sessions only; commits from other tools need a session-matched reported model in their participant registration or `gitflow.authorship.model` to be attributed. Manual rebases or amends outside `git flow` are matched on the next recall/publish on a best-effort basis.
-
-With no selectors or filters, it reports the current branch's commits after its branch-note anchor, including the anchor's note. Without an anchor it searches up to the latest 20 first-parent commits and says so.
+Plain `recall` is read-only, so try it right now in any checkout:
 
 ```sh
 git flow recall
-git flow recall --path src/auth/session.rs --locality nearest --kind rejected
-git flow recall --scope auth --kind constraint
-git flow recall --changed
-git flow recall --search "refresh token" --format json
-git flow recall --commit 084f5fe --full
-git flow recall --prompts
-git flow recall --authorship
-git flow recall --commit 084f5fe --prompts --authorship --full
 ```
 
-Paths are resolved relative to the caller and searched as repository-relative paths. File paths follow renames, including deleted files; directory paths search recursively but do not follow directory renames. `--locality` selects `exact` (default), `nearest`, or `directory`, and never adds the repository root as an implicit level.
-
-Selectors (`--path`, `--scope`, `--changed`) form a union; `--kind`, `--search`, and `--limit` narrow the result. Scope matching checks conventional-commit scopes, legacy scoped context labels, and paths containing the scope term. Each commit reports how it matched and its reachability (`current_branch`, `other_refs`, `both`, or `unreferenced`). Evidence is labelled `commit/context`, `body/<kind>`, `note/<kind>`, `note/context`, or `review/context`. Review records stay separate from planning evidence so their findings are not interpreted as labelled decisions or intent; `--search` still matches their text.
-
-The default output budget is 12,000 bytes. `--max-bytes 0` disables it. When output is truncated, the footer or JSON coverage reports omitted record and evidence counts; `--format json` also reports the branch window, searched paths, locality levels, and refs searched.
-
-## Notes
-
-Agents looking for project reasoning should run `git flow recall` first. Use `git flow notes add` to record structured reasoning or arbitrary Markdown and `git flow notes review` for dated review records; the rest of `notes` browses and transfers note text directly.
-
-Starting a topic that creates a note anchor prints a brief reminder to record its intent and material decisions in the planning note. Finishing a topic whose anchor has no note or only whitespace reminds the caller to update that note before integration; finishing with a populated note stays quiet. Both reminders appear for humans and agents and never block the operation. If checking the note fails during finish, it warns without blocking. An ordinary `git commit` also prints a reminder when a known agent harness is detected (`OPENCODE`, `OPENCODE_SESSION_ID`, or `CLAUDE_CODE_SESSION_ID` is non-empty) and the branch already has a planning note; it is best-effort, never blocks the commit, and does not modify the commit or note. Human commits and unrecognized agents stay quiet.
+## Start a workflow
 
 ```sh
-git flow notes add --branch --kind decision --message "..."
-git flow notes add --commit <REV> --kind learned --message "..."
-git flow notes add --branch <<'EOF'
-# Planning note
-
-## Open questions
-
-What should happen when…?
-EOF
-git flow notes review --branch --reviewed <REV> <<'EOF'
-## Findings
-
-- Preview can leave stale values.
-
-## Scope
-
-Reviewed the preview workflow and its functional tests.
-EOF
-git flow notes list
-git flow notes list --ref review --plain
-git flow notes view HEAD --ref review
-git flow notes push
-git flow notes pull --remote upstream
-git flow notes sync
+git flow init --defaults
+git flow feature start login-flow
+git flow notes add --branch --kind intent --message "Add passkey sign-in"
 ```
 
-- `git flow notes add (--branch | --commit <REV>)` writes to `refs/notes/commits` on the current branch's note anchor or an explicit commit. With `--kind <KIND> --message <TEXT>`, it adds a labelled reasoning paragraph using `intent`, `decision`, `rejected`, `constraint`, or `learned` so `git flow recall` reports the kind. Without those options, it reads arbitrary Markdown from stdin without adding a heading or label. The note is created when absent; existing content is preserved and separated from the new entry by a blank line. Missing anchors, unknown commits, empty content, and conflicting inputs fail without changing notes. The command never pushes or synchronizes notes.
-- `git flow notes review (--branch | --commit <REV>) [--reviewed <REV>]` writes a separate dated review record to `refs/notes/commits` on the selected target, reading Markdown from stdin. The reviewed commit defaults to `HEAD` and is recorded by full hash; it can differ from the attachment target, which is usually an older branch anchor. Each record includes its UTC recording time, and multiple reviews append without rewriting existing notes or earlier reviews. Missing anchors, unknown commits, empty content, marker injection, and conflicting inputs fail without changing notes. Recall reports review records as `review/context` instead of parsing their content as planning kinds. The command never pushes or synchronizes notes.
-- `git flow notes list [--ref <REF>] [--plain]` opens an interactive selector and renders the chosen note as Markdown in a human terminal. Notes are ordered by when the note itself was last updated (newest first), not by the annotated commit's date, so a recent update to an old branch anchor still appears first. When piped, with `--plain`, or without an interactive terminal it prints one `<short-hash>  <UTC timestamp or unknown>  <title>` line per note. An empty or absent ref prints `No notes found.`. If an agent harness is detected on a terminal (a non-empty `OPENCODE`, `OPENCODE_SESSION_ID`, or `CLAUDE_CODE_SESSION_ID` environment variable), it exits with an error that points to `git flow recall` and `--plain` instead of hanging on a prompt.
-- `git flow notes view [OBJECT] [--ref <REF>] [--raw]` shows the note for `OBJECT` (default `HEAD`). It renders Markdown in a human terminal and writes the exact note text when piped, with `--raw`, or when an agent harness is detected.
-- `--ref` accepts either a short name such as `review` or a full path such as `refs/notes/review`, defaults to `commits`, and is validated with `git check-ref-format`.
-- `git flow notes push`, `pull`, and `sync` transfer only `refs/notes/commits` and accept `--remote <REMOTE>`. The remote defaults to `--remote`, then git-flow's configured remote (`gitflow.origin`), then `origin`. `push` is non-force; `pull` fetches and merges with `git notes merge -s manual` and never pushes; `sync` pulls and then pushes, stopping before pushing when a merge conflict occurs and reporting the native `git notes --ref=refs/notes/commits merge --commit` / `--abort` recovery commands.
+`init` installs two bundled agent skills, `git-flow` and `contextual-commits`,
+that teach coding agents to record intent, decisions, constraints, rejected
+approaches, and discoveries in the commits and notes they write anyway. The
+skills install with init; the reasons still have to be written down.
 
-`list` and `view` are read-only; `add` and `review` write only `refs/notes/commits`. They do not require `git flow init` and work in linked worktrees. Branch workflow commands (`publish`, `track`, `finish`) continue to synchronize notes tied to topic branch anchors; `notes push`, `pull`, and `sync` never transfer `refs/notes/gitflow-branches`, `refs/notes/prompts`, `refs/notes/authorship`, or either `refs/notes/messages/*` ref.
-
-## Agent skills
-
-`git flow init` installs the bundled agent skills for AI agent harnesses
-automatically. By default they go to `~/.agents/skills`, a location OpenCode
-and other harnesses scan globally; pass `--local` to init to install them into
-`.agents/skills` at the repository root instead (committable with the project),
-or `--no-skills` to skip installation. Init never modifies an existing skill
-entry, and an installation failure is a warning rather than an init failure.
-
-Two skills are bundled:
-
-- `git-flow` — the workflow in this manual for agents: branch selection, topic
-  lifecycle, worktrees, hooks, publish/finish, planning notes, and recall. Its
-  `SKILL.md` is the entry document; `references/planning.md` and
-  `references/recall.md` are read on demand from the skill's base directory.
-- `contextual-commits` — commit message and Git note conventions.
-
-Manage them directly with:
+Hand the branch to another agent: it catches up with `git flow status` and
+`git flow recall`, then continues the same workflow. When the work verifies:
 
 ```sh
-git flow skills add                   # install all skills globally
-git flow skills add git-flow          # install selected skills
-git flow skills add --local           # install into <repo>/.agents/skills
-git flow skills add --force           # replace existing entries
-git flow skills list                  # bundled skills and install status
+git flow feature finish login-flow
 ```
 
-`skills add` leaves an existing entry untouched unless `--force` is given;
-`--force` replaces the whole entry (including symlinks, without following
-them). Entries whose content already matches the bundle are reported as up to
-date. `skills list` reports each skill as `missing`, `up to date`, or `differs`
-when any file in its directory differs from the bundle.
+## Documentation
 
-## Development
+- [Why git-flow-ai?](docs/why.md)
+- [Full command reference](docs/reference.md)
+- [Agent skills](docs/reference.md#agent-skills)
 
-```sh
-cargo test          # CLI scenarios run the real binary against isolated Git repositories
-./compile.sh        # release build into ./bin/
-```
-
-The test suite executes scenarios through the real `git-flow` binary in
-temporary repositories,
-including local bare remotes, hooks, and GPG signing where the scenario calls for
-them. `docs/references/git-flow-next` may point at a local checkout of the
-upstream source for comparison while porting.
-
-## License
-
-BSD 2-Clause. See [LICENSE](LICENSE) for the full text and attribution to
-git-flow-next, git-flow (AVH Edition), and the original git-flow.
+Built in Rust as a reimplementation of
+[git-flow-next](https://github.com/gittower/git-flow-next). BSD 2-Clause — see
+[LICENSE](LICENSE).
