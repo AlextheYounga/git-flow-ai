@@ -1,0 +1,9 @@
+# Revision statements for Git notes
+
+intent: Agents and people need to revise an earlier recorded statement without deleting its history, and recall must make the current decision and its predecessor clear.
+
+decision: Every labelled reasoning paragraph (commit body or planning note) receives a deterministic statement identifier derived from its owning commit, evidence source, kind, and paragraph text. Recall exposes the identifier so `git flow notes add --supersedes <ID>` can append a normal labelled statement with `supersedes:` and `previously:` metadata preserving the replaced statement text. The target statement must exist on the selected branch anchor or explicit commit; ambiguous or unknown identifiers fail before changing notes.
+
+decision: Recall links revision statements to the statement they supersede, reports conflicts when multiple statements supersede the same identifier, and exposes full chains with `--history`. Original evidence remains visible in the first version. Notes added as planning entries are inserted before review records so recall continues to classify them as planning rather than review content.
+
+constraint: Writes remain limited to refs/notes/commits and never push or synchronize. Existing notes need no migration. Cross-commit revisions and automatic suppression of superseded evidence are out of scope for this version.
