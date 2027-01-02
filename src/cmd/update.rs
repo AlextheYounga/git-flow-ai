@@ -310,7 +310,7 @@ fn abort_update(repo: &Repo) -> Result<(), FlowError> {
 
 fn continue_update(repo: &Repo, state: MergeState) -> Result<(), FlowError> {
     if state.current_step == "preserve_note" {
-        repo.copy_note_anchor(&state.note_anchor, &state.note_destination)
+        repo.copy_note(&state.note_anchor, &state.note_destination)
             .map_err(|error| FlowError::git("preserve branch note", error))?;
         state::clear(repo).map_err(|error| FlowError::git("clear merge state", error))?;
         print_updated_branch(&state);
@@ -396,7 +396,7 @@ fn preserve_rebased_note(repo: &Repo, state: &mut MergeState) -> Result<(), Flow
     }
     state.current_step = "preserve_note".to_owned();
     state::save(repo, state).map_err(|error| FlowError::git("save merge state", error))?;
-    repo.copy_note_anchor(&state.note_anchor, &state.note_destination)
+    repo.copy_note(&state.note_anchor, &state.note_destination)
         .map_err(|error| FlowError::git("preserve branch note", error))?;
     state::clear(repo).map_err(|error| FlowError::git("clear merge state", error))
 }

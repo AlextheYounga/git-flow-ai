@@ -9,6 +9,7 @@ pub(crate) mod git;
 mod git_hooks;
 mod harness;
 pub(crate) mod hooks;
+mod note_anchors;
 mod note_reminders;
 mod opencode;
 mod prompts;

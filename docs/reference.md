@@ -250,7 +250,7 @@ git flow notes sync
 - `--ref` accepts either a short name such as `review` or a full path such as `refs/notes/review`, defaults to `commits`, and is validated with `git check-ref-format`.
 - `git flow notes push`, `pull`, and `sync` transfer only `refs/notes/commits` and accept `--remote <REMOTE>`. The remote defaults to `--remote`, then git-flow's configured remote (`gitflow.origin`), then `origin`. `push` is non-force; `pull` fetches and merges with `git notes merge -s manual` and never pushes; `sync` pulls and then pushes, stopping before pushing when a merge conflict occurs and reporting the native `git notes --ref=refs/notes/commits merge --commit` / `--abort` recovery commands.
 
-`list` and `view` are read-only; `add` and `review` write only `refs/notes/commits`. They do not require `git flow init` and work in linked worktrees. Branch workflow commands (`publish`, `track`, `finish`) continue to synchronize notes tied to topic branch anchors; `notes push`, `pull`, and `sync` never transfer `refs/notes/gitflow-branches`, `refs/notes/prompts`, `refs/notes/authorship`, or either `refs/notes/messages/*` ref.
+`list` and `view` are read-only; `add` and `review` write only `refs/notes/commits`. They do not require `git flow init` and work in linked worktrees. Branch workflow commands (`publish`, `track`, `finish`) continue to synchronize notes tied to topic branch anchors in `refs/notes/commits`; renamed or rewritten branch anchor mappings are kept in the clone-local git-flow state directory rather than a notes ref. `notes push`, `pull`, and `sync` never transfer `refs/notes/prompts`, `refs/notes/authorship`, or either `refs/notes/messages/*` ref.
 
 ## Agent skills
 

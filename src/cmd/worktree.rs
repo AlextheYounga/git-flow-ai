@@ -11,7 +11,7 @@ use crate::{
     config,
     errors::FlowError,
     git::{self, Repo},
-    worktree as worktree_paths,
+    note_anchors, worktree as worktree_paths,
 };
 
 pub(super) fn command() -> Command {
@@ -167,6 +167,9 @@ fn remove(directory: &Path, repo: &Repo, matches: &ArgMatches) -> Result<(), Flo
         operation_repo
             .delete_branch(branch, force)
             .map_err(|error| FlowError::git(format!("delete branch '{branch}'"), error))?;
+        if let Err(error) = note_anchors::remove(&operation_repo, branch) {
+            eprintln!("Warning: Failed to remove note anchor state: {error}");
+        }
         let base_key = git::base_branch_key(branch);
         if let Err(error) = git::unset_config_if_present(operation_repo.work_tree(), &base_key) {
             eprintln!("Warning: failed to clean up base config for '{branch}': {error}");

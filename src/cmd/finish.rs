@@ -13,6 +13,7 @@ use crate::{
     coordination::notice,
     errors::FlowError,
     git::{self, Repo},
+    note_anchors,
     workflow::{
         self as merge_workflow,
         state::{self, MergeState},
@@ -262,6 +263,9 @@ fn complete_finish(repo: &Repo, config: &Config, state: &MergeState) -> Result<(
         operation_repo
             .delete_branch(&state.full_branch_name, true)
             .map_err(|error| FlowError::git(format!("delete branch '{}'", state.full_branch_name), error))?;
+        if let Err(error) = note_anchors::remove(&operation_repo, &state.full_branch_name) {
+            eprintln!("Warning: Failed to remove note anchor state: {error}");
+        }
         println!("Deleted local branch '{}'.", state.full_branch_name);
         let key = git::base_branch_key(&state.full_branch_name);
         if let Err(error) = git::unset_config_if_present(operation_repo.work_tree(), &key) {

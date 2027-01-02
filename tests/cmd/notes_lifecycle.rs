@@ -178,11 +178,13 @@ fn preserves_note_after_conflict_continuation() {
     }
 }
 
-// Renamed branch identity is separate from the user's note. It must travel
-// through publication, tracking, and rebase so later lookups use the new name.
+// Renaming a topic changes its ref without rewriting its anchor commit, so
+// the local anchor mapping must move with the branch; later note lookup and
+// rebase carry the planning note under the new name.
 #[test]
-fn renamed_note_survives_publish_track_and_rebase() {
-    let (directory, remote) = repository_with_remote("origin");
+fn renamed_note_survives_rename_and_rebase() {
+    let directory = repository();
+    super::support::initialize(directory.path());
     let started = git_flow(directory.path(), &["feature", "start", "old", "--note", "--no-fetch"]);
     assert!(started.status.success(), "start failed: {}", String::from_utf8_lossy(&started.stderr));
     git(directory.path(), &["notes", "add", "-m", "renamed context", "HEAD"]);
@@ -196,13 +198,40 @@ fn renamed_note_survives_publish_track_and_rebase() {
     );
     let after = git(directory.path(), &["rev-parse", "feature/new"]);
     assert_eq!(before.stdout, after.stdout, "rename must not rewrite history");
-    let published = git_flow(directory.path(), &["feature", "publish", "new"]);
-    assert!(
-        published.status.success(),
-        "publish failed: {}{}",
-        String::from_utf8_lossy(&published.stdout),
-        String::from_utf8_lossy(&published.stderr)
+    let added = git_flow(
+        directory.path(),
+        &["notes", "add", "--branch", "--kind", "learned", "--message", "Renamed anchors stay writable."],
     );
+    assert!(added.status.success(), "renamed branch note lookup failed: {}", String::from_utf8_lossy(&added.stderr));
+    git(directory.path(), &["checkout", "develop"]);
+    git(directory.path(), &["commit", "--allow-empty", "-m", "advance develop"]);
+    git(directory.path(), &["checkout", "feature/new"]);
+    let updated = git_flow(directory.path(), &["feature", "update", "new", "--rebase"]);
+    assert!(
+        updated.status.success(),
+        "rebase failed: {}{}",
+        String::from_utf8_lossy(&updated.stdout),
+        String::from_utf8_lossy(&updated.stderr)
+    );
+    let note = git(directory.path(), &["notes", "show", "feature/new"]);
+    let text = String::from_utf8_lossy(&note.stdout);
+    assert!(text.contains("renamed context"), "planning note lost after rename/rebase: {text}");
+    assert!(text.contains("Renamed anchors stay writable."), "renamed note update lost: {text}");
+}
+
+// Branch workflows synchronize only refs/notes/commits. The old shared
+// branch-identity notes ref must not be created locally or published remotely
+// while renaming, updating, publishing, and tracking a topic.
+#[test]
+fn branch_workflows_do_not_create_or_publish_branch_notes_ref() {
+    let (directory, remote) = repository_with_remote("origin");
+    let started = git_flow(directory.path(), &["feature", "start", "old", "--note", "--no-fetch"]);
+    assert!(started.status.success(), "start failed: {}", String::from_utf8_lossy(&started.stderr));
+    git(directory.path(), &["notes", "add", "-m", "shared context", "HEAD"]);
+    let renamed = git_flow(directory.path(), &["feature", "rename", "old", "new"]);
+    assert!(renamed.status.success(), "rename failed: {}", String::from_utf8_lossy(&renamed.stderr));
+    let published = git_flow(directory.path(), &["feature", "publish", "new"]);
+    assert!(published.status.success(), "publish failed: {}", String::from_utf8_lossy(&published.stderr));
 
     let clone_parent = tempfile::tempdir().expect("create clone parent");
     let clone = clone_parent.path().join("clone");
@@ -215,22 +244,20 @@ fn renamed_note_survives_publish_track_and_rebase() {
     let initialized = git_flow(&clone, &["init", "--defaults"]);
     assert!(initialized.status.success(), "init clone failed: {}", String::from_utf8_lossy(&initialized.stderr));
     let tracked = git_flow(&clone, &["feature", "track", "new"]);
-    assert!(
-        tracked.status.success(),
-        "track failed: {}{}",
-        String::from_utf8_lossy(&tracked.stdout),
-        String::from_utf8_lossy(&tracked.stderr)
-    );
-    git(&clone, &["checkout", "develop"]);
-    git(&clone, &["commit", "--allow-empty", "-m", "advance develop"]);
-    git(&clone, &["checkout", "feature/new"]);
-    let updated = git_flow(&clone, &["feature", "update", "new", "--rebase"]);
-    assert!(
-        updated.status.success(),
-        "rebase failed: {}{}",
-        String::from_utf8_lossy(&updated.stdout),
-        String::from_utf8_lossy(&updated.stderr)
-    );
-    let note = git(&clone, &["notes", "show", "feature/new"]);
-    assert_eq!(String::from_utf8_lossy(&note.stdout).trim(), "renamed context");
+    assert!(tracked.status.success(), "track failed: {}", String::from_utf8_lossy(&tracked.stderr));
+
+    for repository in [directory.path(), clone.as_path()] {
+        let refs = git(repository, &["for-each-ref", "--format=%(refname)"]);
+        let refs = String::from_utf8_lossy(&refs.stdout);
+        assert!(
+            !refs.contains("refs/notes/gitflow-branches"),
+            "branch-identity notes ref was created in {}: {refs}",
+            repository.display()
+        );
+    }
+    let remote_refs = git(remote.path(), &["for-each-ref", "--format=%(refname)"]);
+    let refs = String::from_utf8_lossy(&remote_refs.stdout);
+    assert!(!refs.contains("refs/notes/gitflow-branches"), "branch-identity notes ref was published: {refs}");
+    let commits_ref = git(remote.path(), &["show-ref", "--verify", "--quiet", "refs/notes/commits"]);
+    assert!(commits_ref.status.success(), "planning notes ref was not published");
 }

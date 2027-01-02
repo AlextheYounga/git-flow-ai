@@ -1,6 +1,6 @@
 use clap::{Arg, ArgMatches, Command};
 
-use crate::{coordination::messages, errors::FlowError, git, workspace::Workspace, worktree};
+use crate::{coordination::messages, errors::FlowError, git, note_anchors, workspace::Workspace, worktree};
 
 pub(in crate::cmd) fn command(branch_type: &str) -> Command {
     build_command(format!("Rename a {branch_type} branch"), true)
@@ -90,7 +90,7 @@ fn run_with_branch_type(branch_type: Option<&str>, matches: &ArgMatches) -> Resu
     if let Err(error) = git::move_config_local(&directory, &old_key, &new_key) {
         eprintln!("Warning: Failed to move config {old_key} to {new_key}: {error}");
     }
-    repo.rename_note_anchor(&note_anchor, &new_branch)
+    note_anchors::rename(&repo, &old_branch, &new_branch, (!note_anchor.is_empty()).then_some(note_anchor.as_str()))
         .map_err(|error| FlowError::git("record renamed branch note anchor", error))?;
     messages::retarget_branch(&repo, &old_branch, &new_branch)
         .map_err(|error| FlowError::git("retarget branch messages", error))?;
