@@ -1,0 +1,11 @@
+# Token-efficient Git note editing
+
+intent: Agents need to revise existing Git notes with their normal file-editing tools instead of reproducing whole notes, and people need a direct way to edit notes in their configured editor.
+
+decision: Add draft-file commands (`notes open`, `save`, `discard`) that materialize refs/notes/commits note text under the worktree's Git directory. Drafts record the original note content so save refuses to overwrite concurrent changes, preserve exact UTF-8 bytes, consume the draft on success, and reject empty content in favor of explicit deletion.
+
+decision: Add `notes delete` to remove the underlying note and any draft, and `notes edit` for humans to open a draft in `git var GIT_EDITOR`, save on editor success, and keep the draft on failure. `notes edit` refuses detected agent harnesses and points them at open/save.
+
+rejected: Deterministic drafts in the shared common Git directory or a background file watcher/FUSE mount, because shared drafts would clobber concurrent agents before conflict detection while a daemon adds avoidable complexity.
+
+constraint: Writes remain scoped to refs/notes/commits and never push or synchronize. Existing append-only `notes add` and `notes review` remain unchanged for new reasoning; drafts live only in the local worktree Git directory and are not working-tree files.
