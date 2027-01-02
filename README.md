@@ -1,13 +1,15 @@
 # git-flow-ai
 
-**Git Flow with a persistent memory for AI coding agents.**
+**Your repository was always a memory system. We just stopped writing to it.**
 
-A fresh agent can read your code, but not the reasons behind it. It repeats
-failed experiments, mistakes workarounds for conventions, and reopens decisions
-you already settled. git-flow-ai keeps those reasons in Git, as labelled
-paragraphs in the commit messages and notes you were writing anyway, and finds
-them again by the file, directory, or branch you are changing. There is no
-separate memory server, and nothing extra to keep in sync.
+git-flow-ai is Git Flow with a persistent memory for AI coding agents. The
+reasons behind your code go into Git as labelled paragraphs in the commit
+messages and notes you were writing anyway, and recall finds them again by the
+file, directory, or branch you are changing. That matters because, without it, a
+fresh agent can read your code but not the reasons behind it: it repeats failed
+experiments, mistakes workarounds for conventions, and reopens decisions you
+already settled. There is no separate memory server, and nothing extra to keep
+in sync.
 
 ## What you get
 
