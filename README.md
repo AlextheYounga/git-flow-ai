@@ -100,6 +100,14 @@ Coordination is advisory: overlap warnings and messages never block a Git
 operation, and messages stay in this clone unless you publish them
 deliberately.
 
+And it has already run for real. In a local trial, two agents took the two
+halves of a discount feature with briefs that never mentioned Git Flow or
+each other. They found the bundled skill on their own, negotiated a shared
+discount contract over branch messages in under a minute, and split
+ownership of the shared docs. Their branches merged cleanly and the combined
+test suite passed. [Read the full account
+→](docs/why.md#two-agents-one-contract)
+
 ## Documentation
 
 - [Why git-flow-ai?](docs/why.md)

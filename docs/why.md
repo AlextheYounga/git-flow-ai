@@ -138,6 +138,40 @@ registration. Messages can be synchronized separately. A message is advisory, an
 resolving it applies to the recipient identity across sessions. Two agents can still
 edit the same file.
 
+## Two agents, one contract
+
+The coordination above is not a sketch; it is the tool's own test history. In
+one trial, two agents took the two halves of a discount feature in separate
+worktrees. Their briefs described the code and said nothing about Git Flow,
+messages, or each other. Both found the bundled skill anyway, and used it.
+
+The checkout agent proposed the contract first: the shared discount field,
+its valid range, and how to round. The orders agent agreed ten seconds later,
+claimed the shared docs file, and asked the other agent to leave it alone.
+The whole exchange took under a minute. Each side implemented against the
+agreed format; the docs file was changed by exactly one of them, as agreed.
+The branches merged cleanly, and the combined suite — twelve tests — passed.
+
+One message arrived after its recipient had finished. It stayed pending on
+that branch for the next reader, which is what a mailbox attached to a branch
+should do.
+
+Two honest footnotes. The shared filesystem was still a channel: the checkout
+agent also read the other worktree's in-progress diff directly. And a single
+run does not prove that messages alone prevent conflicts — it shows two
+agents with no brief-level reason to look for each other reaching an
+agreement through them in under a minute.
+
+The trials also shaped how messages are delivered. In an earlier run, an
+agent sent a contract message the other never read; that agent coordinated by
+reading the sender's branch directly — and, on its own, reverted a docs edit
+to avoid a collision it could see coming — while the message sat unresolved.
+Agents do not reliably run extra bookkeeping commands, but they always run
+git commit. So pending message bodies now surface in commit output. In the
+next trial, a message sent after the recipient's last inbox check appeared in
+its next commit, and the recipient replied and resolved it without running
+the inbox command again.
+
 ## Where should a decision live?
 
 | If the next person needs to know… | Put it here |
