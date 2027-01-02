@@ -1,5 +1,6 @@
 BSD 2-Clause License
 
+Copyright (c) 2026-2027, Alex Younger
 Copyright (c) 2024, git-flow-next contributors
 All rights reserved.
 
@@ -29,7 +30,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 This software is based on:
 
 git-flow-next
-Copyright (c) 2025-2026 Alexander Rinass (Gittower)
+Copyright (c) 2024, git-flow-next contributors
 https://github.com/gittower/git-flow-next
 
 git-flow (AVH Edition)
@@ -40,5 +41,4 @@ git-flow
 Copyright (c) 2010-2012 Vincent Driessen
 https://github.com/nvie/gitflow
 
-
-Both original projects are licensed under the BSD 2-Clause License. 
+All projects listed above are licensed under the BSD 2-Clause License.
