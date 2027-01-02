@@ -205,9 +205,9 @@ pub(in crate::cmd) fn run_with_request(branch_type: &str, request: StartRequest)
         if should_fetch
             && repo.remote_exists(&config.remote).map_err(|error| FlowError::git("check configured remote", error))?
         {
-            println!("Fetching from {}...", config.remote);
+            println!("Fetching remote branches from '{}'...", config.remote);
             if let Err(error) = repo.fetch(&config.remote) {
-                eprintln!("Warning: {error}");
+                eprintln!("Warning: could not fetch remote branches from '{}': {error}", config.remote);
             }
         }
 
@@ -229,7 +229,7 @@ pub(in crate::cmd) fn run_with_request(branch_type: &str, request: StartRequest)
         if let Err(error) = git::write_config(&directory, &key, start_point, &ConfigScope::Default) {
             eprintln!("Warning: Failed to store base branch: {error}");
         }
-        println!("Created branch '{full_branch_name}' from '{start_point}'");
+        println!("Created branch '{full_branch_name}' from '{start_point}'.");
         let mut reminder = None;
         if create_worktree {
             let target = worktree::create_at(&directory, &config, &repo, &full_branch_name, &worktree_path, false)?;

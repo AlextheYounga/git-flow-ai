@@ -164,7 +164,7 @@ fn worktree_start_preserves_fetch_flag_behavior() {
         ],
     );
     assert!(no_fetch.status.success(), "no-fetch start failed: {}", String::from_utf8_lossy(&no_fetch.stderr));
-    assert!(!String::from_utf8_lossy(&no_fetch.stdout).contains("Fetching from"));
+    assert!(!String::from_utf8_lossy(&no_fetch.stdout).contains("Fetching remote branches"));
     assert!(no_fetch_path.join(".git").exists());
 
     let fetch_path = worktree_root.path().join("fetch");
@@ -180,6 +180,6 @@ fn worktree_start_preserves_fetch_flag_behavior() {
         ],
     );
     assert!(fetch.status.success(), "fetch start failed: {}", String::from_utf8_lossy(&fetch.stderr));
-    assert!(String::from_utf8_lossy(&fetch.stdout).contains("Fetching from"));
+    assert!(String::from_utf8_lossy(&fetch.stdout).contains("Fetching remote branches from 'origin'..."));
     assert!(fetch_path.join(".git").exists());
 }

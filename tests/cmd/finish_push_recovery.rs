@@ -24,7 +24,7 @@ fn configured_push_runs_after_finish_continuation() {
 
     let conflicted = git_flow(directory.path(), &["release", "finish", "1.0.0", "--no-fetch"]);
     assert_eq!(conflicted.status.code(), Some(3), "expected merge conflict: {}", output_text(&conflicted));
-    assert!(!output_text(&conflicted).contains("Pushing to remote"));
+    assert!(!output_text(&conflicted).contains("Pushing branch"));
     assert!(!remote_tag_exists(directory.path(), "1.0.0"));
     assert!(merge_state_path(directory.path()).exists());
 

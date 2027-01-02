@@ -62,7 +62,7 @@ fn ships_patch_release_end_to_end() {
     assert!(tag_message(directory.path(), "0.1.1").contains("Release 0.1.1"));
     let main_log = git(directory.path(), &["log", "--format=%s", "main"]);
     assert!(String::from_utf8_lossy(&main_log.stdout).contains("build: bump version to 0.1.1"));
-    assert!(output.contains("Successfully finished branch 'release/0.1.1'"));
+    assert!(output.contains("Finished 'release/0.1.1' into 'main'."));
     assert!(!output.contains("Starter prompt"));
 }
 

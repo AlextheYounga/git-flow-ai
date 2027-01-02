@@ -55,7 +55,7 @@ pub(in crate::cmd) fn run(branch_type: &str, matches: &ArgMatches) -> Result<(),
         &config.remote,
     );
     hooks::with_hooks(&repo, HookAction::Track, &hook_context, || {
-        println!("Fetching from '{}'...", config.remote);
+        println!("Fetching remote branches from '{}'...", config.remote);
         repo.fetch(&config.remote).map_err(FlowError::External)?;
 
         let remote_ref = format!("refs/remotes/{}/{full_branch_name}", config.remote);
@@ -66,21 +66,19 @@ pub(in crate::cmd) fn run(branch_type: &str, matches: &ArgMatches) -> Result<(),
             });
         }
 
-        println!("Setting up tracking branch for '{full_branch_name}'...");
+        println!("Creating local branch '{full_branch_name}' tracking '{}/{}'...", config.remote, full_branch_name);
         repo.create_tracking_branch(&full_branch_name, &config.remote, &full_branch_name)
             .map_err(|error| FlowError::git(format!("create tracking branch '{full_branch_name}'"), error))?;
         if repo
             .has_note_anchor_candidate(&full_branch_name, &branch_config.parent)
             .map_err(|error| FlowError::git("find tracked branch note anchor", error))?
         {
+            println!("Fetching notes from '{}'...", config.remote);
             repo.fetch_notes(&config.remote).map_err(|error| {
                 FlowError::External(format!("branch tracked, but notes synchronization failed: {error}"))
             })?;
         }
-        println!(
-            "Successfully created tracking branch '{full_branch_name}' from '{}/{}'",
-            config.remote, full_branch_name
-        );
+        println!("Created tracking branch '{full_branch_name}' from '{}/{}'.", config.remote, full_branch_name);
         Ok(())
     })
 }

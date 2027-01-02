@@ -15,11 +15,10 @@ use crate::{
     harness,
 };
 
-use super::{messages, now_seconds};
-
-mod activity;
-
-pub(crate) use activity::ObservedActivity;
+use super::{
+    activity::{self, AgentObservation},
+    messages, now_seconds,
+};
 
 static NEXT_ID: AtomicU64 = AtomicU64::new(0);
 
@@ -62,20 +61,18 @@ pub(crate) struct ObservedWorktree {
     pub last_commit_at: Option<i64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub message_identity: Option<String>,
-}
-
-#[derive(Clone, Debug, Serialize)]
-pub(crate) struct AgentReport {
-    #[serde(flatten)]
-    pub participant: AgentRecord,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub last_observed_activity: Option<ObservedActivity>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub recent_activity_at: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub recent_activity_source: Option<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub agents: Vec<AgentObservation>,
 }
 
 #[derive(Serialize)]
 pub(crate) struct AgentList {
-    pub participants: Vec<AgentReport>,
     pub worktrees: Vec<ObservedWorktree>,
+    pub reports: Vec<AgentRecord>,
 }
 
 #[derive(Clone, Copy)]
@@ -163,30 +160,21 @@ pub(crate) fn register(repo: &Repo, directory: &Path, request: RegisterRequest<'
 }
 
 pub(crate) fn list(repo: &Repo) -> Result<AgentList, String> {
-    let records = load_records(repo)?;
-    let message_activity = messages::latest_activity_by_identity(repo)?;
-    let mut participants = records
-        .into_iter()
-        .map(|participant| {
-            let last_observed_activity = activity::latest_activity(repo, &participant, &message_activity);
-            AgentReport { participant, last_observed_activity }
-        })
-        .collect::<Vec<_>>();
-    participants.sort_by(|left, right| {
-        let left_at =
-            left.last_observed_activity.as_ref().map_or(left.participant.updated_at, |activity| activity.observed_at);
-        let right_at =
-            right.last_observed_activity.as_ref().map_or(right.participant.updated_at, |activity| activity.observed_at);
-        right_at
-            .cmp(&left_at)
-            .then_with(|| right.participant.updated_at.cmp(&left.participant.updated_at))
-            .then_with(|| left.participant.id.cmp(&right.participant.id))
+    let mut reports = load_records(repo)?;
+    reports.sort_by(|left, right| {
+        right
+            .updated_at
+            .cmp(&left.updated_at)
+            .then_with(|| right.registered_at.cmp(&left.registered_at))
+            .then_with(|| left.id.cmp(&right.id))
     });
+    let activities = activity::detect(repo).unwrap_or_default();
     let mut worktrees = Vec::new();
     for entry in repo.list_worktrees()? {
         let changed_files = repo.worktree_change_count(&entry.path).ok();
         let last_commit = repo.worktree_last_commit(&entry.path).ok().flatten();
         let message_identity = messages::configured_identity_at(&entry.path);
+        let detected = activities.iter().find(|activity| same_path(Path::new(&activity.path), &entry.path));
         worktrees.push(ObservedWorktree {
             path: entry.path.display().to_string(),
             branch: (!entry.branch.is_empty()).then_some(entry.branch),
@@ -196,10 +184,13 @@ pub(crate) fn list(repo: &Repo) -> Result<AgentList, String> {
             last_commit_at: last_commit.as_ref().map(|commit| commit.timestamp),
             last_commit: last_commit.map(|commit| commit.subject),
             message_identity,
+            recent_activity_at: detected.and_then(|activity| activity.recent_activity_at),
+            recent_activity_source: detected.and_then(|activity| activity.recent_activity_source.clone()),
+            agents: detected.map_or_else(Vec::new, |activity| activity.agents.clone()),
         });
     }
     newest_first(&mut worktrees, |worktree| worktree.last_commit_at, |left, right| left.path.cmp(&right.path));
-    Ok(AgentList { participants, worktrees })
+    Ok(AgentList { worktrees, reports })
 }
 
 fn session_from_environment() -> Option<String> {

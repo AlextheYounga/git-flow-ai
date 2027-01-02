@@ -17,8 +17,8 @@ fn finish_shorthand_forwards_push_flag() {
 
     assert!(finished.status.success(), "shorthand finish with push failed: {output}");
     assert!(branch_matches_remote(directory.path(), "main"));
-    assert!(output.contains("Pushing to remote 'origin'..."));
-    assert!(output.contains("  main -> origin/main"));
+    assert!(output.contains("Pushing branch 'main' to 'origin/main'..."));
+    assert!(output.contains("Pushed branch 'main' to 'origin/main'."));
     assert!(!branch_exists(directory.path(), "feature/login"));
 }
 

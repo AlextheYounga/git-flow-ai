@@ -114,8 +114,7 @@ pub(crate) fn collect(
     let upstream = read_upstream(repo, &branch, &config.remote);
     let context = git_info::read_context(repo, branch.as_deref());
     let messages = social::read_messages(repo, branch.as_deref());
-    let (participants, all_participants) = social::read_participants(repo);
-    let worktrees = social::read_worktrees(repo, &all_participants);
+    let worktrees = social::read_worktrees(repo);
     let skills = social::read_skills(repo);
 
     let branch_section = BranchSection {
@@ -136,7 +135,6 @@ pub(crate) fn collect(
     output.upstream = upstream;
     output.context = context;
     output.messages = messages;
-    output.participants = participants;
     output.worktrees = worktrees;
     output.skills = skills;
     output.attention.extend(social::shared_config_attention(directory, repo));

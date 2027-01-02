@@ -3,14 +3,14 @@ use super::{
         branch_matches_remote, commits_ahead_of_remote, create_topic_commit, remote_branch_exists, remote_tag_exists,
         setup_classic_with_remote, setup_single_track_with_remote,
     },
-    integrate_support::output_text,
+    integrate_support::{commit_on, output_text},
     support::git_flow,
 };
 
-const PUSH_HEADER: &str = "Pushing to remote 'origin'...";
-const MAIN_PUSH: &str = "  main -> origin/main";
-const DEVELOP_PUSH: &str = "  develop -> origin/develop";
-const RELEASE_TAG_PUSH: &str = "  1.0.0 (tag) -> origin";
+const PUSH_HEADER: &str = "Pushing branch";
+const MAIN_PUSH: &str = "Pushed branch 'main' to 'origin/main'.";
+const DEVELOP_PUSH: &str = "Pushed branch 'develop' to 'origin/develop'.";
+const RELEASE_TAG_PUSH: &str = "Pushed tag '1.0.0' to 'origin'.";
 
 // Finishing without push config or flags updates the local parent but leaves
 // the remote untouched, preserving the opt-in publication contract.
@@ -23,7 +23,34 @@ fn finish_does_not_push_by_default() {
 
     assert!(finished.status.success(), "finish failed: {}", output_text(&finished));
     assert!(commits_ahead_of_remote(directory.path(), "main") > 0);
-    assert!(!output_text(&finished).contains(PUSH_HEADER));
+    let output = output_text(&finished);
+    assert!(output.contains("Did not push branches to 'origin' (branch push is disabled; use --push)."));
+    assert!(!output.contains(PUSH_HEADER));
+}
+
+// Finishing a notes-enabled topic synchronizes notes even when branch push is
+// disabled. The output must name the published notes ref and make clear that
+// the integrated parent stayed local.
+#[test]
+fn finish_reports_notes_sync_and_local_branches_when_push_is_disabled() {
+    let (directory, _remote) = setup_single_track_with_remote();
+    let started = git_flow(directory.path(), &["feature", "start", "notes", "--no-fetch"]);
+    assert!(started.status.success(), "topic start failed: {}", output_text(&started));
+    let noted = git_flow(
+        directory.path(),
+        &["notes", "add", "--branch", "--kind", "intent", "--message", "Record finish publication output."],
+    );
+    assert!(noted.status.success(), "note add failed: {}", output_text(&noted));
+    commit_on(directory.path(), "feature/notes", "notes.txt", "notes content\n", "Add notes content");
+
+    let finished = git_flow(directory.path(), &["feature", "finish", "notes", "--no-fetch"]);
+    let output = output_text(&finished);
+
+    assert!(finished.status.success(), "finish failed: {output}");
+    assert!(output.contains("Did not push branches to 'origin' (branch push is disabled; use --push)."));
+    assert!(output.contains("Synchronizing notes with 'origin'..."));
+    assert!(output.contains("  Pushed refs/notes/commits"));
+    assert!(commits_ahead_of_remote(directory.path(), "main") > 0);
 }
 
 // Explicit branch pushing publishes the integrated parent, never the source
@@ -40,6 +67,7 @@ fn push_publishes_single_track_parent_but_not_topic_or_missing_tag() {
     assert!(branch_matches_remote(directory.path(), "main"));
     assert!(output_text(&finished).contains(PUSH_HEADER));
     assert!(output_text(&finished).contains(MAIN_PUSH));
+    assert!(output_text(&finished).contains("Pushing branch 'main' to 'origin/main'..."));
     assert!(!output_text(&finished).contains("(tag)"));
     assert!(!remote_branch_exists(directory.path(), "feature/login"));
 }

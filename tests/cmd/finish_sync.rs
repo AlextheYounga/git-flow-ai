@@ -89,7 +89,8 @@ fn missing_remote_topic_ref_skips_stale_tracking_check() {
 
     assert!(finished.status.success(), "deleted remote topic ref should be ignored: {}", output_text(&finished));
     assert!(
-        output_text(&finished).contains("Remote branch for 'feature/missing-topic' not found; skipping sync check")
+        output_text(&finished)
+            .contains("Remote branch 'feature/missing-topic' does not exist on 'origin'; skipping its sync check.")
     );
     assert!(!branch_exists(directory.path(), "feature/missing-topic"));
     assert!(

@@ -83,7 +83,7 @@ fn update_shorthand_updates_the_current_topic_branch() {
     let updated = git_flow(directory.path(), &["update"]);
 
     assert_success(&updated, "update shorthand");
-    assert!(output_text(&updated).contains("Successfully updated branch"));
+    assert!(output_text(&updated).contains("Updated 'feature/shorthand-update' from 'develop' using rebase."));
     assert!(directory.path().join("shorthand-parent.txt").is_file());
 }
 

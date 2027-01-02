@@ -67,13 +67,12 @@ fn observed_worktrees_report_configured_message_identities() {
     );
 }
 
-// Persistent reports carry last observed activity related to the reported work:
-// the latest reflog update on a reported branch (time, Git actor, commit,
-// subject) and coordination messages by the reported identity. The same
-// observation appears in status, and human output labels it as observed rather
-// than a live activity claim.
+// Registration reports are history for authorship fallback, not evidence that
+// an agent is working. A branch commit and a coordination message sent under
+// the same identity must not manufacture detected agent activity in either
+// `agents list` or `status`.
 #[test]
-fn persistent_reports_include_last_observed_branch_and_message_activity() {
+fn registrations_and_messages_do_not_create_detected_agents() {
     let directory = repository();
     initialize(directory.path());
     let repo = directory.path();
@@ -88,51 +87,51 @@ fn persistent_reports_include_last_observed_branch_and_message_activity() {
     fs::write(repo.join("alpha.txt"), "alpha\n").expect("write alpha file");
     git(repo, &["add", "alpha.txt"]);
     git(repo, &["commit", "-m", "feat(alpha): add alpha"]);
-    let commit = head(repo);
-
-    let listed = ok(&git_flow(repo, &["agents", "list", "--json"]));
-    let value = json(&listed);
-    let participant = &value["participants"][0];
-    assert_eq!(participant["name"], "Agent Alpha");
-    assert_eq!(participant["id"], participant_id(&registered).as_str());
-    let activity = &participant["last_observed_activity"];
-    assert_eq!(activity["kind"], "branch_reflog");
-    assert_eq!(activity["branch"], "feature/alpha");
-    assert_eq!(activity["commit"], commit.as_str());
-    assert!(activity["observed_at"].as_i64().is_some());
-    let actor = activity["actor"].as_str().expect("Git actor");
-    assert!(actor.contains("Agent Alpha <alpha@example.org>"), "actor: {actor}");
-    assert!(
-        activity["summary"].as_str().expect("reflog summary").contains("feat(alpha): add alpha"),
-        "activity summary: {activity}"
-    );
-    let human = ok(&git_flow(repo, &["agents", "list"]));
-    assert!(human.contains("Last observed activity:"), "human activity: {human}");
-    assert!(human.contains("feature/alpha"), "human activity branch: {human}");
-    assert!(human.contains(&commit[..7]), "human activity commit: {human}");
+    let _ = head(repo);
 
     ok(&git_flow(repo, &["messages", "send", "--branch", "develop", "Check develop boundary"]));
-    let listed = ok(&git_flow(repo, &["agents", "list", "--json"]));
-    let value = json(&listed);
-    let activity = &value["participants"][0]["last_observed_activity"];
-    assert_eq!(activity["kind"], "message");
-    assert_eq!(activity["branch"], "develop");
-    assert_eq!(activity["actor"], "alpha@example.org");
-    assert_eq!(activity["summary"], "sent a message");
+    let listed = json(&ok(&git_flow(repo, &["agents", "list", "--json"])));
+    let history = listed["reports"].as_array().expect("reports array");
+    assert_eq!(history.len(), 1);
+    assert_eq!(history[0]["name"], "Agent Alpha");
+    assert_eq!(history[0]["id"], participant_id(&registered).as_str());
+    assert!(history[0].get("last_observed_activity").is_none(), "reports carry no derived activity: {listed}");
+    let main = listed["worktrees"]
+        .as_array()
+        .expect("worktrees array")
+        .iter()
+        .find(|entry| entry["main"] == true)
+        .expect("main worktree");
+    assert!(
+        main.get("agents").is_none_or(|agents| agents.as_array().is_some_and(Vec::is_empty)),
+        "registration/message must not create detected agents: {main}"
+    );
 
-    let status = ok(&git_flow(repo, &["status", "--json"]));
-    let status_value = json(&status);
-    assert_eq!(status_value["participants"]["entries"][0]["last_observed_activity"], *activity);
+    let status = json(&ok(&git_flow(repo, &["status", "--json"])));
+    assert!(status.get("participants").is_none(), "status v2 has no participant reports: {status}");
+    let alpha = status["worktrees"]["entries"]
+        .as_array()
+        .expect("status worktrees")
+        .iter()
+        .find(|entry| entry["branch"] == "feature/alpha")
+        .expect("alpha worktree");
+    assert!(
+        alpha.get("agents").is_none_or(|agents| agents.as_array().is_some_and(Vec::is_empty)),
+        "status must not attribute branch/message activity to a registration: {alpha}"
+    );
     let human_status = ok(&git_flow(repo, &["status"]));
-    assert!(human_status.contains("last observed activity:"), "status activity: {human_status}");
-    assert!(human_status.contains("sent a message"), "status message activity: {human_status}");
+    assert!(!human_status.contains("Agent Alpha"), "status must not show registration name: {human_status}");
+    assert!(
+        !human_status.contains("openai/gpt-5.6-sol"),
+        "status must not show registered model as detected activity: {human_status}"
+    );
+    assert!(!human_status.contains("sent a message"), "status must not derive activity from messages: {human_status}");
 }
 
-// Participant reports are ordered by latest observed activity, with the report
-// timestamp as fallback when no observation exists. This keeps recently active
-// work first without hiding older reports.
+// Registration history is ordered by report update time only. It remains
+// inspectable in `agents list`, but it does not imply current activity.
 #[test]
-fn reports_sort_by_last_observed_activity_with_report_time_fallback() {
+fn reports_are_history_sorted_by_update_time() {
     let directory = repository();
     initialize(directory.path());
     let repo = directory.path();
@@ -163,12 +162,11 @@ fn reports_sort_by_last_observed_activity_with_report_time_fallback() {
 
     let listed = ok(&git_flow(repo, &["agents", "list", "--json"]));
     let value = json(&listed);
-    let participants = value["participants"].as_array().expect("participants array");
-    assert_eq!(participants.len(), 2);
-    assert_eq!(participants[0]["id"], "observed-agent");
-    assert_eq!(participants[0]["last_observed_activity"]["kind"], "branch_reflog");
-    assert_eq!(participants[1]["id"], "recent-report");
-    assert!(participants[1].get("last_observed_activity").is_none());
+    let reports = value["reports"].as_array().expect("reports array");
+    assert_eq!(reports.len(), 2);
+    assert_eq!(reports[0]["id"], "recent-report");
+    assert_eq!(reports[1]["id"], "observed-agent");
+    assert!(reports.iter().all(|report| report.get("last_observed_activity").is_none()));
 }
 
 // Legacy registrations without a model remain readable as "not reported".
@@ -194,13 +192,13 @@ fn legacy_registration_without_model_remains_readable_and_update_requires_model(
         .expect("write legacy report");
 
     let listed = json(&ok(&git_flow(repo, &["agents", "list", "--json"])));
-    assert!(listed["participants"][0]["model"].is_null(), "legacy model should remain unreported: {listed}");
+    assert!(listed["reports"][0]["model"].is_null(), "legacy model should remain unreported: {listed}");
     let human = ok(&git_flow(repo, &["agents", "list"]));
-    assert!(human.contains("Model: not reported"), "legacy model in list: {human}");
+    assert!(human.contains("Model: not reported"), "legacy model in list history: {human}");
     let status = json(&ok(&git_flow(repo, &["status", "--json"])));
-    assert!(status["participants"]["entries"][0]["model"].is_null(), "legacy model in status JSON: {status}");
+    assert!(status.get("participants").is_none(), "legacy report must not appear in status v2: {status}");
     let status_human = ok(&git_flow(repo, &["status"]));
-    assert!(status_human.contains("model: not reported"), "legacy model in status: {status_human}");
+    assert!(!status_human.contains("not reported"), "status must not render registration history: {status_human}");
 
     let update_without_model =
         git_flow(repo, &["agents", "register", "--id", "legacy-agent", "--task", "Updated work"]);
@@ -215,19 +213,23 @@ fn legacy_registration_without_model_remains_readable_and_update_requires_model(
         &["agents", "register", "--id", "legacy-agent", "--task", "Updated work", "--model", "new/model"],
     ));
     let updated = json(&ok(&git_flow(repo, &["agents", "list", "--json"])));
-    assert_eq!(updated["participants"][0]["model"], "new/model");
+    assert_eq!(updated["reports"][0]["model"], "new/model");
 }
 
-// Advisory notices are invitations, not gates: start emits the registration
-// hint without failing, and finish (including continuation after a conflict)
-// reports pending local messages with their bodies while completing normally.
+// Advisory notices are invitations, not gates: start points agents to the
+// shared detector without requiring registration, and finish (including
+// continuation after a conflict) reports pending local messages with their
+// bodies while completing normally.
 #[test]
 fn start_and_finish_emit_non_blocking_advisory_notices() {
     let directory = repository();
     initialize(directory.path());
     let started = ok(&git_flow(directory.path(), &["feature", "start", "notice", "--no-fetch", "--no-note"]));
-    assert!(started.contains("Coordination: if you are an agent"), "start notice: {started}");
-    assert!(started.contains("--model \"<model name>\""), "start notice should request the required model: {started}");
+    assert!(started.contains("find collaborators with 'git flow agents list'"), "start notice: {started}");
+    assert!(
+        !started.contains("git flow agents register"),
+        "start notice must not require registration for status discovery: {started}"
+    );
     commit_on(directory.path(), "feature/notice", "notice.txt", "notice\n", "notice change");
     ok(&git_flow(directory.path(), &["messages", "send", "--branch", "feature/notice", "Review before finish"]));
     let finished = ok(&git_flow(directory.path(), &["feature", "finish", "notice", "--no-fetch"]));

@@ -30,11 +30,10 @@ fn finish_integration(repo: &Repo, state: &MergeState) -> Result<(), FlowError> 
     repo.checkout(&state.parent_branch)
         .map_err(|error| FlowError::git(format!("checkout parent branch '{}'", state.parent_branch), error))?;
     state::clear(repo).map_err(|error| FlowError::git("clear merge state", error))?;
-    println!(
-        "Successfully integrated '{}' into '{}' and updated {} child base branch(es)",
-        state.full_branch_name,
-        state.parent_branch,
-        state.updated_branches.len()
-    );
+    println!("Integrated '{}' into '{}'.", state.full_branch_name, state.parent_branch);
+    if !state.updated_branches.is_empty() {
+        let updated = state.updated_branches.iter().map(|branch| format!("'{branch}'")).collect::<Vec<_>>().join(", ");
+        println!("Updated child base branches: {updated}.");
+    }
     Ok(())
 }

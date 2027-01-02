@@ -163,6 +163,8 @@ mod update_support;
 mod version;
 #[path = "cmd/worktree.rs"]
 mod worktree;
+#[path = "cmd/worktree_activity.rs"]
+mod worktree_activity;
 #[path = "cmd/worktree_listing_failures.rs"]
 mod worktree_listing_failures;
 #[path = "cmd/worktree_prune.rs"]

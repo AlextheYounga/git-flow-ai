@@ -20,7 +20,9 @@ fn publishes_a_named_feature_branch() {
 
     let publish = git_flow(directory.path(), &["feature", "publish", "my-feature"]);
     assert!(publish.status.success(), "publish failed: {}", String::from_utf8_lossy(&publish.stderr));
-    assert!(String::from_utf8_lossy(&publish.stdout).contains("Successfully published 'feature/my-feature'"));
+    let stdout = String::from_utf8_lossy(&publish.stdout);
+    assert!(stdout.contains("Pushed branch 'feature/my-feature' to 'origin/feature/my-feature'."));
+    assert!(stdout.contains("Published 'feature/my-feature' to 'origin/feature/my-feature'."));
     assert!(remote_branch_exists(directory.path(), "origin", "feature/my-feature"));
     assert_eq!(
         String::from_utf8_lossy(
@@ -40,7 +42,10 @@ fn publishes_the_current_topic_branch() {
 
     let publish = git_flow(directory.path(), &["feature", "publish"]);
     assert!(publish.status.success());
-    assert!(String::from_utf8_lossy(&publish.stdout).contains("Successfully published 'feature/current-test'"));
+    assert!(
+        String::from_utf8_lossy(&publish.stdout)
+            .contains("Published 'feature/current-test' to 'origin/feature/current-test'.")
+    );
     assert!(remote_branch_exists(directory.path(), "origin", "feature/current-test"));
 }
 

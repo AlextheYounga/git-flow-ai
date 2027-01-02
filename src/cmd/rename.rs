@@ -94,6 +94,9 @@ fn run_with_branch_type(branch_type: Option<&str>, matches: &ArgMatches) -> Resu
         .map_err(|error| FlowError::git("record renamed branch note anchor", error))?;
     messages::retarget_branch(&repo, &old_branch, &new_branch)
         .map_err(|error| FlowError::git("retarget branch messages", error))?;
-    println!("Renamed branch '{old_branch}' to '{new_branch}'");
+    println!("Renamed branch '{old_branch}' to '{new_branch}'.");
+    if !note_anchor.is_empty() {
+        println!("Moved note anchor mapping to '{new_branch}'.");
+    }
     Ok(())
 }

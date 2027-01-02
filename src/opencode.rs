@@ -1,3 +1,4 @@
+mod activity;
 mod calls;
 mod exact;
 mod sessions;
@@ -21,6 +22,7 @@ use crate::{
 use crate::harness::command_may_create_commit;
 use calls::{ShellCall, load_shell_calls, part_output_contains, previous_commit_call_start};
 
+pub(crate) use activity::{OpenCodeActivity, recent_sessions};
 pub(crate) use exact::exact_session_capture;
 use sessions::{load_sessions, project_ids, root_session_id, session_user_messages, worktree_paths};
 

@@ -77,6 +77,11 @@ fn operation_name(state: &MergeState) -> &'static str {
 
 fn run_parent_integration(repo: &Repo, state: &mut MergeState) -> Result<(), FlowError> {
     let operation = operation_name(state);
+    match state.merge_strategy.as_str() {
+        "rebase" => println!("Rebasing '{}' onto '{}'...", state.full_branch_name, state.parent_branch),
+        "squash" => println!("Squashing '{}' into '{}'...", state.full_branch_name, state.parent_branch),
+        _ => println!("Merging '{}' into '{}'...", state.full_branch_name, state.parent_branch),
+    }
     if state.merge_strategy == "rebase" && !state.require_fast_forward {
         repo.checkout(&state.full_branch_name)
             .map_err(|error| FlowError::git("checkout source branch for rebase", error))?;
@@ -166,6 +171,10 @@ fn run_parent_integration(repo: &Repo, state: &mut MergeState) -> Result<(), Flo
     if state.action == "finish" {
         messages::retarget_branch(repo, &state.full_branch_name, &state.parent_branch)
             .map_err(|error| FlowError::git("retarget finished branch messages", error))?;
+    }
+    if let Ok(commit) = repo.commit_id("HEAD") {
+        let short = commit.chars().take(7).collect::<String>();
+        println!("Merged '{}' into '{}' as {short}.", state.full_branch_name, state.parent_branch);
     }
     Ok(())
 }
@@ -267,7 +276,9 @@ fn create_tag(repo: &Repo, config: &Config, state: &MergeState) -> Result<(), Fl
     };
     let message_file = (!state.tag_message_file.is_empty()).then(|| path::Path::new(&state.tag_message_file));
     repo.create_annotated_tag(&state.tag_name, &tag_message, message_file, state.should_sign, &state.signing_key)
-        .map_err(|error| FlowError::git(format!("create tag '{}'", state.tag_name), error))
+        .map_err(|error| FlowError::git(format!("create tag '{}'", state.tag_name), error))?;
+    println!("Created tag '{}'.", state.tag_name);
+    Ok(())
 }
 
 fn update_child(repo: &Repo, config: &Config, state: &mut MergeState, child: &str) -> Result<(), FlowError> {
@@ -313,6 +324,7 @@ fn update_child(repo: &Repo, config: &Config, state: &mut MergeState, child: &st
             .map_err(|error| FlowError::git("preserve child branch messages", error))?;
     }
     mark_child_updated(state, child);
+    println!("Updated child base branch '{child}' from '{}' using {strategy_name}.", state.parent_branch);
     save_state(repo, state)
 }
 

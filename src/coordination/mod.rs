@@ -1,3 +1,4 @@
+pub(crate) mod activity;
 pub(crate) mod agents;
 pub(crate) mod hook;
 pub(crate) mod messages;

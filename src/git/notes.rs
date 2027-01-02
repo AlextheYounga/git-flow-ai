@@ -281,20 +281,24 @@ impl Repo {
         Ok(blob.stdout)
     }
 
-    pub(crate) fn push_notes(&self, remote: &str) -> Result<(), String> {
+    pub(crate) fn push_notes(&self, remote: &str) -> Result<Vec<String>, String> {
         self.fetch_notes(remote)?;
 
         let output = self.output(["show-ref", "--verify", "--quiet", COMMIT_NOTES_REF])?;
         match output.status.code() {
             Some(0) => {}
-            Some(1) => return Ok(()),
+            Some(1) => return Ok(Vec::new()),
             _ => {
                 return Err(format!("inspect local notes: {}", output_detail(&output)));
             }
         }
         let refspec = format!("{COMMIT_NOTES_REF}:{COMMIT_NOTES_REF}");
         let output = self.output(["push", "--", remote, &refspec])?;
-        if output.status.success() { Ok(()) } else { Err(format!("push notes: {}", output_detail(&output))) }
+        if output.status.success() {
+            Ok(vec![COMMIT_NOTES_REF.to_owned()])
+        } else {
+            Err(format!("push notes: {}", output_detail(&output)))
+        }
     }
 
     fn note_anchor_candidates(&self, branch: &str, parent: &str) -> Result<Vec<(String, String)>, String> {

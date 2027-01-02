@@ -1,8 +1,8 @@
 use serde::Serialize;
 
-use crate::coordination::agents::ObservedActivity;
+use crate::coordination::activity::AgentObservation;
 
-pub(crate) const SCHEMA_VERSION: u32 = 1;
+pub(crate) const SCHEMA_VERSION: u32 = 2;
 
 #[derive(Clone, Debug, Serialize)]
 pub(crate) struct StatusOutput {
@@ -13,7 +13,6 @@ pub(crate) struct StatusOutput {
     pub upstream: UpstreamSection,
     pub context: ContextSection,
     pub messages: MessagesSection,
-    pub participants: ParticipantsSection,
     pub worktrees: WorktreesSection,
     pub skills: SkillsSection,
     pub attention: Vec<AttentionItem>,
@@ -29,7 +28,6 @@ impl StatusOutput {
             upstream: UpstreamSection::default(),
             context: ContextSection::default(),
             messages: MessagesSection::default(),
-            participants: ParticipantsSection::default(),
             worktrees: WorktreesSection::default(),
             skills: SkillsSection::default(),
             attention: Vec::new(),
@@ -206,37 +204,6 @@ pub(crate) struct MessageEntry {
 }
 
 #[derive(Clone, Debug, Default, Serialize)]
-pub(crate) struct ParticipantsSection {
-    pub state: String,
-    pub total: usize,
-    pub returned: usize,
-    pub truncated: bool,
-    pub entries: Vec<ParticipantEntry>,
-    pub detail: Option<String>,
-}
-
-#[derive(Clone, Debug, Serialize)]
-pub(crate) struct ParticipantEntry {
-    pub id: String,
-    pub name: Option<String>,
-    pub identity: Option<String>,
-    pub model: Option<String>,
-    pub task: String,
-    pub session_id: Option<String>,
-    pub locations: Vec<ParticipantLocation>,
-    pub registered_at: i64,
-    pub updated_at: i64,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub last_observed_activity: Option<ObservedActivity>,
-}
-
-#[derive(Clone, Debug, Serialize)]
-pub(crate) struct ParticipantLocation {
-    pub path: String,
-    pub branch: Option<String>,
-}
-
-#[derive(Clone, Debug, Default, Serialize)]
 pub(crate) struct WorktreesSection {
     pub state: String,
     pub total: usize,
@@ -261,7 +228,12 @@ pub(crate) struct WorktreeEntry {
     pub last_commit_at: Option<i64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub message_identity: Option<String>,
-    pub reported_participant_ids: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub recent_activity_at: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub recent_activity_source: Option<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub agents: Vec<AgentObservation>,
     pub detail: Option<String>,
 }
 

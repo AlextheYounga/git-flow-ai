@@ -302,9 +302,6 @@ fn render_quiet_line(text: &mut String, output: &StatusOutput) {
     if output.messages.state == "available" && output.messages.pending.total == 0 {
         clauses.push("no pending messages");
     }
-    if output.participants.state == "available" && output.participants.total == 0 {
-        clauses.push("no participants registered");
-    }
     if clauses.is_empty() {
         return;
     }

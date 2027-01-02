@@ -121,7 +121,7 @@ fn skips_default_fetch_silently_when_no_remote_is_configured() {
 
     let start = git_flow(directory.path(), &["feature", "start", "without-remote"]);
     assert!(start.status.success());
-    assert!(!String::from_utf8_lossy(&start.stdout).contains("Fetching from"));
+    assert!(!String::from_utf8_lossy(&start.stdout).contains("Fetching remote branches"));
     assert!(!String::from_utf8_lossy(&start.stderr).contains("does not appear to be a git repository"));
     assert!(branch_exists(directory.path(), "feature/without-remote"));
 }
@@ -141,7 +141,7 @@ fn fetch_false_configuration_skips_an_existing_remote() {
 
     let start = git_flow(directory.path(), &["feature", "start", "configured-no-fetch"]);
     assert!(start.status.success());
-    assert!(!String::from_utf8_lossy(&start.stdout).contains("Fetching from"));
+    assert!(!String::from_utf8_lossy(&start.stdout).contains("Fetching remote branches"));
     assert!(branch_exists(directory.path(), "feature/configured-no-fetch"));
 }
 
@@ -160,7 +160,7 @@ fn fetch_flag_overrides_false_configuration() {
 
     let start = git_flow(directory.path(), &["feature", "start", "forced-fetch", "--fetch"]);
     assert!(start.status.success());
-    assert!(String::from_utf8_lossy(&start.stdout).contains("Fetching from origin..."));
+    assert!(String::from_utf8_lossy(&start.stdout).contains("Fetching remote branches from 'origin'..."));
     assert!(String::from_utf8_lossy(&start.stderr).is_empty());
     assert!(branch_exists(directory.path(), "feature/forced-fetch"));
 }
@@ -175,7 +175,7 @@ fn warns_but_creates_the_branch_when_fetch_fails() {
 
     let start = git_flow(directory.path(), &["feature", "start", "unreachable-remote"]);
     assert!(start.status.success());
-    assert!(String::from_utf8_lossy(&start.stdout).contains("Fetching from origin..."));
-    assert!(String::from_utf8_lossy(&start.stderr).contains("Warning: failed to fetch from remote 'origin'"));
+    assert!(String::from_utf8_lossy(&start.stdout).contains("Fetching remote branches from 'origin'..."));
+    assert!(String::from_utf8_lossy(&start.stderr).contains("Warning: could not fetch remote branches from 'origin'"));
     assert!(branch_exists(directory.path(), "feature/unreachable-remote"));
 }

@@ -69,8 +69,8 @@ fn registrations_are_local_to_clone_and_list_observed_worktrees() {
     fs::write(worktree.join("changed.txt"), "changed\n").expect("write worktree change");
     let listed = ok(&git_flow(directory.path(), &["agents", "list", "--json"]));
     let value = json(&listed);
-    assert_eq!(value["participants"].as_array().map(Vec::len), Some(2));
-    let participants = value["participants"].as_array().expect("participants array");
+    assert_eq!(value["reports"].as_array().map(Vec::len), Some(2));
+    let participants = value["reports"].as_array().expect("participants array");
     let updated =
         participants.iter().find(|participant| participant["id"] == worktree_id.as_str()).expect("updated participant");
     assert_eq!(updated["task"], "Topic work updated");
@@ -93,16 +93,17 @@ fn registrations_are_local_to_clone_and_list_observed_worktrees() {
     let unregister = git_flow(directory.path(), &["agents", "unregister", &main_id]);
     assert!(!unregister.status.success(), "agents unregister must not exist: {}", text(&unregister));
     let persisted = ok(&git_flow(directory.path(), &["agents", "list", "--json"]));
-    assert_eq!(json(&persisted)["participants"].as_array().map(Vec::len), Some(2));
+    assert_eq!(json(&persisted)["reports"].as_array().map(Vec::len), Some(2));
     let repeated = ok(&git_flow(directory.path(), &["agents", "list"]));
     assert!(repeated.contains("Main agent"));
     assert!(repeated.contains("Topic agent"));
-    assert!(repeated.contains("Observed worktrees (Git facts)"));
+    assert!(repeated.contains("Observed worktrees (Git facts and detected activity)"));
 }
 
-// A registration can record the agent's model name, shows it in list and status,
-// preserves it across updates that omit it, and rejects invalid replacements so
-// commit authorship cannot silently lose or corrupt the model.
+// A registration can record the agent's model name for session-matched
+// commit authorship, shows it in list history, preserves it across updates
+// that omit it, and rejects invalid replacements so commit authorship cannot
+// silently lose or corrupt the model.
 #[test]
 fn registrations_record_and_preserve_agent_model() {
     let directory = repository();
@@ -136,7 +137,7 @@ fn registrations_record_and_preserve_agent_model() {
     assert!(!invalid.status.success(), "control characters in a model must be rejected: {}", text(&invalid));
 
     let listed = ok(&git_flow(directory.path(), &["agents", "list", "--json"]));
-    let participant = json(&listed)["participants"]
+    let participant = json(&listed)["reports"]
         .as_array()
         .expect("participants array")
         .iter()
@@ -147,9 +148,12 @@ fn registrations_record_and_preserve_agent_model() {
     let human_list = ok(&git_flow(directory.path(), &["agents", "list"]));
     assert!(human_list.contains("Model: openrouter/deepseek/deepseek-v4.1-flash-1017"), "{human_list}");
     let status = ok(&git_flow(directory.path(), &["status", "--json"]));
-    assert_eq!(json(&status)["participants"]["entries"][0]["model"], "openrouter/deepseek/deepseek-v4.1-flash-1017");
+    assert!(json(&status).get("participants").is_none(), "status v2 must not expose registration reports");
     let human_status = ok(&git_flow(directory.path(), &["status"]));
-    assert!(human_status.contains("model: openrouter/deepseek/deepseek-v4.1-flash-1017"), "{human_status}");
+    assert!(
+        !human_status.contains("deepseek-v4.1-flash-1017"),
+        "status must not present a registered model as detected activity: {human_status}"
+    );
 }
 
 // A registration records a human-readable agent name so collaborators can tell
@@ -184,7 +188,7 @@ fn registrations_require_and_preserve_agent_names() {
     let id = participant_id(&registered);
 
     let listed = ok(&git_flow(directory.path(), &["agents", "list", "--json"]));
-    let participant = json(&listed)["participants"]
+    let participant = json(&listed)["reports"]
         .as_array()
         .expect("participants array")
         .iter()
@@ -205,7 +209,7 @@ fn registrations_require_and_preserve_agent_names() {
     assert!(!invalid.status.success(), "control characters in a name must be rejected: {}", text(&invalid));
 
     let listed = ok(&git_flow(directory.path(), &["agents", "list", "--json"]));
-    let participant = json(&listed)["participants"]
+    let participant = json(&listed)["reports"]
         .as_array()
         .expect("participants array")
         .iter()
@@ -276,7 +280,7 @@ fn registrations_expose_message_identity_for_discovery_and_messaging() {
     ));
     let listed = ok(&git_flow(directory.path(), &["agents", "list", "--json"]));
     let value = json(&listed);
-    let participants = value["participants"].as_array().expect("participants array");
+    let participants = value["reports"].as_array().expect("participants array");
     let configured = participants
         .iter()
         .find(|participant| participant["id"] == configured_id.as_str())
@@ -342,5 +346,5 @@ fn registrations_are_not_synchronized_to_other_clones() {
     let listed = ok(&git_flow(&clone, &["agents", "list"]));
     assert!(listed.contains("No local participants registered."));
     let worktree = ok(&git_flow(&clone, &["agents", "list", "--json"]));
-    assert_eq!(json(&worktree)["participants"].as_array().map(Vec::len), Some(0));
+    assert_eq!(json(&worktree)["reports"].as_array().map(Vec::len), Some(0));
 }
